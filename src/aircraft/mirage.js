@@ -1,4 +1,36 @@
 import * as THREE from 'three';
+
+const noseX = 3.3,
+    mainX = -1.8,
+    halfTrack = 1.2;
+const slope = new THREE.Euler(0, 0, 0, 'YZX');
+const tilt = new THREE.Quaternion();
+
+/** Fit the grounded mesh to the plane under its three tires. Apply after
+ * syncing the flight pose so elevator input and simulation state stay intact.
+ * @param {THREE.Object3D} airplane
+ * @param {number} yaw
+ * @param {(x:number,z:number)=>number} height */
+export function alignMirageGear(airplane, yaw, height) {
+    const { x, z } = airplane.position;
+    const c = Math.cos(yaw),
+        s = Math.sin(yaw);
+    const nose = height(x + noseX * c, z - noseX * s);
+    const left = height(
+        x + mainX * c - halfTrack * s,
+        z - mainX * s - halfTrack * c
+    );
+    const right = height(
+        x + mainX * c + halfTrack * s,
+        z - mainX * s + halfTrack * c
+    );
+    const main = (left + right) / 2;
+    const grade = (nose - main) / (noseX - mainX);
+    airplane.position.y += main - grade * mainX - height(x, z);
+    slope.set(Math.atan2(left - right, 2 * halfTrack), 0, Math.atan(grade));
+    airplane.quaternion.multiply(tilt.setFromEuler(slope));
+}
+
 /** Game-native stylized Mirage 2000; +X is forward, shared with the light aircraft. */
 export function createMirage() {
     const airplane = new THREE.Group();
@@ -167,9 +199,9 @@ export function createMirage() {
     airplane.add(gear);
     const gearLegs = [];
     for (const [x, z] of [
-        [3.3, 0],
-        [-1.8, -1.2],
-        [-1.8, 1.2]
+        [noseX, 0],
+        [mainX, -halfTrack],
+        [mainX, halfTrack]
     ]) {
         const leg = new THREE.Group();
         leg.position.set(x, 0.45, z);

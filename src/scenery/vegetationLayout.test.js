@@ -50,3 +50,54 @@ test('canopies clear roads across spatial cell boundaries but tunnels do not rem
         true
     );
 });
+
+test.each(['building', 'water', 'taxiway'])(
+    'Luxeuil canopies clear %s outlines and hole edges across cells',
+    (kind) => {
+        const area = {
+            ...forest('area', 155),
+            kind,
+            points: [
+                [155, 0],
+                [255, 0],
+                [255, 100],
+                [155, 100],
+                [155, 0]
+            ],
+            holes: [
+                [
+                    [180, 25],
+                    [230, 25],
+                    [230, 75],
+                    [180, 75],
+                    [180, 25]
+                ]
+            ]
+        };
+        const clear = vegetationClearance([area], true);
+        expect(clear(262, 50)).toBe(false);
+        expect(clear(150, 50)).toBe(false);
+        expect(clear(170, 50)).toBe(false);
+        expect(clear(185, 50)).toBe(false);
+        expect(clear(205, 50)).toBe(true);
+        expect(clear(265, 50)).toBe(true);
+        expect(vegetationClearance([area])(262, 50)).toBe(true);
+    }
+);
+
+test('Luxeuil protects stream banks but permits trees over culverts', () => {
+    const stream = {
+        ...forest('stream', 0),
+        kind: 'waterway',
+        line: true,
+        width: 4,
+        points: [
+            [245, 0],
+            [245, 100]
+        ]
+    };
+    expect(vegetationClearance([stream], true)(255, 50)).toBe(false);
+    expect(
+        vegetationClearance([{ ...stream, tunnel: 'culvert' }], true)(245, 50)
+    ).toBe(true);
+});

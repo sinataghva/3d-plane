@@ -1,13 +1,142 @@
 import { test, expect, vi } from 'vitest';
 import { createTerrain } from './terrain.js';
-import { createGeography } from './geography.js';
-import { Mesh, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
+import { vegetationClearance } from './vegetationLayout.js';
+import { createGeography, setGeography, getGeography } from './geography.js';
+import { createPlaneState, syncPlaneMesh } from '../flight/physics.js';
+import { updateJetPhysics } from '../flight/jetPhysics.js';
+import {
+    Matrix4,
+    Mesh,
+    MeshLambertMaterial,
+    Object3D,
+    Raycaster,
+    Vector3
+} from 'three';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 
 vi.mock('../map/cartography.js', () => ({
     createGeographicCanvas: () => ({ width: 1, height: 1 })
 }));
+
+function luxeuilWorld() {
+    const read = (name) =>
+        JSON.parse(
+            readFileSync(
+                new URL(`../../data/luxeuil/${name}.json`, import.meta.url),
+                'utf8'
+            )
+        );
+    return createGeography(
+        { ...read('map'), airfield: 'Luxeuil · LFSX' },
+        read('elevation')
+    );
+}
+
+test('Luxeuil distributes its tree budget and keeps canopies clear', () => {
+    const world = luxeuilWorld();
+    // Remove light instances so the remaining instanced meshes are trees.
+    world.data.features = world.data.features.filter(
+        (f) => f.kind !== 'airfieldLight'
+    );
+    const terrain = createTerrain(world);
+    const clear = vegetationClearance(world.data.features, true);
+    const matrix = new Matrix4(),
+        position = new Vector3();
+    const cells = new Set();
+    let count = 0,
+        conflicts = 0;
+    for (const mesh of terrain.children) {
+        if (!mesh.isInstancedMesh) continue;
+        for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            const { x, z } = position.setFromMatrixPosition(matrix);
+            cells.add(`${Math.floor(x / 750)},${Math.floor(z / 750)}`);
+            if (!clear(x, z)) conflicts++;
+            count++;
+        }
+    }
+    expect(count).toBe(9000);
+    // Filling one polygon at a time reached only 522 cells.
+    expect(cells.size).toBeGreaterThan(700);
+    expect(conflicts).toBe(0);
+});
+
+test('Luxeuil runway stays level and the Mirage taxis on the visible slope', () => {
+    const world = luxeuilWorld();
+    const terrain = createTerrain({
+        ...world,
+        data: { ...world.data, features: [] },
+        runways: []
+    });
+    const ground = terrain.children[0];
+    const ray = new Raycaster();
+    const surface = (x, z) => {
+        ray.set(new Vector3(x, 100, z), new Vector3(0, -1, 0));
+        return ray.intersectObject(ground, false)[0].point.y;
+    };
+    expect(world.spawn.x).toBeCloseTo(-2594.118, 2);
+    expect(world.spawn.z).toBeCloseTo(-154.742, 2);
+    expect(world.spawn.yaw).toBeCloseTo(-0.403496, 5);
+    const { yaw } = world.spawn;
+    for (const distance of [-60, 0, 210, 1200, 2100, 2360]) {
+        for (const offset of [-30, 0, 30]) {
+            const x =
+                world.spawn.x +
+                distance * Math.cos(yaw) +
+                offset * Math.sin(yaw);
+            const z =
+                world.spawn.z -
+                distance * Math.sin(yaw) +
+                offset * Math.cos(yaw);
+            expect(surface(x, z)).toBeCloseTo(0, 3);
+            expect(world.height(x, z)).toBeCloseTo(0, 3);
+        }
+    }
+    const previous = getGeography();
+    setGeography(world);
+    try {
+        const planeState = createPlaneState('mirage');
+        const airplane = new Object3D(),
+            propeller = new Object3D();
+        planeState.position = {
+            x: -466.2,
+            z: 504.8,
+            y: world.height(-466.2, 504.8) + 0.5
+        };
+        planeState.yawAngle = 1.465;
+        planeState.speed = 0.12;
+        for (let i = 0; i < 120; i++) {
+            updateJetPhysics(
+                planeState,
+                { stickPitch: 0, stickRoll: 0 },
+                1 / 60
+            );
+            syncPlaneMesh({ airplane, propeller, planeState });
+            if (i % 30) continue;
+            const { x, y, z } = planeState.position;
+            expect(y - 0.5).toBeCloseTo(surface(x, z), 3);
+            for (const [dx, dz] of [
+                [3.3, 0],
+                [-1.8, -1.2],
+                [-1.8, 1.2]
+            ]) {
+                const tire = airplane.localToWorld(new Vector3(dx, -0.5, dz));
+                expect(Math.abs(surface(tire.x, tire.z) - tire.y)).toBeLessThan(
+                    0.01
+                );
+            }
+        }
+        expect(planeState.isCrashed).toBe(false);
+        expect(planeState.position.z).toBeLessThan(495);
+        planeState.isAirborne = true;
+        syncPlaneMesh({ airplane, propeller, planeState });
+        expect(airplane.position.y).toBe(planeState.position.y);
+        expect(airplane.quaternion.x).toBe(planeState.attitude.x);
+    } finally {
+        setGeography(previous);
+    }
+});
 
 test('actual Mehrabad terrain triangles do not protrude through the departure runway', () => {
     const data = JSON.parse(

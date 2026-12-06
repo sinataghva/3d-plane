@@ -1,4 +1,5 @@
-import { segmentDistance } from './geography.js';
+import { inFeature, segmentDistance } from './geography.js';
+import { distanceToLine, isSurfaceFeature } from './surfaceFeatures.js';
 
 /** Interleave bounded woodland sampling across spatial cells instead of letting
  * the first source polygons consume the complete tree budget.
@@ -31,16 +32,45 @@ export function woodlandSchedule(world) {
     return ordered.map(([, features]) => features);
 }
 
-/** Indexed road/rail clearance includes canopy radius. No trees on carriageways.
- * @param {import('./geography.js').GeoFeature[]} features */
-export function vegetationClearance(features) {
+/** Indexed clearance includes canopy radius. Luxeuil also protects shorelines,
+ * building outlines and paved areas, including the edges of courtyard holes.
+ * @param {import('./geography.js').GeoFeature[]} features
+ * @param {boolean} [protectFootprints] */
+export function vegetationClearance(features, protectFootprints = false) {
     /** @type {Map<string, {a:number[],b:number[],radius:number}[]>} */
     const cells = new Map();
+    /** @type {Map<string, import('./geography.js').GeoFeature[]>} */
+    const areas = new Map();
+    const canopy = 9;
     for (const f of features) {
-        if (!f.line || !['road', 'rail', 'taxiway', 'runway'].includes(f.kind))
+        const protect =
+            protectFootprints &&
+            ['building', 'taxiway', 'runway', 'water', 'waterway'].includes(
+                f.kind
+            ) &&
+            isSurfaceFeature(f);
+        if (protect && !f.line) {
+            const xs = f.points.map((p) => p[0]),
+                zs = f.points.map((p) => p[1]);
+            const x0 = Math.floor((Math.min(...xs) - canopy) / 250),
+                x1 = Math.floor((Math.max(...xs) + canopy) / 250),
+                z0 = Math.floor((Math.min(...zs) - canopy) / 250),
+                z1 = Math.floor((Math.max(...zs) + canopy) / 250);
+            for (let x = x0; x <= x1; x++)
+                for (let z = z0; z <= z1; z++) {
+                    const key = `${x},${z}`;
+                    if (!areas.has(key)) areas.set(key, []);
+                    areas.get(key)?.push(f);
+                }
+        }
+        if (
+            !f.line ||
+            (!protect &&
+                !['road', 'rail', 'taxiway', 'runway'].includes(f.kind))
+        )
             continue;
         if (f.tunnel === 'yes') continue;
-        const radius = (f.width || 6) / 2 + 9;
+        const radius = (f.width || 6) / 2 + canopy;
         for (let i = 1; i < f.points.length; i++) {
             const a = f.points[i - 1],
                 b = f.points[i];
@@ -60,8 +90,20 @@ export function vegetationClearance(features) {
                 }
         }
     }
-    return (/** @type {number} */ x, /** @type {number} */ z) =>
-        !(
-            cells.get(`${Math.floor(x / 250)},${Math.floor(z / 250)}`) || []
-        ).some((s) => segmentDistance(x, z, s.a, s.b) < s.radius);
+    return (/** @type {number} */ x, /** @type {number} */ z) => {
+        const key = `${Math.floor(x / 250)},${Math.floor(z / 250)}`;
+        return (
+            !cells
+                .get(key)
+                ?.some((s) => segmentDistance(x, z, s.a, s.b) < s.radius) &&
+            !areas
+                .get(key)
+                ?.some(
+                    (f) =>
+                        inFeature(x, z, f) ||
+                        distanceToLine(x, z, f.points) < canopy ||
+                        f.holes.some((h) => distanceToLine(x, z, h) < canopy)
+                )
+        );
+    };
 }

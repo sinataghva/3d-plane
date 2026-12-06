@@ -215,7 +215,9 @@ export function createGeography(data, dem, departure) {
     // A runway must flatten every terrain-grid vertex whose triangle can touch
     // its paved footprint, not just the exact collision centerline. Otherwise
     // the coarse rendered mesh bridges over the flat physics surface.
-    const runwayShoulder = departure
+    const luxeuil = Boolean(data.airfield?.includes('LFSX'));
+    const flattenGrid = Boolean(departure) || luxeuil;
+    const runwayShoulder = flattenGrid
         ? Math.hypot(width / 256, depth / 256) + 2
         : 20;
     /** @param {number} x @param {number} z */
@@ -239,7 +241,7 @@ export function createGeography(data, dem, departure) {
                 Math.min(
                     1,
                     (d - (r.width || 50) / 2 - runwayShoulder) /
-                        (departure ? 200 : 100)
+                        (flattenGrid ? 200 : 100)
                 )
             );
             const level = runwayLevels.get(r) ?? 0;
@@ -265,19 +267,19 @@ export function createGeography(data, dem, departure) {
         }
         return h;
     };
-    // Tehran flight contact must use the same triangles as the visible ground,
-    // including both sides of the runway flattening transition.
-    const terrainHeight = data.features.some(
-        (f) => f.kind === 'airfield' && f.icao === 'OIII'
-    )
-        ? createRenderedHeight({
-              width,
-              depth,
-              minX,
-              minZ,
-              height: sourceHeight
-          })
-        : sourceHeight;
+    // Jet ground contact follows the visible triangles even across the
+    // transition from the level runway to the surrounding taxiways.
+    const terrainHeight =
+        luxeuil ||
+        data.features.some((f) => f.kind === 'airfield' && f.icao === 'OIII')
+            ? createRenderedHeight({
+                  width,
+                  depth,
+                  minX,
+                  minZ,
+                  height: sourceHeight
+              })
+            : sourceHeight;
     /** @param {number} x @param {number} z */
     const groundHeight = (x, z) =>
         x < minX || x > maxX || z < minZ || z > maxZ

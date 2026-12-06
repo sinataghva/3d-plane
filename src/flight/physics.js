@@ -1,4 +1,5 @@
 import { isJet } from '../aircraft/capabilities.js';
+import { alignMirageGear } from '../aircraft/mirage.js';
 import { updateJetPhysics } from './jetPhysics.js';
 import {
     getGeography,
@@ -583,5 +584,15 @@ export function syncPlaneMesh({ airplane, propeller, planeState }) {
                 'YZX'
             )
         );
+    if (
+        planeState.aircraft === 'mirage' &&
+        !planeState.isAirborne &&
+        !planeState.isCrashed &&
+        planeState.gearDown
+    ) {
+        const world = getGeography();
+        if (world?.data.airfield?.includes('LFSX'))
+            alignMirageGear(airplane, planeState.yawAngle, world.height);
+    }
     propeller.rotation.x = planeState.propellerRotation;
 }

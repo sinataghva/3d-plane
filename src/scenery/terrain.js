@@ -114,7 +114,7 @@ export function createTerrain(world) {
     /** @type {Map<string,{positions:number[],colors:number[],windows:number[]}>} */
     const chunks = new Map();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
-    const military = Boolean(world.data.airfield?.includes('LFSX'));
+    const luxeuil = Boolean(world.data.airfield?.includes('LFSX'));
     const militaryAprons = isMehrabad(world.data)
         ? world.data.features.filter((f) =>
               MEHRABAD_MILITARY_APRONS.includes(f.id)
@@ -140,7 +140,7 @@ export function createTerrain(world) {
                 f,
                 world,
                 chunk,
-                military || nearMilitaryApron(f, militaryAprons)
+                luxeuil || nearMilitaryApron(f, militaryAprons)
             );
             while (chunk.windows.length < chunk.positions.length)
                 chunk.windows.push(0);
@@ -376,9 +376,9 @@ export function createTerrain(world) {
     trunk.dispose();
     const treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
     const trees = [];
-    if (tehranVegetation) {
+    if (tehranVegetation || luxeuil) {
         const cells = woodlandSchedule(world);
-        const clear = vegetationClearance(world.data.features);
+        const clear = vegetationClearance(world.data.features, luxeuil);
         // Spread each polygon's area-weighted candidate budget across all passes.
         // Stable phases give small polygons a chance before the global cap too.
         for (let pass = 0; pass < 900 && trees.length < 9000; pass++)
@@ -406,15 +406,17 @@ export function createTerrain(world) {
                         world.obstacle(x, z, world.height(x, z) + 1)
                     )
                         continue;
-                    const h = 7 + random() * 10;
+                    const h = (tehranVegetation ? 7 : 8) + random() * 10;
                     const tree = new THREE.Mesh(treeGeometry, treeMaterial);
                     tree.position.set(x, world.height(x, z), z);
-                    tree.scale.set(
-                        h * (0.8 + random() * 0.4),
-                        h,
-                        h * (0.8 + random() * 0.4)
-                    );
-                    tree.rotation.y = random() * Math.PI * 2;
+                    if (tehranVegetation) {
+                        tree.scale.set(
+                            h * (0.8 + random() * 0.4),
+                            h,
+                            h * (0.8 + random() * 0.4)
+                        );
+                        tree.rotation.y = random() * Math.PI * 2;
+                    } else tree.scale.setScalar(h);
                     group.add(tree);
                     trees.push(tree);
                 }
