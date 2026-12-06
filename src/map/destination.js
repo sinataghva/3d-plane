@@ -99,10 +99,10 @@ export function createDestinationBeacon(scene) {
     const point = new THREE.Vector3(),
         local = new THREE.Vector3();
     return {
-        /** @param {THREE.Camera} camera @param {{x:number,y:number,z:number}} position */
-        update(camera, position) {
+        /** @param {THREE.Camera} camera @param {{x:number,y:number,z:number}} position @param {boolean} [enabled] */
+        update(camera, position, enabled = true) {
             camera.updateMatrixWorld();
-            const d = destination;
+            const d = enabled ? destination : null;
             group.visible = Boolean(d);
             label.hidden = !d;
             if (!d) return;

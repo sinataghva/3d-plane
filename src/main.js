@@ -975,10 +975,7 @@ async function startApp() {
                 ? 0
                 : Math.min(timer.getDelta(), 0.1)
         );
-        destinationBeacon.update(camera, planeState.position);
-        const beacon = scene.getObjectByName('destination-beacon');
-        if ((photoMode.active || goldenPlayable?.active) && beacon)
-            beacon.visible = false;
+        destinationBeacon.update(camera, viewedState.position, !photoMode.active);
         scene.userData.followSun(
             goldenPlayable?.active
                 ? goldenPlayable.proxy.position
@@ -1424,10 +1421,7 @@ async function startApp() {
                 ? 0
                 : Math.min(timer.getDelta(), 0.1)
         );
-        destinationBeacon.update(camera, planeState.position);
-        const beacon = scene.getObjectByName('destination-beacon');
-        if ((photoMode.active || goldenPlayable?.active) && beacon)
-            beacon.visible = false;
+        destinationBeacon.update(camera, viewedState.position, !photoMode.active);
         scene.userData.followSun(
             goldenPlayable?.active
                 ? goldenPlayable.proxy.position
