@@ -173,7 +173,8 @@ export function drawOverview(
         : [];
     ctx.font = `${height < 400 ? 11 : 13}px system-ui`;
     const rich = detail?.metrics.style === 'rich';
-    const tehranLabels = world.data.airfield?.includes('OIII');
+    const styledLabels =
+        Boolean(detail) || world.data.airfield?.includes('OIII');
     let streetCount = 0;
     const streetLimit = Math.max(
         6,
@@ -185,7 +186,7 @@ export function drawOverview(
     for (const label of labels) {
         const street = label.priority >= 6;
         if (street && streetCount >= streetLimit) continue;
-        if (tehranLabels)
+        if (styledLabels)
             ctx.font = `${label.priority < 2 ? '600 ' : ''}${height < 400 ? (street ? 10 : 12) : street ? 12 : 14}px system-ui`;
         ctx.direction = /[\u0600-\u06ff]/.test(label.name) ? 'rtl' : 'ltr';
         const [x, y] = project(label.point),
@@ -197,7 +198,7 @@ export function drawOverview(
             const ty = y + offset,
                 box = [
                     tx - 4,
-                    ty - (tehranLabels && !street ? 15 : 13),
+                    ty - (styledLabels && !street ? 15 : 13),
                     tx + textWidth + 4,
                     ty + 5
                 ];
@@ -213,9 +214,9 @@ export function drawOverview(
                 )
             )
                 continue;
-            ctx.fillStyle = tehranLabels && street ? '#eee8dbeb' : '#10242de8';
+            ctx.fillStyle = styledLabels && street ? '#eee8dbeb' : '#10242de8';
             ctx.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
-            if (tehranLabels) {
+            if (styledLabels) {
                 ctx.strokeStyle = street ? '#817d7044' : '#dce8e544';
                 ctx.lineWidth = 1;
                 ctx.strokeRect(
@@ -226,7 +227,7 @@ export function drawOverview(
                 );
             }
             ctx.fillStyle =
-                tehranLabels && street
+                styledLabels && street
                     ? '#24383d'
                     : label.priority < 2
                       ? '#ffe3a0'

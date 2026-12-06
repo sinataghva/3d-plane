@@ -58,6 +58,10 @@ test.describe('touch zoom', () => {
         const box = await canvas.boundingBox();
         const x = box.x + box.width / 2,
             y = box.y + box.height / 2;
+        // Pinch from the overview into the detailed map and past the cap.
+        await page.locator('#map-zoom-in').evaluate((button) => {
+            for (let i = 0; i < 15; i++) button.click();
+        });
         const touch = await page.context().newCDPSession(page);
         await touch.send('Input.dispatchTouchEvent', {
             type: 'touchStart',
@@ -79,7 +83,15 @@ test.describe('touch zoom', () => {
         });
         await expect
             .poll(async () => Number(await canvas.getAttribute('data-zoom')))
-            .toBeGreaterThan(1);
+            .toBe(8);
+        await expect(canvas).toHaveAttribute('data-detail-level', '1');
+        await expect
+            .poll(
+                async () =>
+                    JSON.parse(await canvas.getAttribute('data-detail-metrics'))
+                        .pending
+            )
+            .toBe(0);
         await expect(canvas).toHaveAttribute('data-destination', '');
         await page.screenshot({ path: info.outputPath('touch-zoom.png') });
         await page.locator('#map-fit').tap();

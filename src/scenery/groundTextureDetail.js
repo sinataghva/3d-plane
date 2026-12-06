@@ -1,13 +1,12 @@
 import { createGroundAtlas } from './groundAtlas.js';
 import { createCloseGroundTexture } from './closeGroundTexture.js';
 export { closeGroundStrength } from './closeGroundTexture.js';
-import { TEHRAN_SOIL } from '../map/tehranGroundStyle.js';
 import * as THREE from 'three';
 import {
     createDetailIndex,
     FINE_DETAIL_WIDTH,
     TILE_SIZE,
-    hasDetailMap,
+    detailRegion,
     paintFeature
 } from '../map/detailMap.js';
 import { createReliefCanvas } from '../map/cartography.js';
@@ -25,16 +24,16 @@ export function groundTextureStrength(altitude, quality) {
         : 1 - THREE.MathUtils.smoothstep(altitude, 550, 950);
 }
 
-/** Tehran-only texture refinement on the existing terrain shader. The map's
+/** Regional texture refinement on the existing terrain shader. The map's
  * geographic grid and surface painter are reused, but labels never enter it.
  * @param {import('./geography.js').Geography} world
  * @param {THREE.MeshLambertMaterial} material
  * @param {HTMLCanvasElement} [baseRelief]
  * @param {THREE.WebGLRenderer} [renderer] */
 function createGroundLayer(world, material, baseRelief, renderer) {
-    const enabled = hasDetailMap(world);
+    const region = detailRegion(world);
     const resolution = FINE_DETAIL_WIDTH;
-    const index = enabled ? createDetailIndex(world, resolution) : null;
+    const index = region ? createDetailIndex(world, resolution) : null;
     const uniforms = {
         fineGroundAtlas: {
             value: /** @type {THREE.CanvasTexture|null} */ (null)
@@ -48,6 +47,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
         fineGroundEdges: {
             value: Array.from({ length: 9 }, () => new THREE.Vector4())
         },
+        fineGroundInner: { value: 0 },
         fineGroundFlight: { value: new THREE.Vector4(0, 0, 0, 3000) }
     };
     const metrics = {
@@ -61,7 +61,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
         groundTextureWorkMs: 0,
         groundTextureUploads: 0,
         groundTextureUploadBytes: 0,
-        groundTextureResolution: enabled ? resolution : 0
+        groundTextureResolution: region ? resolution : 0
     };
     /** @type {ReturnType<typeof createGroundAtlas>|null} */ let uploader =
         null;
@@ -79,7 +79,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
         disposed = false;
     /** @type {{id:number,layer:number,item:number}|null} */ let pending = null;
 
-    if (enabled) {
+    if (region) {
         const previous = material.onBeforeCompile;
         const key = material.customProgramCacheKey();
         material.onBeforeCompile = (shader, renderer) => {
@@ -93,14 +93,14 @@ function createGroundLayer(world, material, baseRelief, renderer) {
             );
             shader.fragmentShader =
                 `uniform sampler2D fineGroundAtlas;
-                uniform vec4 fineGroundTiles[9]; uniform vec4 fineGroundEdges[9]; uniform vec4 fineGroundFlight;
+                uniform vec4 fineGroundTiles[9]; uniform vec4 fineGroundEdges[9]; uniform vec4 fineGroundFlight; uniform float fineGroundInner;
                 varying vec2 vFineGroundXZ;\n` + shader.fragmentShader;
             shader.fragmentShader = shader.fragmentShader.replace(
                 '#include <map_fragment>',
                 '#include <map_fragment>\n' +
                     `
                 float groundBlend = fineGroundFlight.z * (1.0 - smoothstep(
-                    fineGroundFlight.w * 0.5, fineGroundFlight.w,
+                    fineGroundInner, fineGroundFlight.w,
                     distance(vFineGroundXZ, fineGroundFlight.xy)));
                 if (groundBlend > 0.001) {
                     for (int i = 0; i < 9; i++) {
@@ -199,7 +199,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
         /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} delta @param {{deadline:number,uploaded:boolean}} budget */
         update(position, quality, delta, budget) {
             metrics.groundTextureWorkMs = 0;
-            if (!index || disposed) return;
+            if (!region || !index || disposed) return;
             const strength = groundTextureStrength(
                 position.y - world.height(position.x, position.z),
                 quality
@@ -214,6 +214,9 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                     reset();
                 return;
             }
+            const [inner, outer] =
+                quality === 'balanced' ? region.balanced : region.high;
+            uniforms.fineGroundInner.value = inner;
             const flight = uniforms.fineGroundFlight.value;
             flight.set(
                 position.x,
@@ -224,7 +227,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                     5,
                     THREE.MathUtils.clamp(delta, 0, 0.1)
                 ),
-                quality === 'balanced' ? 2400 : 3000
+                outer
             );
             metrics.groundTextureStrength = flight.z;
             if (strength === 0) {
@@ -306,7 +309,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                         (id) => !slots.some((s) => s.id === id && !s.stale)
                     );
                     if (id === undefined) break;
-                    ctx.fillStyle = TEHRAN_SOIL;
+                    ctx.fillStyle = region.soil;
                     ctx.fillRect(0, 0, PADDED, PADDED);
                     pending = { id, layer: 0, item: 0 };
                 }
@@ -323,7 +326,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                         resolution / world.width,
                         minX,
                         minZ,
-                        true
+                        region
                     );
                 else {
                     pending.layer++;

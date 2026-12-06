@@ -10,6 +10,7 @@ import {
 } from '../scenery/surfaceFeatures.js';
 import { tehranLandmarks } from '../scenery/tehranLandmarks.js';
 /** @typedef {import('../scenery/geography.js').Geography} Geography */
+export const TEMPERATE_SOIL = '#859467';
 export const LAND_COLORS = {
     dry: '#b6a482',
     forest: '#345d3f',
@@ -42,7 +43,7 @@ export function createGeographicCanvas(
         ? TEHRAN_SOIL
         : world.data.landscape === 'arid'
           ? '#b6a482'
-          : '#859467';
+          : TEMPERATE_SOIL;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     /** @param {number[][]} points */
     const path = (points) => {

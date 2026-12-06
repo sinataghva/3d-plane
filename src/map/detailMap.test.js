@@ -3,7 +3,7 @@ import {
     createDetailIndex,
     detailLevel,
     visiblePois,
-    hasDetailMap,
+    detailRegion,
     DETAIL_WIDTH,
     FINE_DETAIL_WIDTH,
     CLOSE_DETAIL_WIDTH,
@@ -15,8 +15,13 @@ import { createDetailMap } from './detailMap.js';
 import { createMapViewport } from './mapViewport.js';
 const bounds = { minX: 0, minZ: 0, width: 8000, depth: 5100 };
 test('only Tehran opts into a 1600% viewport with three detail transitions', () => {
-    expect(hasDetailMap({ data: { airfield: 'Mehrabad · OIII' } })).toBe(true);
-    expect(hasDetailMap({ data: { airfield: 'Luxeuil · LFSX' } })).toBe(false);
+    expect(
+        detailRegion({ data: { airfield: 'Mehrabad · OIII' } })?.maxZoom
+    ).toBe(16);
+    expect(
+        detailRegion({ data: { airfield: 'Luxeuil · LFSX' } })?.maxZoom
+    ).toBe(8);
+    expect(detailRegion({ data: { airfield: 'LFPZ' } })).toBeUndefined();
     const view = createMapViewport(1000, 700, bounds, TEHRAN_MAX_ZOOM);
     view.zoomAt(100, 500, 350);
     expect(view.view.zoom).toBe(16);
@@ -171,6 +176,48 @@ test('tile cache evicts old regions and releases backing canvases', () => {
         }
         expect(detail.metrics.pending).toBe(0);
         expect(detail.metrics.tiles).toBeLessThanOrEqual(CACHE_LIMIT);
+        detail.release();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});
+
+test('Luxeuil shows local street names without importing Tehran places', () => {
+    const ctx = /** @type {CanvasRenderingContext2D} */ (
+        new Proxy({}, { get: () => () => {} })
+    );
+    vi.stubGlobal('document', {
+        createElement: () => ({ getContext: () => ctx })
+    });
+    try {
+        const detail = createDetailMap({
+            ...bounds,
+            data: {
+                airfield: 'LFSX',
+                features: [
+                    {
+                        id: 'road',
+                        kind: 'road',
+                        class: 'primary',
+                        name: 'Rue des Prés',
+                        line: true,
+                        holes: [],
+                        points: [
+                            [10, 10],
+                            [220, 10]
+                        ]
+                    }
+                ]
+            }
+        });
+        const labels = detail.draw(
+            ctx,
+            320,
+            200,
+            { left: 0, top: 0, scale: 1 },
+            8
+        );
+        expect(labels.map((label) => label.name)).toEqual(['Rue des Prés']);
         detail.release();
     } finally {
         vi.unstubAllGlobals();

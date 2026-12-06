@@ -6,7 +6,7 @@ import {
     closeGroundStrength,
     GROUND_TEXTURE_BYTES
 } from './groundTextureDetail.js';
-import { paintFeature } from '../map/detailMap.js';
+import { paintFeature, detailRegion } from '../map/detailMap.js';
 
 test('ground detail is smoothly altitude gated and Low opts out', () => {
     expect(groundTextureStrength(0, 'high')).toBe(1);
@@ -37,9 +37,10 @@ test('ground style never paints buildings or labels and respects paved/grass air
         holes: [],
         line: true
     };
-    paintFeature(ctx, feature, 1, 0, 0, true);
+    const tehran = detailRegion({ data: { airfield: 'OIII' } });
+    paintFeature(ctx, feature, 1, 0, 0, tehran);
     expect(ctx.beginPath).not.toHaveBeenCalled();
-    paintFeature(ctx, { ...feature, kind: 'taxiway' }, 1, 0, 0, true);
+    paintFeature(ctx, { ...feature, kind: 'taxiway' }, 1, 0, 0, tehran);
     expect(ctx.strokeStyle).toBe('#647078');
     paintFeature(
         ctx,
@@ -47,7 +48,7 @@ test('ground style never paints buildings or labels and respects paved/grass air
         1,
         0,
         0,
-        true
+        tehran
     );
     expect(ctx.strokeStyle).toBe('#a2ac79');
 });
@@ -158,7 +159,44 @@ test('bounded terrain atlas reuses tiles, evicts across travel, falls back at al
         detail.dispose();
         detail.update({ x: 4000, y: 100, z: 4000 }, 'high', 0.1);
         expect(detail.stats().groundTextureTiles).toBe(0);
-        for (const airfield of ['LFSX', 'LFPZ']) {
+        const luxeuilMaterial = new THREE.MeshLambertMaterial();
+        const luxeuil = createGroundTextureDetail(
+            {
+                ...world,
+                width: 25428,
+                data: { ...world.data, airfield: 'LFSX' }
+            },
+            luxeuilMaterial
+        );
+        const luxeuilShader = {
+            uniforms: {},
+            vertexShader: '',
+            fragmentShader: '#include <map_fragment>'
+        };
+        luxeuilMaterial.onBeforeCompile(luxeuilShader, {});
+        for (const [preset, inner, outer, close] of [
+            ['high', 1250, 1500, 1180],
+            ['balanced', 900, 1200, 800]
+        ]) {
+            for (let i = 0; i < 100; i++)
+                luxeuil.update({ x: 4000, y: 100, z: 4000 }, preset, 0.1);
+            expect(luxeuil.stats()).toMatchObject({
+                groundTextureResolution: 8192,
+                groundCloseResolution: 16384,
+                groundTextureTiles: 9,
+                groundTexturePending: 0,
+                groundCloseTiles: 1
+            });
+            const u = luxeuilShader.uniforms;
+            expect(u.fineGroundInner.value).toBe(inner);
+            expect(u.fineGroundFlight.value.w).toBe(outer);
+            expect(u.closeGroundFlight.value.w).toBe(close);
+            expect(inner).toBeGreaterThan(close);
+        }
+        luxeuil.update({ x: 4000, y: 100, z: 4000 }, 'low', 0.1);
+        expect(luxeuil.stats().groundTextureBytes).toBe(0);
+        luxeuil.dispose();
+        for (const airfield of ['LFPZ', '']) {
             const other = new THREE.MeshLambertMaterial();
             const original = other.onBeforeCompile;
             const noDetail = createGroundTextureDetail(

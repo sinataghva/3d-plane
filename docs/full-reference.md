@@ -121,7 +121,10 @@ and solid pedestrian paths. A curated selection of 40 civic/public places appear
 POI labels are separate from the eight gold 3D-landmark markers. Overlapping
 labels are filtered, and businesses are not listed. Tiles are prepared locally
 on demand within one shared 24-tile limit, with lower-resolution imagery visible while loading; gameplay makes no external
-map requests. Saint-Cyr and Luxeuil have a 400% cap; the minimap uses the overview.
+map requests. Saint-Cyr has a 400% cap. [Luxeuil](../data/luxeuil/README.md#map-and-ground-detail)
+adds one map level above 400%, up to 800%, and two local ground layers
+on Balanced and High. The minimap uses the overview.
+
 ### Tehran ground-detail levels
 
 The ground has three distance levels, with label-free textures from the same
@@ -786,7 +789,7 @@ removes it. Reaching it never forces a landing or changes your controls.
 The full map supports zoom and pan: scroll down to zoom in, up to zoom out;
 click and drag to pan. On touchscreens, pinch to zoom and drag with one finger.
 The +/− buttons change zoom by 20 percentage points, and **Fit map** resets zoom and pan. Zoom cannot go
-below the whole-region view or above **400% (4×)** in Saint-Cyr/Luxeuil or
+below the whole-region view or above **400% (4×)** in Saint-Cyr, **800% (8×)** in Luxeuil or
 **1,600% (16×)** in Tehran. Tehran adds detail above 400%, 800% and 1,200%.
 Zoom/pan persist when closing the map;
 restart or changing missions resets them. Dragging and pinching never place a

@@ -12,7 +12,8 @@ The full Tehran map has four fixed surface resolutions:
 The hard zoom cap is 1,600%. All three detail levels use locally generated 512-pixel
 tiles, not whole-region high-resolution canvases. Labels are drawn separately
 at screen resolution. This is vector cartography, not satellite imagery.
-French maps retain their 400% cap. The radar is unchanged. Tehran's 3D ground
+Saint-Cyr stops at 400% and [Luxeuil](../luxeuil/README.md#map-and-ground-detail)
+at 800%. The radar is unchanged. Tehran's 3D ground
 uses an independent, label-free local detail level described below.
 
 ## Closest map level style
@@ -202,7 +203,8 @@ lane-level markings and sidewalk reconstruction would require additional
 modeling and, where absent from the cache, new surveyed/geographic data.
 Satellite imagery would require a separately licensed imagery source. Neither
 POI labels nor sharper textures supply higher-resolution elevation, extra
-buildings or trees. French scenery is not opted into this ground-detail system.
+buildings or trees. Luxeuil uses the same system with its own palette, ranges
+and close resolution. Saint-Cyr uses only the regional texture.
 
 ## 1,600% validation
 
@@ -237,7 +239,8 @@ destination retention, Fit, reopen, restart, mission changes, shared-cache
 replacement and concurrent ground use. CPU-canvas comparison verifies that
 both variants paint identical lower-level surfaces. Browser GPU canvas batching
 can cause small raster differences even between two runs of the same style.
-French maps retain their 400% cap. No new source data was fetched.
+At the time of this validation, both French maps had a 400% cap.
+No new source data was fetched.
 
 The review gallery, original screenshots, protocol and per-run measurements are
 in ignored `note/map-1600/`. The user selected hybrid C (building treatment B, green spaces and paths A). Physical
@@ -271,7 +274,7 @@ performance are not established by touch emulation.
 Unit checks cover level boundaries, spatial grids, feature sharing, progressive
 POIs, shared cache limits and cleanup. Browser checks cover 400% and 800%
 transitions, the 1,200% cap, repeated switching, panning, destination retention,
-Fit, close/reopen, touch pinch and unchanged French map behavior. Visual review
+Fit, close/reopen, touch pinch and the region-specific French map limits. Visual review
 covers central civic sites, parks, northern public places and southeastern desert
 at 800%, 801%, 1,000% and 1,200%, plus mobile-sized layouts.
 

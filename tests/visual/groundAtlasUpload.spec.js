@@ -60,9 +60,13 @@ test('partial canvas uploads match a complete CPU-backed upload, including cropp
     expect(result).toEqual([0, 0, 0, 0, 0]);
 });
 
-test('Tehran photo detail follows the camera and returns to the aircraft on exit', async ({
-    page
-}) => {
+for (const mission of ['tehran', 'luxeuil']) {
+    test(`${mission} photo detail follows the camera and returns to the aircraft on exit`, async ({
+        page
+    }) => checkPhotoAnchor(page, mission));
+}
+
+async function checkPhotoAnchor(page, mission) {
     test.setTimeout(90000);
     await page.route('**/src/main.js*', async (route) => {
         const response = await route.fetch();
@@ -72,7 +76,7 @@ test('Tehran photo detail follows the camera and returns to the aircraft on exit
         );
         await route.fulfill({ response, body });
     });
-    await page.goto('/3d-plane/?mission=tehran');
+    await page.goto(`/3d-plane/?mission=${mission}`);
     await page.waitForFunction(() => window.__detailAnchor);
     await page.locator('#photo-button').click();
     await expect
@@ -96,6 +100,16 @@ test('Tehran photo detail follows the camera and returns to the aircraft on exit
         );
     });
     expect(offset).toBeGreaterThan(1);
+    await expect
+        .poll(async () =>
+            page.evaluate(
+                () =>
+                    JSON.parse(
+                        document.documentElement.dataset.sceneryStats || '{}'
+                    ).groundCloseResolution
+            )
+        )
+        .toBe(mission === 'tehran' ? 32768 : 16384);
     await page.locator('#photo-exit').click();
     await expect
         .poll(() =>
@@ -109,4 +123,4 @@ test('Tehran photo detail follows the camera and returns to the aircraft on exit
             })
         )
         .toBe(0);
-});
+}

@@ -29,3 +29,27 @@ python3 scripts/scenery/import-elevation.py --luxeuil
 
 Pillow is needed for elevation import. The merged `cache/osm.json.gz` is an ignored,
 regenerable intermediate; all original source layers remain preserved.
+
+## Map and ground detail
+
+The full map uses a 2,048-pixel overview through 400% zoom. Above 400% and
+up to the 800% cap, it redraws visible tiles at 4,096-pixel equivalent width
+(6.21 m/pixel). Labels come from local place and street names. The radar
+keeps the overview.
+
+The 3D ground uses separate, label-free textures. On approach or descent,
+the distances below run from the start of a blend to full detail. Horizontal
+distance and altitude above local ground both affect the blend. The aircraft
+is the reference point during flight and the camera is used in Photo mode.
+
+| Layer | Equivalent width | Ground resolution | Balanced distance | High distance | Altitude |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Regional | 4,096 px | 6.21 m/pixel | Everywhere | Everywhere | All |
+| Intermediate | 8,192 px | 3.10 m/pixel | 1,200 → 900 m | 1,500 → 1,250 m | 950 → 550 m |
+| Close | 16,384 px | 1.55 m/pixel | 800 → 400 m | 1,180 → 600 m | 500 → 250 m |
+
+Low uses the regional texture alone. Balanced and High generate nine
+intermediate tiles and one moving close window from the existing geometry,
+with a shared upload budget. Coarser detail remains visible while new areas
+load. The two local layers together account for about 39 MiB of texture and
+canvas storage once active.

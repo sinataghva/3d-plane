@@ -3,16 +3,14 @@ import {
     createDetailIndex,
     CLOSE_DETAIL_WIDTH,
     paintFeature,
-    hasDetailMap
+    detailRegion
 } from '../map/detailMap.js';
 import { createReliefCanvas } from '../map/cartography.js';
-import { TEHRAN_SOIL } from '../map/tehranGroundStyle.js';
 import { createGroundAtlas } from './groundAtlas.js';
 
 // Same pixel allocation as the old nine-slot atlas; pixels now form a rolling
 // window with no internal tile seams. World-aligned sampling never swims.
 export const CLOSE_GROUND_SIZE = 1548;
-export const CLOSE_GROUND_RESOLUTION = CLOSE_DETAIL_WIDTH * 2;
 const STEP = 16;
 const CHUNK = 512;
 /** @typedef {{x:number,z:number,w:number,h:number}} Rect */
@@ -48,13 +46,15 @@ export function createCloseGroundTexture(
     baseRelief,
     renderer
 ) {
-    const enabled = hasDetailMap(world);
-    // Reuse the previous coarser index resolution, not a 4x larger fine index.
-    const index = enabled ? createDetailIndex(world, CLOSE_DETAIL_WIDTH) : null;
+    const region = detailRegion(world);
+    // Use a coarser spatial index for the rolling window.
+    const index = region
+        ? createDetailIndex(world, region.closeWidth / 2)
+        : null;
     const order = new WeakMap();
     /** @type {WeakMap<import('./geography.js').GeoFeature,number[]>} */
     const featureBounds = new WeakMap();
-    const texel = world.width / CLOSE_GROUND_RESOLUTION;
+    const texel = world.width / (region?.closeWidth ?? CLOSE_DETAIL_WIDTH);
     const size = CLOSE_GROUND_SIZE;
     const uniforms = {
         closeGroundAtlas: { value: /** @type {THREE.Texture|null} */ (null) },
@@ -77,7 +77,7 @@ export function createCloseGroundTexture(
         groundTextureUploads: 0,
         groundTextureUploadBytes: 0,
         groundTextureCoverage: 0,
-        groundTextureResolution: enabled ? CLOSE_GROUND_RESOLUTION : 0
+        groundTextureResolution: region?.closeWidth ?? 0
     };
     let cursor = 0,
         disposed = false,
@@ -94,7 +94,7 @@ export function createCloseGroundTexture(
     /** @type {{rect:Rect,layers:import('./geography.js').GeoFeature[][],layer:number,item:number}|null} */ let pending =
         null;
 
-    if (enabled) {
+    if (region) {
         const previous = material.onBeforeCompile;
         const key = material.customProgramCacheKey();
         material.onBeforeCompile = (shader, render) => {
@@ -329,7 +329,7 @@ export function createCloseGroundTexture(
          * @param {number} delta @param {{deadline:number,uploaded:boolean}} budget */
         update(position, quality, delta, budget) {
             metrics.groundTextureWorkMs = 0;
-            if (!index || disposed) return;
+            if (!region || !index || disposed) return;
             if (quality === 'low') {
                 reset();
                 return;
@@ -449,7 +449,7 @@ export function createCloseGroundTexture(
                             staging.width = rect.w + 4;
                         if (staging.height !== rect.h + 4)
                             staging.height = rect.h + 4;
-                        ctx.fillStyle = TEHRAN_SOIL;
+                        ctx.fillStyle = region.soil;
                         ctx.fillRect(0, 0, CHUNK + 4, CHUNK + 4);
                         pending = {
                             rect,
@@ -463,7 +463,14 @@ export function createCloseGroundTexture(
                         minZ = world.minZ + rect.z * texel;
                     const feature = layers[pending.layer]?.[pending.item++];
                     if (feature)
-                        paintFeature(ctx, feature, 1 / texel, minX, minZ, true);
+                        paintFeature(
+                            ctx,
+                            feature,
+                            1 / texel,
+                            minX,
+                            minZ,
+                            region
+                        );
                     else {
                         pending.layer++;
                         pending.item = 0;

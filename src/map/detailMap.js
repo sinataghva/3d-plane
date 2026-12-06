@@ -1,8 +1,12 @@
-import { tehranGroundColor, paintRoadVerge } from './tehranGroundStyle.js';
+import {
+    TEHRAN_SOIL,
+    tehranGroundColor,
+    paintRoadVerge
+} from './tehranGroundStyle.js';
 import { isStructuredBridge } from '../scenery/roadStructures.js';
 import { structureSurfaceReady } from '../scenery/roadStructureStream.js';
 import { paintCloseFeature } from './closeMapStyle.js';
-import { LAND_COLORS } from './cartography.js';
+import { LAND_COLORS, TEMPERATE_SOIL } from './cartography.js';
 import {
     isSurfaceFeature,
     pavedAirfieldSurface
@@ -41,9 +45,29 @@ const ROAD_RANK = [
     'tertiary',
     'residential'
 ];
+// Full-strength and fade-end distances in metres. The smaller Luxeuil
+// tiles have a shorter reach, but must still cover the close window.
+const TEHRAN = {
+    maxZoom: TEHRAN_MAX_ZOOM,
+    soil: TEHRAN_SOIL,
+    closeWidth: CLOSE_DETAIL_WIDTH * 2,
+    balanced: [1200, 2400],
+    high: [1500, 3000]
+};
+const LUXEUIL = {
+    maxZoom: 8,
+    soil: TEMPERATE_SOIL,
+    closeWidth: CLOSE_DETAIL_WIDTH,
+    balanced: [900, 1200],
+    high: [1250, 1500]
+};
 /** @param {{data?:{airfield?:string}}} world */
-export const hasDetailMap = (world) =>
-    Boolean(world.data?.airfield?.includes('OIII'));
+export function detailRegion(world) {
+    const airport = world.data?.airfield;
+    if (airport?.includes('OIII')) return TEHRAN;
+    if (airport?.includes('LFSX')) return LUXEUIL;
+    return undefined;
+}
 /** @param {number} zoom */
 export const detailLevel = (zoom) =>
     zoom > 12 + 1e-8 ? 3 : zoom > 8 + 1e-8 ? 2 : zoom > 4 + 1e-8 ? 1 : 0;
@@ -160,8 +184,8 @@ export function createDetailIndex(
 }
 
 /** Label-free surface painter. Ground style matches the existing terrain palette.
- * @param {CanvasRenderingContext2D} ctx @param {Feature} f @param {number} scale @param {number} minX @param {number} minZ @param {boolean} [ground] */
-export function paintFeature(ctx, f, scale, minX, minZ, ground = false) {
+ * @param {CanvasRenderingContext2D} ctx @param {Feature} f @param {number} scale @param {number} minX @param {number} minZ @param {ReturnType<typeof detailRegion>} [ground] */
+export function paintFeature(ctx, f, scale, minX, minZ, ground) {
     if (ground && (f.kind === 'building' || !isSurfaceFeature(f))) return;
     ctx.beginPath();
     for (const ring of [f.points, ...f.holes]) {
@@ -208,7 +232,8 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground = false) {
         ctx.fillStyle =
             LAND_COLORS[/** @type {keyof typeof LAND_COLORS} */ (f.kind)] ||
             '#899e67';
-        if (ground) ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
+        if (ground === TEHRAN)
+            ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
         ctx.fill('evenodd');
         return;
     }
@@ -235,7 +260,8 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground = false) {
         ctx.lineWidth = Math.max(0.6, (f.width || 4) * scale);
         ctx.strokeStyle =
             f.kind === 'runway' || f.kind === 'taxiway'
-                ? pavedAirfieldSurface(f, true)
+                ? (ground === TEHRAN || f.kind === 'runway') &&
+                  pavedAirfieldSurface(f, true)
                     ? '#647078'
                     : f.kind === 'runway'
                       ? '#bfd098'
@@ -244,7 +270,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground = false) {
                   ? '#4b8d9b'
                   : f.kind === 'rail'
                     ? '#756e63'
-                    : f.kind === 'road'
+                    : f.kind === 'road' && ground === TEHRAN
                       ? '#60676a'
                       : '#c3baa4';
     }
@@ -252,7 +278,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground = false) {
         ctx.setLineDash([4, 3]);
         ctx.strokeStyle = '#8b8981';
     }
-    if (ground) paintRoadVerge(ctx, f, scale);
+    if (ground === TEHRAN) paintRoadVerge(ctx, f, scale);
     ctx.stroke();
     ctx.setLineDash([]);
     if (!ground && f.aeroway === 'helipad') {
@@ -281,8 +307,9 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground = false) {
 
 /** Incremental, on-demand local tile generation. Work only advances while the
  * detailed map is visible; abandoned partial tiles are discarded on panning.
- * @param {Bounds & {data:{features:Feature[]}}} world @param {'classic'|'rich'} [style] */
+ * @param {Bounds & {data:{airfield?:string,features:Feature[]}}} world @param {'classic'|'rich'} [style] */
 export function createDetailMap(world, style = 'classic') {
+    const region = detailRegion(world);
     // Lazily build each level's index on first use; all share source geometry.
     const resolutions = [DETAIL_WIDTH, FINE_DETAIL_WIDTH, CLOSE_DETAIL_WIDTH];
     /** @type {(ReturnType<typeof createDetailIndex>|undefined)[]} */
@@ -418,7 +445,8 @@ export function createDetailMap(world, style = 'classic') {
                             canvas.width = canvas.height = TILE_SIZE + 4;
                             const context = canvas.getContext('2d');
                             if (!context) break;
-                            context.fillStyle = '#b6a482';
+                            context.fillStyle =
+                                region === LUXEUIL ? TEMPERATE_SOIL : '#b6a482';
                             context.fillRect(0, 0, canvas.width, canvas.height);
                             pending = {
                                 id,
@@ -551,13 +579,17 @@ export function createDetailMap(world, style = 'classic') {
                           .sort((a, b) => a.priority - b.priority)
                     : [];
                 labelCache = [
-                    ...visiblePois(zoom).map((p) => ({
-                        name: p.name,
-                        point: p.point,
-                        priority:
-                            p.minZoom > 8 ? 2.6 + (p.minZoom - 8) * 0.05 : 2.5,
-                        icon: '◆'
-                    })),
+                    ...(region === TEHRAN ? visiblePois(zoom) : []).map(
+                        (p) => ({
+                            name: p.name,
+                            point: p.point,
+                            priority:
+                                p.minZoom > 8
+                                    ? 2.6 + (p.minZoom - 8) * 0.05
+                                    : 2.5,
+                            icon: '◆'
+                        })
+                    ),
                     ...streets
                         .filter((s) => {
                             if (names.has(s.name)) return false;

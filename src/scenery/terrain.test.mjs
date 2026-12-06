@@ -15,7 +15,9 @@ import {
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 
-vi.mock('../map/cartography.js', () => ({
+vi.mock('../map/cartography.js', async (original) => ({
+    ...(await original()),
+    createReliefCanvas: () => ({ width: 1, height: 1 }),
     createGeographicCanvas: () => ({ width: 1, height: 1 })
 }));
 

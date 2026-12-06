@@ -311,19 +311,63 @@ test.describe('phone detail', () => {
     });
 });
 
-for (const mission of ['saint-cyr', 'luxeuil']) {
-    test(`${mission} retains its 400% cap and overview`, async ({ page }) => {
-        await page.goto(`/3d-plane/?mission=${mission}&automation=1`);
-        await page.waitForFunction(() => Boolean(window.planeAutomation));
-        await page.locator('#mini-map').click();
-        await zoom(page, 4);
-        await expect(page.locator('#map-zoom-in')).toBeDisabled();
-        await expect(page.locator('#world-map-canvas')).toHaveAttribute(
-            'data-detail-level',
-            '0'
-        );
+test('Saint-Cyr retains its 400% cap and overview', async ({ page }) => {
+    await page.goto('/3d-plane/?mission=saint-cyr&automation=1');
+    await page.waitForFunction(() => Boolean(window.planeAutomation));
+    await page.locator('#mini-map').click();
+    await zoom(page, 4);
+    await expect(page.locator('#map-zoom-in')).toBeDisabled();
+    await expect(page.locator('#world-map-canvas')).toHaveAttribute(
+        'data-detail-level',
+        '0'
+    );
+});
+
+test('Luxeuil keeps the overview through 400% and caps local detail at 800%', async ({
+    page
+}, info) => {
+    await page.goto('/3d-plane/?mission=luxeuil&automation=1');
+    await page.waitForFunction(() => Boolean(window.planeAutomation));
+    await page.locator('#mini-map').click();
+    const canvas = page.locator('#world-map-canvas');
+    const box = await canvas.boundingBox();
+    const center = { x: box.width / 2, y: box.height / 2 };
+    const metrics = async () =>
+        JSON.parse(await canvas.getAttribute('data-detail-metrics'));
+    await zoom(page, 4);
+    await expect(canvas).toHaveAttribute('data-detail-level', '0');
+    await canvas.click({ position: center });
+    const first = JSON.parse(await canvas.getAttribute('data-destination'));
+    await page.locator('#map-zoom-in').click();
+    await ready(page);
+    expect(await metrics()).toMatchObject({ level: 1, resolution: 4096 });
+    await zoom(page, 8);
+    await ready(page);
+    await expect(page.locator('#map-zoom-in')).toBeDisabled();
+    await canvas.click({ position: center });
+    const same = JSON.parse(await canvas.getAttribute('data-destination'));
+    expect(same.x).toBeCloseTo(first.x, 2);
+    expect(same.z).toBeCloseTo(first.z, 2);
+    await page.mouse.move(box.x + center.x, box.y + center.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + center.x, box.y + center.y + 220, {
+        steps: 5
     });
-}
+    await page.mouse.up();
+    await ready(page);
+    expect(JSON.parse(await canvas.getAttribute('data-destination'))).toEqual(
+        same
+    );
+    expect((await metrics()).labels).toBeGreaterThan(0);
+    expect((await metrics()).tiles).toBeLessThanOrEqual(24);
+    await page.screenshot({ path: info.outputPath('luxeuil-800.png') });
+    await zoom(page, 4);
+    expect(await metrics()).toMatchObject({
+        level: 0,
+        tiles: 0,
+        backingBytes: 0
+    });
+});
 
 test('default hybrid fourth level is isolated from lower map levels and fits the shared cache', async ({
     page

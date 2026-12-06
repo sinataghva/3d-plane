@@ -1,3 +1,4 @@
+import { detailRegion } from '../map/detailMap.js';
 import { cutStadiumTerrain } from './stadiumTerrain.js';
 import { STADIUM_BOUNDARIES } from './azadiStadium.js';
 import { buildingBase } from './buildingFoundation.js';
@@ -41,7 +42,7 @@ import {
 export function createTerrain(world) {
     const group = new THREE.Group();
     group.name = world.data.airfield || 'Saint-Cyr – Versailles';
-    const groundRelief = isMehrabad(world.data)
+    const groundRelief = detailRegion(world)
         ? createReliefCanvas(world)
         : undefined;
     const surface = createGeographicCanvas(world, 4096, false, groundRelief);
