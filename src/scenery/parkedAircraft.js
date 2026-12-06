@@ -169,7 +169,7 @@ export function parkedGeometry(jet) {
         typeof jet === 'string'
             ? createStaticAircraft(jet)
             : jet
-              ? createMirage()
+              ? createMirage(true)
               : createAirplane();
     airplane.updateMatrixWorld(true);
     /** @type {THREE.BufferGeometry[]} */
@@ -180,9 +180,15 @@ export function parkedGeometry(jet) {
             ? o.geometry.toNonIndexed()
             : o.geometry.clone();
         geometry.applyMatrix4(o.matrixWorld);
+        const bakedColors = jet === true && geometry.getAttribute('color');
         for (const name of Object.keys(geometry.attributes))
             if (!['position', 'normal'].includes(name))
                 geometry.deleteAttribute(name);
+        if (bakedColors) {
+            geometry.setAttribute('color', bakedColors);
+            parts.push(geometry);
+            return;
+        }
         const material = /** @type {THREE.MeshStandardMaterial} */ (o.material);
         const color = material.color || new THREE.Color(0xffffff);
         const colors = new Float32Array(

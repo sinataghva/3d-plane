@@ -20,6 +20,21 @@ Select a card and press **Fly**. **Change flight** returns to selection with a
 fresh simulation. Find it in the settings menu. The picker fits phone screens in
 portrait and landscape; flying on phones uses landscape. All experiences default to unrestricted free flight.
 
+### Luxeuil Mirage 2000-5F
+
+The single-seat exterior has the [Mirage 2000's published length and span](https://www.dassault-aviation.com/fr/defense/soutien-militaire/avions-soutenus/mirage-2000/).
+Its blue-grey camouflage, roundels, aircraft code and three storks on the fin
+draw on [Kurt Greul's 2017 photograph of 2-EC at Luxeuil](https://www.flugzeug-bild.de/bild/militaerflugzeuge~dassault~mirage/112214/france---air-force-78-.html).
+The shapes and markings are stylized. Three.js builds the model and paints
+the textures locally. Parked Mirages share the outline and use simpler,
+instanced geometry with vertex colours. In cockpit view the exterior glazing,
+pilot and probe are hidden to keep the forward view clear.
+
+During boost, the Mirage shows a soft plume with a bright core, a warm
+tail and a violet edge. It flares briefly on ignition and fades over
+0.16 seconds on release. The halo grows more visible at sunset and night.
+These lighting and animation effects leave thrust and handling unchanged.
+
 ### Mirage controls and handling
 
 The jet has no fixed top-speed clamp. Thrust and gravity compete with drag that
