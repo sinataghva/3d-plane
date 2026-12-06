@@ -60,8 +60,14 @@ void main() {
 `;
 
 /** A visual envelope only. The simulation still owns boost and thrust.
- * @param {THREE.Group} flame */
-export function createMirageAfterburner(flame) {
+ * @param {THREE.Group} flame
+ * @param {THREE.Vector3[]} [origins] Local nozzle positions within the flame group.
+ * @param {number} [size] Uniform scale for the plume at each nozzle. */
+export function createJetAfterburner(
+    flame,
+    origins = [new THREE.Vector3()],
+    size = 1
+) {
     const uniforms = {
         power: { value: 0 },
         stretch: { value: 1 },
@@ -69,7 +75,7 @@ export function createMirageAfterburner(flame) {
         dark: { value: 0 }
     };
     const material = new THREE.ShaderMaterial({
-        name: 'Mirage plume',
+        name: 'Afterburner plume',
         uniforms,
         vertexShader,
         fragmentShader,
@@ -79,16 +85,20 @@ export function createMirageAfterburner(flame) {
     });
     // Bounds include the longest ignition flare. Opaque aircraft geometry
     // occludes the effect. A hidden group incurs no draw when boost is off.
-    const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(5.5, 2, 2).translate(-2.75, 0, 0),
-        material
-    );
-    mesh.onBeforeRender = (_renderer, scene) => {
-        const mode = scene.userData.timeOfDay;
-        uniforms.dark.value =
-            mode === 'night' ? 1 : mode === 'sunset' ? 0.55 : 0;
-    };
-    flame.add(mesh);
+    const bounds = new THREE.BoxGeometry(5.5, 2, 2).translate(-2.75, 0, 0);
+    // Share the envelope and GPU resources, but keep each plume anchored
+    // at its own nozzle. Pulsation stretches the field inside these bounds.
+    for (const origin of origins) {
+        const mesh = new THREE.Mesh(bounds, material);
+        mesh.position.copy(origin);
+        mesh.scale.setScalar(size);
+        mesh.onBeforeRender = (_renderer, scene) => {
+            const mode = scene.userData.timeOfDay;
+            uniforms.dark.value =
+                mode === 'night' ? 1 : mode === 'sunset' ? 0.55 : 0;
+        };
+        flame.add(mesh);
+    }
     let last = -Infinity,
         change = 0,
         active = false,

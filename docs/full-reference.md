@@ -207,6 +207,10 @@ interpretation, so its individual serial and stores are not replicated.
 This is an era-inspired game aircraft, not a precise restoration of a particular
 airframe or a historical reconstruction of the present-day cached map.
 
+Each F-4 exhaust has its own soft plume. Both use the Mirage's ignition flare,
+shimmer and 0.16-second fade on release. The glow strengthens at sunset and
+night. These visual effects leave thrust unchanged.
+
 The F-4 shares the Mirage's arcade jet handling, afterburner, G gear toggle,
 airbrakes, instruments, jet audio and camera modes. The same takeoff/landing
 guidance above applies; this is not real-world flight guidance. The Phantom has

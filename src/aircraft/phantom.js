@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
+import { createJetAfterburner } from './jetAfterburner.js';
 import { updateMirage } from './mirage.js';
 
 /** Original procedural Asia Minor-inspired camouflage, not a downloaded skin. */
@@ -356,6 +357,7 @@ export function createPhantom() {
     airplane.add(flame);
     flame.visible = false;
     flame.name = 'Twin afterburners';
+    const exits = [];
     for (const side of [-1, 1]) {
         // Rounded intake trunks taper into the wing root behind their lips.
         const intakeVertices = [],
@@ -448,25 +450,9 @@ export function createPhantom() {
             side * 0.65
         ]);
         throat.rotation.y = -Math.PI / 2;
-        for (const [r, length, color, opacity] of [
-            [0.55, 4, 0xff571c, 0.55],
-            [0.3, 2.7, 0xffd18b, 0.9]
-        ]) {
-            const m = mesh(
-                new THREE.ConeGeometry(r, length, 16),
-                new THREE.MeshBasicMaterial({
-                    color,
-                    opacity,
-                    transparent: true,
-                    depthWrite: false,
-                    blending: THREE.AdditiveBlending
-                }),
-                [-8.4 - length / 2, 0.9, side * 0.65],
-                flame
-            );
-            m.rotation.z = Math.PI / 2;
-            m.castShadow = false;
-        }
+        const exit = throat.position.clone();
+        exit.x -= 0.01;
+        exits.push(exit);
         foil([
             [2, 0.65, side * 0.7],
             [-1.8, 0.65, side * 4.1],
@@ -735,6 +721,7 @@ export function createPhantom() {
         gear,
         gearLegs,
         flame,
+        animatePlume: createJetAfterburner(flame, exits, 1.1),
         elevons,
         brakes,
         canopy

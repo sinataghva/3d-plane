@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMirageAfterburner } from './mirageAfterburner.js';
+import { createJetAfterburner } from './jetAfterburner.js';
 import { mirageExterior, mirageFlamePosition } from './mirageExterior.js';
 
 const noseX = 3.3,
@@ -53,7 +53,7 @@ export function createMirage(parked = false) {
     flame.position.copy(mirageFlamePosition);
     airplane.add(flame);
     flame.visible = false;
-    const animatePlume = parked ? undefined : createMirageAfterburner(flame);
+    const animatePlume = parked ? undefined : createJetAfterburner(flame);
     const propeller = new THREE.Group();
     airplane.add(propeller); // Shared rendering contract; no rotating jet geometry.
     airplane.userData.jetParts = { ...exterior, flame, animatePlume };
@@ -74,16 +74,7 @@ export function updateMirage(airplane, state, input, time) {
         p.rotation.z =
             -0.8 * (state.airbrakeExtension ?? (state.airbrake ? 1 : 0));
     });
-    if (parts.animatePlume) {
-        parts.animatePlume(Boolean(state.afterburner), state.isCrashed, time);
-    } else {
-        parts.flame.visible = Boolean(state.afterburner && !state.isCrashed);
-        parts.flame.scale.set(
-            1 + 0.1 * Math.sin(time * 47),
-            1 + 0.04 * Math.sin(time * 29),
-            1
-        );
-    }
+    parts.animatePlume?.(Boolean(state.afterburner), state.isCrashed, time);
     const pitch =
         (input.arrowDown ? 1 : 0) - (input.arrowUp ? 1 : 0) + input.stickPitch;
     const roll =
