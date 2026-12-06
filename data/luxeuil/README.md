@@ -53,3 +53,18 @@ intermediate tiles and one moving close window from the existing geometry,
 with a shared upload budget. Coarser detail remains visible while new areas
 load. The two local layers together account for about 39 MiB of texture and
 canvas storage once active.
+
+## Roads and river crossings
+
+The preserved OpenStreetMap road cache supplies one-way, junction and lane
+tags. Closed roundabouts retain their entry and exit vertices and render as
+roads around a central island. Cars follow mapped directions. Lane counts
+are retained as metadata. Traffic still uses a single path per permitted
+direction, with up to 10 cars on Balanced, 20 on High and none on Low.
+
+Three river crossings have raised decks and carry traffic on Balanced and
+High. The OSM bridge ways are 224445052 and 224990868 on the Lanterne
+and 860060043 on the Durgeon. Each deck rises an estimated 2.2 m
+above local terrain with a 65 m transition on each bank. These dimensions
+are visual approximations. Distant crossings and Low use the flat map.
+Other bridge and tunnel segments remain excluded from traffic.

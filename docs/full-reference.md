@@ -883,8 +883,8 @@ Rivers, streams, canals, lakes and ponds use separate surfaces, preserving polyg
 islands. Mapped tunnels, culverts, covered channels and inactive railway sections
 are excluded from surface detail. Existing water polygons take precedence over
 centreline detail. Stream widths are estimated by type when absent from OSM.
-Bridges use approximate endpoint elevations; detailed bridge structures are not
-modeled. Narrow shoreline heights remain limited by the regional elevation grid.
+Most bridges follow the terrain. Selected Luxeuil and Tehran crossings have
+raised decks with estimated heights. Narrow shoreline heights remain limited by the regional elevation grid.
 
 Surface waterways participate in water-landing detection; covered channels do not.
 Water shading follows the graphics preset:
@@ -999,10 +999,12 @@ guaranteed visible counts or totals across the whole map. Cars are visible up to
 1.5 km away, with a separate 1.8 km retention radius to prevent boundary popping.
 Cars use shared instanced geometry with no shadows and pause in Settings or Photo
 mode. They keep to the right and avoid paths and airfield service routes.
-French scenery excludes bridge/tunnel traffic; Tehran supports the structures
+Luxeuil follows one-way streets and roundabouts and allows cars on
+[three river bridges](../data/luxeuil/README.md#roads-and-river-crossings).
+Other French bridges and tunnels are excluded. Tehran supports the structures
 described below. Population is spread across geographic cells and weighted by road length
 and class. Cars keep their identities, follow connected mapped road segments,
-and turn around at dead ends. New cars enter beyond visibility; distant cars
+and turn around at two-way dead ends. Cars retire at one-way dead ends. New cars enter beyond visibility; distant cars
 fade without shrinking. This is decorative traffic, without traffic-light rules,
 collision simulation or engine audio.
 

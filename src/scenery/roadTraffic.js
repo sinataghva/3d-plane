@@ -118,7 +118,8 @@ function carGeometry() {
 export function buildTrafficNetwork(
     roads,
     respectOneWay = false,
-    structures = null
+    structures = null,
+    dense = respectOneWay
 ) {
     /** @param {number[]} p @param {import('./geography.js').GeoFeature} road */
     const key = (p, road) =>
@@ -142,7 +143,12 @@ export function buildTrafficNetwork(
                 continue;
             const points = road.points.slice(from, i + 1);
             from = i;
-            if (trafficPath(points).length < 2) continue;
+            // Some rural roundabouts have sub-two-metre links between exits.
+            const minLength =
+                respectOneWay && !dense && road.junction === 'roundabout'
+                    ? 0.2
+                    : 2;
+            if (trafficPath(points).length < minLength) continue;
             const base = edges.length;
             const metadata =
                 /** @type {import('./geography.js').GeoFeature & {oneway?:string,junction?:string}} */ (
@@ -190,9 +196,9 @@ export function buildTrafficNetwork(
                             ? -1
                             : base + (direction === 1 ? 1 : 0),
                     spacing:
-                        respectOneWay && road.name === 'انقلاب اسلامی'
+                        dense && road.name === 'انقلاب اسلامی'
                             ? 18
-                            : respectOneWay &&
+                            : dense &&
                                 ['motorway', 'trunk', 'primary'].includes(
                                     road.class || ''
                                 )
@@ -206,15 +212,18 @@ export function buildTrafficNetwork(
             }
         }
     }
-    return { edges, outgoing };
+    return { edges, outgoing, ruralDirections: respectOneWay && !dense };
 }
 /** @param {TrafficPath} incoming @param {TrafficPath} outgoing */
-function junctionPath(incoming, outgoing) {
+function junctionPath(incoming, outgoing, shortLinks = false) {
     const a = sampleTrafficPath(incoming, incoming.length),
         a0 = sampleTrafficPath(incoming, incoming.length - 2);
     const b = sampleTrafficPath(outgoing, 0),
         b1 = sampleTrafficPath(outgoing, 2);
-    const reach = Math.max(2, Math.hypot(b.x - a.x, b.z - a.z) * 0.55);
+    const reach = Math.max(
+        shortLinks ? Math.min(2, incoming.length, outgoing.length) : 2,
+        Math.hypot(b.x - a.x, b.z - a.z) * 0.55
+    );
     const al = Math.hypot(a.x - a0.x, a.z - a0.z) || 1,
         bl = Math.hypot(b1.x - b.x, b1.z - b.z) || 1;
     const c = {
@@ -274,32 +283,54 @@ export function advanceTrafficCar(car, network, delta) {
                 car.distance = Infinity;
                 return;
             }
-            car.path = junctionPath(edge.path, network.edges[next].path);
+            const onward = network.edges[next];
+            car.path = junctionPath(
+                edge.path,
+                onward.path,
+                network.ruralDirections &&
+                    (edge.road.junction === 'roundabout' ||
+                        onward.road.junction === 'roundabout')
+            );
             car.previousEdge = car.edge;
             car.edge = next;
             car.joining = true;
         }
     }
 }
-/** Persistent local traffic, with geographic sampling and an invisible retention
- * band. Crossing a spatial cell never replaces cars that are already present.
- * @param {import('./geography.js').Geography} world */
-export function createRoadTraffic(world) {
-    const height = createRenderedHeight(world);
+/** @param {Parameters<typeof getRoadStructures>[0]} world */
+export function regionalTrafficNetwork(world) {
     const rural = Boolean(world.data.airfield?.includes('LFSX'));
     const tehran = Boolean(world.data.airfield?.includes('OIII'));
-    const structures = tehran ? getRoadStructures(world) : null;
-    const capacity = tehran ? 320 : 80;
+    const structures = tehran || rural ? getRoadStructures(world) : null;
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
     const roads = world.data.features.filter(
         (f) =>
-            suitableTrafficRoad(f, tehran, tehran) &&
+            suitableTrafficRoad(
+                f,
+                tehran,
+                tehran || (rural && isStructuredBridge(f))
+            ) &&
             (!tehran || !restrictedRoads.has(f.id.split('-')[0])) &&
             !boundaries.some((b) =>
                 inFeature(f.points[0][0], f.points[0][1], b)
             )
     );
-    const network = buildTrafficNetwork(roads, tehran, structures);
+    const network = buildTrafficNetwork(
+        roads,
+        tehran || rural,
+        tehran ? structures : null,
+        tehran
+    );
+    return { rural, tehran, structures, network };
+}
+/** Persistent local traffic, with geographic sampling and an invisible retention
+ * band. Crossing a spatial cell never replaces cars that are already present.
+ * @param {import('./geography.js').Geography} world */
+export function createRoadTraffic(world) {
+    const height = createRenderedHeight(world);
+    const { rural, tehran, structures, network } =
+        regionalTrafficNetwork(world);
+    const capacity = tehran ? 320 : 80;
     const paths = network.edges.map((e) => e.path);
     /** @type {Map<string, {edge:number,distance:number,x:number,z:number,seed:number}[]>} */
     const cells = new Map();
@@ -586,7 +617,11 @@ export function createRoadTraffic(world) {
                         Math.min(1, car.distance / car.path.length)
                     );
                 };
-                const clearance = structures ? 0.14 : 0.08;
+                const clearance = tehran
+                    ? 0.14
+                    : rural && isStructuredBridge(edge.road)
+                      ? 0.1
+                      : 0.08;
                 const y = roadHeight(p) + clearance,
                     y2 = roadHeight(q) + clearance;
                 if (tehran && camera) {

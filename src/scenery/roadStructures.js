@@ -1,3 +1,4 @@
+import { luxeuilBridgeProfiles } from './luxeuilBridges.js';
 import { applyBridgeClearance } from './bridgeClearance.js';
 import portalJunctions from '../../data/tehran/portal-junctions.json';
 import { tehranLandmarks } from './tehranLandmarks.js';
@@ -54,10 +55,10 @@ export function conformRoadTop(corners, follow, world, height) {
 }
 
 /** @typedef {import('./geography.js').GeoFeature} Feature */
-/** @typedef {{feature:Feature,distances:number[],length:number,lift:number,start:number,end:number,samples?:number[][]}} Profile */
+/** @typedef {{feature:Feature,distances:number[],length:number,lift:number,start:number,end:number,samples?:number[][],joins?:number[][]}} Profile */
 const caches = new WeakMap();
 const elevated = new WeakSet();
-/** Only registered Tehran bridges and tunnel approaches are removed from the flat ground representation.
+/** Only registered bridges and tunnel approaches are removed from the flat ground representation.
  * @param {Feature} f */
 export const isStructuredBridge = (f) => elevated.has(f);
 /** @param {string|undefined} tag */
@@ -357,6 +358,8 @@ export function getRoadStructures(world) {
         }
         if (p.samples) {
             let best = Infinity,
+                centerX = x,
+                centerZ = z,
                 y = base;
             for (let i = 1; i < p.samples.length; i++) {
                 const a = p.samples[i - 1],
@@ -376,7 +379,14 @@ export function getRoadStructures(world) {
                 if (distance < best) {
                     best = distance;
                     y = a[1] + (b[1] - a[1]) * t;
+                    centerX = a[0] + dx * t;
+                    centerZ = a[2] + dz * t;
                 }
+            }
+            if (p.joins) {
+                // Follow the same crossfall as the road top near grade.
+                const ground = height(centerX, centerZ);
+                return y + (base - ground) * Math.max(0, 1 - (y - ground) / 2);
             }
             if (!active(f.bridge) && approaches.has(f.id)) {
                 // Keep the entire excavated entrance on its original floor.
@@ -699,6 +709,9 @@ export function getRoadStructures(world) {
               structureWidth
           )
         : { crossings: 0, adjusted: 0 };
+    if (world.data.airfield?.includes('LFSX'))
+        for (const p of luxeuilBridgeProfiles(roads, height))
+            profiles.set(p.feature.id, p);
     for (const profile of profiles.values()) elevated.add(profile.feature);
     const result = {
         profiles,
@@ -748,7 +761,7 @@ export function* prepareRoadStructureTile(world, cell, shared) {
             roads: cell.roads
         },
         group = new THREE.Group();
-    group.name = 'Tehran bridges and tunnel portals';
+    group.name = 'Bridges and tunnel portals';
     /** @type {Map<string,{positions:number[],colors:number[]}>} */
     const chunks = new Map();
     let forcedKey = '';
@@ -799,7 +812,16 @@ export function* prepareRoadStructureTile(world, cell, shared) {
         /** Slope-following rectangular beam with exact shared end elevations.
          * @param {number[]} a @param {number[]} b @param {number} width @param {number} thickness @param {THREE.Color} color
          * @param {number[][]} [normals] Shared bounded miter vectors at the two stations. */
-        function beam(a, b, width, thickness, color, normals) {
+        function beam(
+            a,
+            b,
+            width,
+            thickness,
+            color,
+            normals,
+            capStart = false,
+            capEnd = false
+        ) {
             const key =
                 forcedKey ||
                 `${Math.floor((a[0] + b[0]) / 1000)},${Math.floor((a[2] + b[2]) / 1000)}`;
@@ -854,6 +876,15 @@ export function* prepareRoadStructureTile(world, cell, shared) {
                     : color === edgeColor
                       ? [1, 5, 6, 1, 6, 2]
                       : [0, 2, 1, 0, 3, 2, 1, 5, 6, 1, 6, 2, 3, 7, 4, 3, 4, 0];
+            if (world.data.airfield?.includes('LFSX')) {
+                // Close the exposed abutments, deck underside and parapets.
+                if (color === edgeColor)
+                    faces.push(0, 2, 1, 0, 3, 2, 3, 7, 4, 3, 4, 0);
+                if (capStart || color === edgeColor)
+                    faces.push(0, 4, 5, 0, 5, 1);
+                if (capEnd || color === edgeColor) faces.push(2, 6, 7, 2, 7, 3);
+                faces.push(4, 5, 6, 4, 6, 7);
+            }
             if (color === asphalt) {
                 for (const p of conformRoadTop(
                     vs,
@@ -923,10 +954,12 @@ export function* prepareRoadStructureTile(world, cell, shared) {
             ]);
             // Compute joins from the complete profile, including stations outside
             // this tile, so adjacent batches use exactly the same deck edges.
-            const joins = offsetLine(points, 1).map((p, i) => [
-                p[0] - points[i][0],
-                p[1] - points[i][1]
-            ]);
+            const joins =
+                profile.joins ??
+                offsetLine(points, 1).map((p, i) => [
+                    p[0] - points[i][0],
+                    p[1] - points[i][1]
+                ]);
             let previousSupport = -100,
                 travelled = 0;
             for (let i = 1; i < points.length; i++) {
@@ -951,7 +984,18 @@ export function* prepareRoadStructureTile(world, cell, shared) {
                     const p = at(j / steps),
                         q = at((j + 1) / steps);
                     const normals = [joins[i - 1], joins[i]];
-                    beam(p, q, width, 0.65, asphalt, normals);
+                    // Fill the banks down to grade, leaving the river span open.
+                    const bank = profile.joins && !active(f.bridge);
+                    beam(
+                        p,
+                        q,
+                        width,
+                        bank ? 3 : 0.65,
+                        asphalt,
+                        normals,
+                        bank && i === 1,
+                        bank && i === points.length - 1
+                    );
                     for (const sign of active(f.bridge) ||
                     Math.min(
                         p[1] - data.height(p[0], p[2]),

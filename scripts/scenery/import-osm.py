@@ -71,11 +71,12 @@ for e in raw['elements']:
     if e['type']=='node' and t.get('place'):
         places.append(dict(id=e['id'],name=t.get('name',''),kind=t['place'],point=project(e)));continue
     if not kind or e['type']=='node' or (e['type']=='way' and e['id'] in consumed):continue
+    roundabout = REGION == "luxeuil" and kind == "road" and t.get("junction") == "roundabout"
     rings=[];holes=[];line=False
     if e['type']=='way':
         p=[project(g) for g in e.get('geometry',[]) if g]
         if len(p)<2:continue
-        line=p[0]!=p[-1]
+        line=roundabout or p[0]!=p[-1]
         if line and kind not in ('road','rail','waterway','runway','taxiway','airfieldLight'):continue
         rings=[p]
     else:
@@ -85,7 +86,8 @@ for e in raw['elements']:
             if len(p)>1:(inner if m.get('role')=='inner' else outer).append(p)
         rings=join(outer);holes=join(inner)
     for ri,r in enumerate(rings):
-        r=simplify(r,.2 if kind in ('rail','waterway') else 1 if kind in ('building','runway','water') else 3)
+        # Retain shared entry/exit vertices on roundabouts.
+        if not roundabout:r=simplify(r,.2 if kind in ('rail','waterway') else 1 if kind in ('building','runway','water') else 3)
         if not line and (len(r)<4 or area(r)<(35 if kind=='building' else 12)):continue
         if max(p[0] for p in r)<(west-origin[1])*mx or min(p[0] for p in r)>(east-origin[1])*mx or max(p[1] for p in r)<(origin[0]-north)*my or min(p[1] for p in r)>(origin[0]-south)*my:continue
         def number(v,default):

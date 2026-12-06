@@ -147,7 +147,7 @@ function terrainCuts(world, data, terrain) {
 export function createRoadStructures(world) {
     const shared = getRoadStructures(world),
         group = new THREE.Group();
-    group.name = 'Nearby Tehran road structures';
+    group.name = 'Nearby road structures';
     /** @type {Map<string,any>} */ const cells = new Map();
     /** @type {Map<string,Set<import('./geography.js').GeoFeature>>} */ const roads =
         new Map();
@@ -259,7 +259,7 @@ export function createRoadStructures(world) {
         data: shared,
         /** @param {THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>} mesh */
         attachTerrain(mesh) {
-            if (!cells.size) return;
+            if (!shared.cuts.length) return;
             cuts = terrainCuts(
                 world,
                 {
