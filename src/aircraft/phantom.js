@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { createJetAfterburner } from './jetAfterburner.js';
+import { createPhantomCrew } from './phantomCrew.js';
+import { phantomPanelGeometry } from './phantomPanels.js';
 import { updateMirage } from './mirage.js';
 
 /** Original procedural Asia Minor-inspired camouflage, not a downloaded skin. */
@@ -57,6 +59,8 @@ export function createPhantom() {
         roughness: 0.78,
         side: THREE.DoubleSide
     });
+    const wingPaint = paint.clone();
+    wingPaint.vertexColors = true;
     const dark = new THREE.MeshStandardMaterial({
         color: 0x222b2c,
         roughness: 0.65
@@ -82,9 +86,9 @@ export function createPhantom() {
         side: THREE.DoubleSide
     });
     const glass = new THREE.MeshPhysicalMaterial({
-        color: 0x6b929c,
+        color: 0x98b6bf,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.38,
         depthWrite: false,
         metalness: 0.05,
         roughness: 0.14,
@@ -118,21 +122,25 @@ export function createPhantom() {
         return mesh(geometry, material, [0, 0, 0]);
     }
     /** Elliptical half-shell with shared station rings and continuous normals.
-     * @param {number[][]} stations @param {number} start @param {number} end
+     * @param {number[][]} stations @param {number | ((s:number[])=>number)} start @param {number | ((s:number[])=>number)} end
      * @param {THREE.Material} material */
     function shell(stations, start, end, material) {
         const vertices = [],
             indices = [],
             segments = 24;
-        for (const [x, y, ry, rz] of stations)
+        for (const row of stations) {
+            const [x, y, ry, rz] = row;
+            const from = typeof start === 'number' ? start : start(row),
+                to = typeof end === 'number' ? end : end(row);
             for (let j = 0; j <= segments; j++) {
-                const angle = start + ((end - start) * j) / segments;
+                const angle = from + ((to - from) * j) / segments;
                 vertices.push(
                     x,
                     y + Math.sin(angle) * ry,
                     Math.cos(angle) * rz
                 );
             }
+        }
         for (let i = 1; i < stations.length; i++)
             for (let j = 1; j <= segments; j++) {
                 const a = i * (segments + 1) + j,
@@ -219,7 +227,7 @@ export function createPhantom() {
             );
         geometry.computeVertexNormals();
     }
-    shell(stations.slice(0, 8), 0, Math.PI, paint);
+    // The upper fuselage is built around the cockpit opening below.
     shell(stations.slice(0, 8), Math.PI, Math.PI * 2, underside);
     // The period IIAF photo shows a dark green nose behind the black radome.
     shell(stations.slice(7), 0, Math.PI * 2, noseGreen);
@@ -284,24 +292,8 @@ export function createPhantom() {
             row[1] + row[2] * Math.sqrt(Math.max(0, 1 - (z / row[3]) ** 2));
         return THREE.MathUtils.lerp(height(a), height(b), t);
     }
-    // The cockpit floor follows the nose instead of forming a floating shelf.
-    const deckGeometry = new THREE.SphereGeometry(1, 32, 16);
-    deckGeometry.scale(2.3, 0.007, 0.47);
-    const deckPositions = deckGeometry.getAttribute('position');
-    for (let i = 0; i < deckPositions.count; i++) {
-        const x = 2.05 + deckPositions.getX(i),
-            z = deckPositions.getZ(i);
-        deckPositions.setXYZ(
-            i,
-            x,
-            cockpitSkinY(x, z) + deckPositions.getY(i),
-            z
-        );
-    }
-    deckGeometry.computeVertexNormals();
-    mesh(deckGeometry, dark, [0, 0, 0], canopy);
     const glazing = [
-        [-0.4, 1.86, 0.16, 0.32],
+        [-0.4, 1.86, 0.16, 0.003],
         [0.1, 1.86, 0.43, 0.53],
         [1.05, 1.86, 0.55, 0.58],
         [1.65, 1.86, 0.55, 0.59],
@@ -310,7 +302,7 @@ export function createPhantom() {
         [3.05, 1.86, 0.43, 0.52],
         [3.65, 1.86, 0.32, 0.46],
         [4.12, 1.86, 0.18, 0.34],
-        [4.65, 1.86, 0.025, 0.03]
+        [4.6, 1.86, 0.025, 0.003]
     ];
     for (let i = 0; i < glazing.length; i++) {
         const row = glazing[i];
@@ -318,6 +310,68 @@ export function createPhantom() {
         row[1] = cockpitSkinY(row[0], row[3]) - 0.018;
         row[2] =
             i === glazing.length - 1 ? 0.012 : Math.max(0.012, roof - row[1]);
+    }
+    // Cut the opaque upper skin at the sill so the crew is visible from the side.
+    // Sample both sets of stations to retain the original fuselage contour.
+    const xs = [
+        ...new Set([
+            ...stations.slice(0, 8).map((s) => s[0]),
+            ...glazing.map((g) => g[0])
+        ])
+    ].sort((a, b) => a - b);
+    /** @param {number[][]} rows @param {number} x */
+    function sectionAt(rows, x) {
+        const i = rows.findIndex((r) => r[0] >= x);
+        if (i <= 0) return rows[i === 0 ? 0 : rows.length - 1];
+        const a = rows[i - 1],
+            b = rows[i],
+            t = (x - a[0]) / (b[0] - a[0]);
+        return a.map((v, k) => THREE.MathUtils.lerp(v, b[k], t));
+    }
+    const skin = xs.map((x) => sectionAt(stations, x));
+    /** @param {number[]} row */
+    function sillAngle(row) {
+        if (row[0] < glazing[0][0]) return Math.PI / 2;
+        const width = sectionAt(glazing, row[0])[3];
+        return Math.acos(Math.min(1, width / row[3]));
+    }
+    shell(skin, 0, sillAngle, paint);
+    shell(skin, (row) => Math.PI - sillAngle(row), Math.PI, paint);
+    // A recessed tub meets the sill and leaves room for shoulders and seat backs.
+    const well = glazing.map(([x, y, , z]) => [
+        [x, y, z],
+        [x, y - 0.35, z * 0.72],
+        [x, y - 0.35, -z * 0.72],
+        [x, y, -z]
+    ]);
+    const tubVertices = [];
+    for (let i = 1; i < well.length; i++)
+        for (let k = 0; k < 3; k++) {
+            const a = well[i - 1][k],
+                b = well[i][k],
+                c = well[i][k + 1],
+                d = well[i - 1][k + 1];
+            tubVertices.push(...a, ...b, ...c, ...a, ...c, ...d);
+        }
+    const tub = new THREE.BufferGeometry();
+    tub.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(tubVertices, 3)
+    );
+    tub.computeVertexNormals();
+    mesh(tub, intakeVoid, [0, 0, 0], canopy);
+    // The coamings stand between the seats and ahead of the front pilot.
+    for (const [x, y, w] of [
+        [1.77, 1.971, 0.78],
+        [3.62, 1.889, 0.62]
+    ]) {
+        const coaming = mesh(
+            new THREE.BoxGeometry(0.2, 0.105, w),
+            dark,
+            [x, y, 0],
+            canopy
+        );
+        coaming.rotation.z = -0.12;
     }
     const glazingMesh = shell(glazing, 0, Math.PI, glass);
     glazingMesh.name = 'Tandem canopy glazing';
@@ -337,22 +391,15 @@ export function createPhantom() {
             canopy
         );
         frame.rotation.y = Math.PI / 2;
-        frame.scale.set(radiusZ, radiusY, 1);
+        frame.scale.set(radiusZ, radiusY, 1.65);
     }
-    for (const x of [0.9, 3.15]) {
-        mesh(
-            new THREE.BoxGeometry(0.34, 0.28, 0.32),
-            dark,
-            [x, 2.04, 0],
-            canopy
-        );
-        mesh(
-            new THREE.BoxGeometry(0.22, 0.12, 0.22),
-            dark,
-            [x - 0.12, x > 2 ? 2.17 : 2.25, 0],
-            canopy
-        );
-    }
+    const pilot = createPhantomCrew();
+    pilot.name = 'Front cockpit crew';
+    pilot.position.set(2.98, 2.127, 0);
+    const rearCrew = pilot.clone();
+    rearCrew.name = 'Rear cockpit crew';
+    rearCrew.position.set(1.02, 2.235, 0);
+    canopy.add(pilot, rearCrew);
     const flame = new THREE.Group();
     airplane.add(flame);
     flame.visible = false;
@@ -453,90 +500,58 @@ export function createPhantom() {
         const exit = throat.position.clone();
         exit.x -= 0.01;
         exits.push(exit);
-        foil([
-            [2, 0.65, side * 0.7],
-            [-1.8, 0.65, side * 4.1],
-            [-5, 0.65, side * 4.1],
-            [-4.4, 0.65, side * 0.7]
-        ]);
-        foil(
-            [
-                [2, 0.625, side * 0.7],
-                [-1.8, 0.625, side * 4.1],
-                [-5, 0.625, side * 4.1],
-                [-4.4, 0.625, side * 0.7]
-            ],
-            underside
-        );
-        foil([
-            [-1.8, 0.65, side * 4.1],
-            [-3.5, 1.2, side * 5.85],
-            [-5.4, 1.2, side * 5.85],
-            [-5, 0.65, side * 4.1]
-        ]);
-        foil(
-            [
-                [-1.8, 0.625, side * 4.1],
-                [-3.5, 1.175, side * 5.85],
-                [-5.4, 1.175, side * 5.85],
-                [-5, 0.625, side * 4.1]
-            ],
-            underside
-        );
-        foil([
-            [-5.3, 1.15, side * 0.65],
-            [-7.1, 0.15, side * 3.2],
-            [-8.7, 0.15, side * 3.2],
-            [-7.8, 1.15, side * 0.65]
-        ]);
-        foil(
-            [
-                [-5.3, 1.125, side * 0.65],
-                [-7.1, 0.125, side * 3.2],
-                [-8.7, 0.125, side * 3.2],
-                [-7.8, 1.125, side * 0.65]
-            ],
-            underside
-        );
-        // Thin control-surface edges and leading-edge breaks remain legible in
-        // the chase camera without making the whole wing a dense mesh.
-        for (const points of [
-            [
-                [0.7, 0.668, side * 1.65],
-                [-2.2, 0.668, side * 4.05]
-            ],
-            [
-                [-3.75, 0.669, side * 0.9],
-                [-4.55, 0.669, side * 4.1]
-            ],
-            [
-                [-4.95, 1.22, side * 4.13],
-                [-5.23, 1.22, side * 5.8]
-            ],
-            [
-                [-7.3, 0.17, side * 1.55],
-                [-8.12, 0.17, side * 3.16]
-            ]
+        for (const panel of [
+            {
+                name: 'Inner wing',
+                stations: [
+                    [2, -4.4, 0.65, 0.7, 0.22],
+                    [-1.8, -5, 0.65, 4.1, 0.12]
+                ],
+                seams: [0.11, 0.86]
+            },
+            {
+                name: 'Outer wing',
+                stations: [
+                    [-1.8, -5, 0.65, 4.1, 0.12],
+                    [-3.5, -5.4, 1.2, 5.85, 0.055]
+                ],
+                seams: [0.92]
+            },
+            {
+                name: 'Stabilator',
+                stations: [
+                    [-5.3, -7.8, 1.15, 0.65, 0.12],
+                    [-7.1, -8.7, 0.15, 3.2, 0.045]
+                ],
+                seams: [0.7]
+            }
         ]) {
-            const seam = new THREE.Line(
-                new THREE.BufferGeometry().setFromPoints(
-                    points.map((p) => new THREE.Vector3(...p))
-                ),
-                new THREE.LineBasicMaterial({ color: 0x494637 })
+            const geometry = phantomPanelGeometry(
+                panel.stations,
+                panel.seams,
+                side,
+                panel.name !== 'Inner wing'
             );
-            airplane.add(seam);
+            mesh(geometry.top, wingPaint, [0, 0, 0]).name = panel.name;
+            mesh(geometry.lower, underside, [0, 0, 0]);
         }
         // Green outer ring, white middle and red center; no post-1979 emblem.
-        for (const [r, color, h] of [
-            [0.58, 0x176b38, 0.69],
-            [0.39, 0xf3f1df, 0.7],
-            [0.2, 0xbd302c, 0.71]
+        for (const [inner, outer, color] of [
+            [0.39, 0.58, 0x176b38],
+            [0.2, 0.39, 0xf3f1df],
+            [0, 0.2, 0xbd302c]
         ]) {
             const circle = mesh(
-                new THREE.CircleGeometry(r, 32),
-                new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
-                [-2.6, h, side * 3]
+                new THREE.RingGeometry(inner, outer, 32),
+                new THREE.MeshBasicMaterial({
+                    color,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -1
+                }),
+                [-2.6, 0.65, side * 3]
             );
+            circle.castShadow = false;
             circle.rotation.x = -Math.PI / 2;
             circle.name = 'Iranian roundel';
         }
@@ -731,7 +746,10 @@ export function createPhantom() {
     airplane.updateMatrixWorld(true);
     const point = new THREE.Vector3();
     airplane.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || object.material !== paint)
+        if (
+            !(object instanceof THREE.Mesh) ||
+            (object.material !== paint && object.material !== wingPaint)
+        )
             return;
         const positions = object.geometry.getAttribute('position');
         const uv = new Float32Array(positions.count * 2);

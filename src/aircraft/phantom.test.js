@@ -76,12 +76,12 @@ test('Phantom model has finite geometry, procedural markings and animated jet pa
             ).toBeGreaterThan(0);
     }
     const parts = airplane.userData.jetParts;
-    expect(
-        parts.canopy.children.filter(
-            (/** @type {THREE.Mesh} */ part) =>
-                part.geometry.type === 'SphereGeometry'
-        )
-    ).toHaveLength(1);
+    const pilot = parts.canopy.getObjectByName('Front cockpit crew');
+    const rear = parts.canopy.getObjectByName('Rear cockpit crew');
+    expect(pilot).toBeInstanceOf(THREE.Mesh);
+    expect(rear.geometry).toBe(pilot.geometry);
+    expect(rear.position.y).toBeGreaterThan(pilot.position.y);
+    expect(pilot.position.x).toBeGreaterThan(rear.position.x);
     state.gearExtension = 0;
     state.afterburner = true;
     state.airbrakeExtension = 1;
@@ -131,4 +131,42 @@ test('Phantom model has finite geometry, procedural markings and animated jet pa
         m.map?.dispose();
         m.dispose();
     });
+});
+
+test('Phantom wing and stabilator seams lie on the sloped upper skins on both sides', () => {
+    const { airplane } = createPhantom();
+    /** @type {[string, number, number, number, number][]} */
+    const panels = [
+        ['Inner wing', 0.7, 4.1, 0.65, 0.65],
+        ['Outer wing', 4.1, 5.85, 0.65, 1.2],
+        ['Stabilator', 0.65, 3.2, 1.15, 0.15]
+    ];
+    for (const [name, z0, z1, y0, y1] of panels) {
+        const wings = airplane.getObjectsByProperty('name', name);
+        expect(wings).toHaveLength(2);
+        for (const wing of wings) {
+            if (!(wing instanceof THREE.Mesh)) throw new Error(name);
+            const { position, color, normal } = wing.geometry.attributes;
+            let darkVertices = 0;
+            for (let i = 0; i < position.count; i++) {
+                if (color.getX(i) < 1) darkVertices++;
+                const t = (Math.abs(position.getZ(i)) - z0) / (z1 - z0);
+                expect(position.getY(i)).toBeCloseTo(
+                    THREE.MathUtils.lerp(y0, y1, t),
+                    5
+                );
+                expect(normal.getY(i)).toBeGreaterThan(0.9);
+            }
+            expect(darkVertices).toBeGreaterThan(0);
+        }
+    }
+    for (const circle of airplane.getObjectsByProperty(
+        'name',
+        'Iranian roundel'
+    )) {
+        if (!(circle instanceof THREE.Mesh))
+            throw new Error('Missing wing roundel mesh');
+        expect(circle.position.y).toBeCloseTo(0.65);
+        expect(circle.material.side).toBe(THREE.FrontSide);
+    }
 });
