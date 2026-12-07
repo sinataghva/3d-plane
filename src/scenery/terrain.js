@@ -1,4 +1,6 @@
+import { addParisQuays } from './parisQuays.js';
 import { createParisLocalBuildings } from './parisLocalBuildings.js';
+import { parisLandmarks, createParisLandmarks } from './parisLandmarks.js';
 import { createParisBuildingStream } from './parisBuildingStream.js';
 import { detailRegion } from '../map/detailMap.js';
 import { cutStadiumTerrain } from './stadiumTerrain.js';
@@ -62,6 +64,8 @@ export function createTerrain(world) {
             i,
             world.terrainHeight(positions.getX(i), positions.getZ(i))
         );
+    const quaysGroup = new THREE.Group();
+    addParisQuays(ground, world, quaysGroup);
     ground.computeVertexNormals();
     const terrain = new THREE.Mesh(
         cutStadiumTerrain(ground, world.stadium),
@@ -70,6 +74,7 @@ export function createTerrain(world) {
     terrain.receiveShadow = true;
     if (groundRelief) terrain.userData.groundRelief = groundRelief;
     group.add(terrain);
+    if (quaysGroup.children.length) group.add(quaysGroup);
     // A muted continuation permits unrestricted flight beyond the detailed area.
     // Cut out the detailed region AND its 3 km transition shoulders. A solid
     // plane at -35 m otherwise covers terrain below the departure elevation.
@@ -128,6 +133,11 @@ export function createTerrain(world) {
     const closeBuildings = isMehrabad(world.data);
     let detailedBuildings = 0;
     const landmarkSources = replacedLandmarkSources(world.data);
+    const paris = Boolean(world.data.airfield?.includes('LFPB'));
+    for (const l of parisLandmarks(world.data)) {
+        if (l.source) landmarkSources.add(l.source);
+        for (const id of l.annexes || []) landmarkSources.add(id);
+    }
     /** @param {import('./geography.js').GeoFeature} f @param {BuildingBatch} chunk */
     function appendBuilding(f, chunk) {
         const ring = f.points.slice(0, -1);
@@ -203,9 +213,13 @@ export function createTerrain(world) {
                 ? 0x696e79
                 : style
                   ? style.roof
-                  : f.id.charCodeAt(2) % 3 === 0
-                    ? 0x8f6652
-                    : 0x777d79
+                  : paris
+                    ? f.id.charCodeAt(3) % 2
+                        ? 0x757d87
+                        : 0x929190
+                    : f.id.charCodeAt(2) % 3 === 0
+                      ? 0x8f6652
+                      : 0x777d79
         );
         /** @param {number[]} a @param {number[]} b @param {number[]} c @param {THREE.Color} color @param {number[]} [windows] */
         const tri = (a, b, c, color, windows = [0, 0, 0, 0, 0, 0, 0, 0, 0]) => {
@@ -317,7 +331,9 @@ export function createTerrain(world) {
         addRegionDistanceFade(material);
         addCloseBuildingDetail(material);
     }
-    group.add(createTehranLandmarks(world));
+    group.add(
+        paris ? createParisLandmarks(world) : createTehranLandmarks(world)
+    );
     /** @param {BuildingBatch} c */
     function buildingMesh(c) {
         const geometry = new THREE.BufferGeometry();
@@ -341,7 +357,6 @@ export function createTerrain(world) {
         mesh.name = 'Buildings · spatial batch';
         return mesh;
     }
-    const paris = Boolean(world.data.airfield?.includes('LFPB'));
     /** @type {Map<string,import('./geography.js').GeoFeature[]>} */
     const tiles = new Map();
     const skylineCells = new Set();
@@ -443,10 +458,11 @@ export function createTerrain(world) {
         return seed / 4294967296;
     };
     const tehranVegetation = isMehrabad(world.data);
-    const canopy = tehranVegetation
-        ? new THREE.SphereGeometry(0.4, 6, 4)
-        : new THREE.ConeGeometry(0.4, 0.8, 6);
-    if (tehranVegetation) canopy.scale(1, 0.85, 0.9);
+    const canopy =
+        tehranVegetation || paris
+            ? new THREE.SphereGeometry(0.4, 6, 4)
+            : new THREE.ConeGeometry(0.4, 0.8, 6);
+    if (tehranVegetation || paris) canopy.scale(1, 0.85, 0.9);
     canopy.translate(0, 0.6, 0);
     const trunk = new THREE.CylinderGeometry(0.025, 0.035, 0.6, 5);
     trunk.translate(0, 0.3, 0);
@@ -547,6 +563,14 @@ export function createTerrain(world) {
                 trees.push(tree);
             }
         }
+    }
+    for (const [x, z] of world.data.esplanadeTrees || []) {
+        const tree = new THREE.Mesh(treeGeometry, treeMaterial);
+        tree.position.set(x, world.height(x, z), z);
+        const h = 7 + random() * 3;
+        tree.scale.set(h * 0.76, h, h * 0.76);
+        trees.push(tree);
+        group.add(tree);
     }
     instanceStaticScenery(group, trees, 750);
     // White threshold boards make the grass runway readable at low altitude.

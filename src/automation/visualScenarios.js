@@ -1,3 +1,4 @@
+import {PARIS_LANDMARKS} from '../scenery/parisLandmarks.js';
 import { isJet } from '../aircraft/capabilities.js';
 import {
     tehranLandmarks,
@@ -194,7 +195,7 @@ export function getVisualScenario() {
                 yawAngle: 0
             }
         };
-    if (TEHRAN_LANDMARKS.some((l) => scenarioName === `landmark-${l.id}`))
+    if ([...TEHRAN_LANDMARKS,...PARIS_LANDMARKS].some((l) => scenarioName === `landmark-${l.id}`))
         return {
             name: scenarioName || '',
             cameraMode: 'chase',
@@ -205,6 +206,9 @@ export function getVisualScenario() {
         [
             'traffic-detail',
             'paris-seine',
+            'paris-cdg',
+            'paris-orly',
+            'paris-versailles',
             'tehran-city',
             'tehran-desert',
             'tehran-north',

@@ -7,7 +7,7 @@ export function pavedAirfieldDefault(data) {
  * @param {import('./geography.js').GeoFeature} f @param {boolean} defaultPaved */
 export function pavedAirfieldSurface(f, defaultPaved) {
     if (f.surface)
-        return /asphalt|concrete|paved|paving_stones/.test(f.surface);
+        return /asphalt|asfalt|beton|concrete|paved|paving_stones/.test(f.surface);
     return defaultPaved || f.aeroway === 'apron';
 }
 

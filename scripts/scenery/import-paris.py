@@ -106,6 +106,7 @@ def add(g, t, kind, ident):
     for tag in ('icao','aeroway','surface','bridge','tunnel','layer','ref'):
         if tag in t: f[tag]=t[tag]
     if line: f['width']=number(t,'width',{'runway':45,'taxiway':16,'road':9,'waterway':12}.get(kind,4))
+    if kind=='water' and t.get('water'): f['waterType']=t['water']
     if kind=='road':
         f['class']=t.get('highway')
         if f['class']=='trunk' and t.get('name') in ('Boulevard Périphérique Extérieur', 'Boulevard Périphérique Intérieur'):

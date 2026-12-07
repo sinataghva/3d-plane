@@ -1,3 +1,6 @@
+import { createParisQuays } from './parisQuays.js';
+import { regionalLandmarks } from './regionalLandmarks.js';
+import { parisLandmarks, parisContains } from './parisLandmarks.js';
 import { stadiumRampGroundHeight } from './stadiumExterior.js';
 import {
     stadiumBaseHeight,
@@ -14,13 +17,12 @@ import {
 } from './surfaceFeatures.js';
 import { joinAirportRunways } from './runwayLayout.js';
 import {
-    tehranLandmarks,
     replacedLandmarkSources,
     landmarkContains,
     tabiatApproachHeight
 } from './tehranLandmarks.js';
 /** @typedef {{id:string,kind:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{airfield?:string,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{airfield?:string,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {{size:number,values:number[]}} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -172,8 +174,12 @@ export function createGeography(data, dem, departure) {
     };
     /** @type {Map<string,GeoFeature[]>} */
     const cells = new Map();
-    const landmarks = tehranLandmarks(data);
+    const landmarks = regionalLandmarks(data);
     const replacedLandmarks = replacedLandmarkSources(data);
+    for (const l of parisLandmarks(data)) {
+        if (l.source) replacedLandmarks.add(l.source);
+        for (const id of l.annexes || []) replacedLandmarks.add(id);
+    }
     for (const f of data.features.filter(
         (f) =>
             ['building', 'water', 'waterway'].includes(f.kind) &&
@@ -287,6 +293,7 @@ export function createGeography(data, dem, departure) {
         x < minX || x > maxX || z < minZ || z > maxZ
             ? sourceHeight(x, z)
             : terrainHeight(x, z);
+    const quays = createParisQuays(data, baseElevation, groundHeight);
     const stadiumLandmark = landmarks.find((l) => l.id === 'stadium');
     const stadium = stadiumLandmark
         ? {
@@ -313,7 +320,9 @@ export function createGeography(data, dem, departure) {
                     groundHeight(x, z),
                     stadium.base
                 )
-              : groundHeight(x, z);
+              : quays
+                ? quays.height(x, z)
+                : groundHeight(x, z);
     const landmarkBases = new Map(
         landmarks.map((l) => [
             l.id,
@@ -355,7 +364,9 @@ export function createGeography(data, dem, departure) {
             if (
                 Math.abs(x - l.x) < 160 &&
                 Math.abs(z - l.z) < 160 &&
-                landmarkContains(
+                (data.airfield?.includes('LFPB')
+                    ? parisContains
+                    : landmarkContains)(
                     l.id,
                     x - l.x,
                     y - (landmarkBases.get(l.id) ?? 0),
@@ -405,6 +416,7 @@ export function createGeography(data, dem, departure) {
         maxX,
         minZ,
         maxZ,
+        quays,
         baseElevation,
         /** Register collision geometry for the lifetime of the visible local batch.
          * @param {GeoFeature[]} features */

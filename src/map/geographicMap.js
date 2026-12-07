@@ -1,6 +1,6 @@
 /** @typedef {{position:{x:number,z:number},yawAngle:number,number:number}} FormationContact */
 import { isJet } from '../aircraft/capabilities.js';
-import { tehranLandmarks } from '../scenery/tehranLandmarks.js';
+import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
 import {
     destinationProjection,
     getDestination,
@@ -107,7 +107,7 @@ export function drawOverview(
         point: [world.spawn.x, world.spawn.z],
         priority: 0
     });
-    for (const landmark of tehranLandmarks(world.data)) {
+    for (const landmark of regionalLandmarks(world.data)) {
         if (detail) {
             const [x, y] = project([landmark.x, landmark.z]);
             ctx.fillStyle = '#ffe3a0';
@@ -127,6 +127,26 @@ export function drawOverview(
             point: [landmark.x, landmark.z],
             priority: 1
         });
+    }
+    if (world.data.airfield?.includes('LFPB')) {
+        for (const [
+            name,
+            lat,
+            lon
+        ] of /** @type {[string,number,number][]} */ ([
+            ['Charles de Gaulle · LFPG', 49.0097, 2.5479],
+            ['Orly · LFPO', 48.7262, 2.3652]
+        ]))
+            labels.push({
+                name,
+                priority: 0,
+                point: [
+                    (lon - world.data.origin[1]) *
+                        111320 *
+                        Math.cos((world.data.origin[0] * Math.PI) / 180),
+                    (world.data.origin[0] - lat) * 111320
+                ]
+            });
     }
     labels.push(...extraLabels);
     if (!detail && world.data.airfield?.includes('OIII')) {
@@ -347,7 +367,7 @@ export function drawRadar(
         world.depth * scale
     );
     ctx.restore();
-    const nearby = tehranLandmarks(world.data)
+    const nearby = regionalLandmarks(world.data)
         .map((l) => ({
             ...l,
             distance: Math.hypot(l.x - state.position.x, l.z - state.position.z)

@@ -1,3 +1,4 @@
+import {regionalLandmarks} from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
 import { createSceneryLoading } from './ui/sceneryLoading.js';
 import { createGoldenCrownPlayable } from './display/goldenCrownPlayable.js';
@@ -367,6 +368,11 @@ async function startApp() {
     const roadTraffic = createRoadTraffic(world);
     scene.add(roadTraffic.mesh);
     const groundDetail = createGroundDetail(world);
+    if (world.quays) {
+        const river = airbase.getObjectByName('Seine');
+        if (river instanceof THREE.Mesh)
+            groundDetail.waterEffects.attach(river.material);
+    }
     scene.add(groundDetail.group);
     if (sceneryLoading) await sceneryLoading.paint();
 
@@ -698,6 +704,20 @@ async function startApp() {
             );
             airplane.visible = false;
         }
+        const parisScenicViews = {
+            'paris-cdg': [49.0097,2.5479,2800],
+            'paris-orly': [48.728,2.365,1900],
+            'paris-versailles': [48.8048,2.119,480]
+        };
+        const scenicView = parisScenicViews[/** @type {keyof typeof parisScenicViews} */(visualScenario.name)];
+        if(mission.id==='paris' && scenicView){
+            const [lat,lon,d]=scenicView;
+            const x=(lon-world.data.origin[1])*111320*Math.cos(world.data.origin[0]*Math.PI/180);
+            const z=(world.data.origin[0]-lat)*111320,y=world.height(x,z);
+            camera.position.set(x+d*.85,y+d*.8,z+d*.33);
+            camera.lookAt(x,y,z);airplane.visible=false;
+            for(let i=0;i<80;i++) airbase.userData.updateNeighbourhoods?.(camera.position,scene.userData.quality);
+        }
         if (visualScenario.name === 'card') {
             camera.position
                 .copy(airplane.position)
@@ -784,10 +804,9 @@ async function startApp() {
             }
         }
         if (
-            mission.id === 'tehran' &&
             visualScenario.name.startsWith('landmark-')
         ) {
-            const l = tehranLandmarks(world.data).find(
+            const l = regionalLandmarks(world.data).find(
                 (p) => visualScenario.name === `landmark-${p.id}`
             );
             if (l) {
@@ -802,6 +821,13 @@ async function startApp() {
                     l.z + size
                 );
                 camera.lookAt(l.x, y + l.height * 0.35, l.z);
+                if (mission.id === 'paris' && 'yaw' in l) {
+                    const local = new THREE.Vector3(size*.32,size*.48,size*1.6)
+                        .applyAxisAngle(new THREE.Vector3(0,1,0),Number(l.yaw));
+                    camera.position.set(l.x+local.x,y+local.y,l.z+local.z);
+                    camera.lookAt(l.x,y+l.height*.32,l.z);
+                    for(let i=0;i<80;i++) airbase.userData.updateNeighbourhoods?.(camera.position,scene.userData.quality);
+                }
                 if (l.id === 'university') {
                     camera.position.set(l.x, y + 2.8, l.z + 27);
                     camera.lookAt(l.x, y + 5, l.z);

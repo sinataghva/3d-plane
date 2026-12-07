@@ -98,7 +98,7 @@ export function indexScenerySurfaces(world, tileSize, emit) {
     /** @type {Map<string,number[][][]>} */
     const waterMasks = new Map();
     /** @param {SurfacePatch} patch */
-    function add(patch) {
+    function add(patch, skipSurface = false) {
         const xs = patch.points.map((p) => p[0]),
             zs = patch.points.map((p) => p[1]);
         const minX = Math.max(world.minX, Math.min(...xs)),
@@ -166,7 +166,7 @@ export function indexScenerySurfaces(world, tileSize, emit) {
                         const b = p[(i + 1) % p.length];
                         return s + a[0] * b[1] - b[0] * a[1];
                     }, 0);
-                    if (Math.abs(area) > 1e-6)
+                    if (!skipSurface && Math.abs(area) > 1e-6)
                         emit(x, z, { ...patch, points: p });
                 }
             }
@@ -215,21 +215,26 @@ export function indexScenerySurfaces(world, tileSize, emit) {
                         );
                     }
                 for (const piece of pieces)
-                    add({
-                        points: piece,
-                        kind:
-                            f.kind === 'water'
-                                ? 'water'
-                                : pavedAirfieldSurface(
-                                        f,
-                                        pavedAirfieldDefault(world.data)
-                                    )
-                                  ? 'asphalt'
-                                  : 'grass',
-                        offset: f.kind === 'water' ? 0.035 : 0.04,
-                        waterCharacter:
-                            f.kind === 'water' ? waterCharacter(f) : undefined
-                    });
+                    add(
+                        {
+                            points: piece,
+                            kind:
+                                f.kind === 'water'
+                                    ? 'water'
+                                    : pavedAirfieldSurface(
+                                            f,
+                                            pavedAirfieldDefault(world.data)
+                                        )
+                                      ? 'asphalt'
+                                      : 'grass',
+                            offset: f.kind === 'water' ? 0.035 : 0.04,
+                            waterCharacter:
+                                f.kind === 'water'
+                                    ? waterCharacter(f)
+                                    : undefined
+                        },
+                        f.id === world.data.centralSeine?.id
+                    );
             }
             continue;
         }

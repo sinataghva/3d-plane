@@ -29,7 +29,7 @@ export const GROUND_DETAIL_PRESETS = {
 export const TEHRAN_LOW_ROADS = { radius: 1100, tiles: 12, fine: false };
 const TILE = 500;
 const CACHE_LIMIT = 80;
-/** @typedef {'road'|'path'|'asphalt'|'grass'|'taxiPaint'|'paint'|'wear'|'number0'|'number1'|'ballast'|'rail'|'water'|'bank'} SurfaceKind */
+/** @typedef {'road'|'path'|'asphalt'|'grass'|'taxiPaint'|'paint'|'wear'|`number${string}`|'ballast'|'rail'|'water'|'bank'} SurfaceKind */
 /** @typedef {{ax:number,az:number,bx:number,bz:number,width:number,kind:SurfaceKind,bridge?:number[],corners?:number[][]}} Strip */
 /** @typedef {{x:number,z:number,y:number,strips:Strip[],junctions?:{x:number,z:number,radius:number}[],ribbons?:import('./groundRibbons.js').RibbonTile[],patches?:import('./scenerySurfaces.js').SurfacePatch[],priority:number}} Tile */
 /** Interpolate the same triangles as the existing 256×256 terrain mesh. */
@@ -299,7 +299,8 @@ export function createGroundDetail(world) {
     const azadiPaths = new Set(azadi?.paths || []);
     const azadiWater = new Set(azadi?.fountains || []);
     const defaultPaved = pavedAirfieldDefault(world.data);
-    let numbers = ['11', '29'];
+    /** @type {Set<string>} */
+    const numbers = new Set();
     for (const f of world.data.features) {
         if (
             !isSurfaceFeature(f) ||
@@ -446,16 +447,24 @@ export function createGroundDetail(world) {
                     );
                 }
             const bearing = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
-            const first = String(Math.round(bearing / 10) || 36).padStart(
+            const ref = f.ref?.split('/');
+            const forward = String(Math.round(bearing / 10) || 36).padStart(
                 2,
                 '0'
             );
-            const refs = (f.ref || '11/29').split('/');
-            numbers = refs[0]?.startsWith(first)
-                ? refs
-                : [refs[1] || '29', refs[0] || '11'];
-            line(95, 120, 0, 14, 'number0');
-            line(length - 95, length - 120, 0, 14, 'number1');
+            const reverse = String(
+                (Math.round(bearing / 10) + 18) % 36 || 36
+            ).padStart(2, '0');
+            const pair = ref?.length === 2 ? ref : [forward, reverse];
+            const difference = (/** @type {string} */ label) =>
+                Math.abs(
+                    ((parseInt(label, 10) * 10 - bearing + 540) % 360) - 180
+                );
+            if (difference(pair[1]) < difference(pair[0])) pair.reverse();
+            numbers.add(pair[0]);
+            numbers.add(pair[1]);
+            line(95, 120, 0, 14, `number${pair[0]}`);
+            line(length - 95, length - 120, 0, 14, `number${pair[1]}`);
         } else {
             // Grass strips have sparse boundary indicators, not paved-runway stripes.
             for (let t = 0; t < length; t += 120)
@@ -535,8 +544,10 @@ export function createGroundDetail(world) {
     const grain = noiseTexture(512, false),
         grass = noiseTexture(512, true),
         coarse = noiseTexture(128, false);
-    const numberMaps = numbers.map(numberTexture);
-    const textures = [ballast, grain, grass, coarse, ...numberMaps];
+    const numberMaps = new Map(
+        [...numbers].map((label) => [label, numberTexture(label)])
+    );
+    const textures = [ballast, grain, grass, coarse, ...numberMaps.values()];
     /** @typedef {{group:THREE.Group,materials:THREE.MeshStandardMaterial[],alpha:number,last:number}} CachedTile */
     /** @type {Map<string,CachedTile>} */ const cache = new Map();
     let scan = 0,
@@ -579,13 +590,9 @@ export function createGroundDetail(world) {
                 [strip.bx - nx, strip.bz - nz],
                 [strip.ax - nx, strip.az - nz]
             ];
-            const overlay = [
-                'taxiPaint',
-                'paint',
-                'wear',
-                'number0',
-                'number1'
-            ].includes(strip.kind);
+            const overlay =
+                strip.kind.startsWith('number') ||
+                ['taxiPaint', 'paint', 'wear'].includes(strip.kind);
             // Split every surface at the base terrain's triangle boundaries.
             // Corner-only height sampling lets long/wide strips cut through hills.
             const triangles = clipToTerrain(corners, world);
@@ -745,7 +752,7 @@ export function createGroundDetail(world) {
             material.userData.kind = kind;
             material.userData.maximum = wear ? 0.23 : 1;
             if (kind.startsWith('number'))
-                material.map = numberMaps[kind === 'number0' ? 0 : 1];
+                material.map = numberMaps.get(kind.slice(6)) || null;
             materials.push(material);
             const mesh = new THREE.Mesh(geometry, material);
             mesh.receiveShadow = true;
@@ -868,15 +875,14 @@ export function createGroundDetail(world) {
                             material.needsUpdate = true;
                         }
                     } else if (
+                        !kind.startsWith('number') &&
                         ![
                             'water',
                             'bank',
                             'rail',
                             'taxiPaint',
                             'paint',
-                            'wear',
-                            'number0',
-                            'number1'
+                            'wear'
                         ].includes(kind)
                     ) {
                         const map =

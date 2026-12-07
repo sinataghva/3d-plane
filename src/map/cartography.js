@@ -8,7 +8,7 @@ import {
     pavedAirfieldSurface,
     pavedAirfieldDefault
 } from '../scenery/surfaceFeatures.js';
-import { tehranLandmarks } from '../scenery/tehranLandmarks.js';
+import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
 /** @typedef {import('../scenery/geography.js').Geography} Geography */
 export const TEMPERATE_SOIL = '#859467';
 export const LAND_COLORS = {
@@ -56,9 +56,9 @@ export function createGeographicCanvas(
     };
     const order = [
         'dry',
-        'grass',
-        'field',
-        'urban',
+        ...(world.data.airfield?.includes('LFPB')
+            ? ['urban', 'field', 'grass']
+            : ['grass', 'field', 'urban']),
         'forest',
         'airfield',
         'water',
@@ -97,7 +97,7 @@ export function createGeographicCanvas(
                         : kind === 'waterway'
                           ? '#4b8d9b'
                           : kind === 'taxiway'
-                            ? world.data.airfield?.includes('OIII') &&
+                            ? pavedAirfieldDefault(world.data) &&
                               pavedAirfieldSurface(
                                   f,
                                   pavedAirfieldDefault(world.data)
@@ -176,7 +176,7 @@ export function createGeographicCanvas(
         ctx.restore();
     }
     if (map)
-        for (const landmark of tehranLandmarks(world.data)) {
+        for (const landmark of regionalLandmarks(world.data)) {
             const x = (landmark.x - world.minX) * sx,
                 y = (landmark.z - world.minZ) * sy;
             ctx.fillStyle = '#ffe3a0';
