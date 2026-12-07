@@ -204,6 +204,7 @@ export function getVisualScenario() {
     if (
         [
             'traffic-detail',
+            'paris-seine',
             'tehran-city',
             'tehran-desert',
             'tehran-north',
@@ -305,6 +306,28 @@ export function applyVisualScenario({
             rollAngle: 0,
             speed: 2,
             thrust: 0.7,
+            gearDown: false,
+            gearExtension: 0,
+            isAirborne: true
+        });
+    }
+    if (
+        world?.data.airfield?.includes('LFPB') &&
+        visualScenario.name === 'paris-seine'
+    ) {
+        // Follow the river west from the Louvre for a repeatable urban view.
+        const x =
+            (2.337 - world.data.origin[1]) *
+            111320 *
+            Math.cos((world.data.origin[0] * Math.PI) / 180);
+        const z = (world.data.origin[0] - 48.86) * 111320;
+        Object.assign(planeState, {
+            position: { x, y: world.height(x, z) + 360, z },
+            yawAngle: Math.PI,
+            pitchAngle: 0,
+            rollAngle: 0,
+            speed: 2,
+            thrust: 0.65,
             gearDown: false,
             gearExtension: 0,
             isAirborne: true

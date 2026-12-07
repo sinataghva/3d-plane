@@ -35,6 +35,9 @@ export default defineConfig({
             name: 'local-scenery-data',
             generateBundle() {
                 for (const file of [
+                    'paris/map.json',
+                    'paris/elevation.json',
+                    'paris/fabric.png',
                     'tehran/map.json',
                     'tehran/elevation.json',
                     'tehran/map-pois.json',

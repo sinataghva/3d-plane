@@ -20,7 +20,7 @@ import {
     tabiatApproachHeight
 } from './tehranLandmarks.js';
 /** @typedef {{id:string,kind:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{airfield?:string,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{airfield?:string,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {{size:number,values:number[]}} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -63,7 +63,7 @@ export function segmentDistance(x, z, a, b) {
     return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
 }
 /** @param {GeoData} data @param {ElevationData} dem
- * @param {{icao:string,runwayRef:string}} [departure] */
+ * @param {{icao:string,runwayRef:string,reverse?:boolean}} [departure] */
 export function createGeography(data, dem, departure) {
     // Local presentation correction from the helicopter-facility reference.
     // Preserve the cached OSM runway tag and its elevation/strip footprint.
@@ -142,6 +142,7 @@ export function createGeography(data, dem, departure) {
         runway.points[0],
         runway.points[runway.points.length - 1]
     ].sort((a, b) => a[0] - b[0]);
+    if (departure?.reverse) ends.reverse();
     const a = ends[0],
         b = ends[1],
         length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -271,6 +272,7 @@ export function createGeography(data, dem, departure) {
     // transition from the level runway to the surrounding taxiways.
     const terrainHeight =
         luxeuil ||
+        departure ||
         data.features.some((f) => f.kind === 'airfield' && f.icao === 'OIII')
             ? createRenderedHeight({
                   width,
@@ -404,6 +406,37 @@ export function createGeography(data, dem, departure) {
         minZ,
         maxZ,
         baseElevation,
+        /** Register collision geometry for the lifetime of the visible local batch.
+         * @param {GeoFeature[]} features */
+        addLocalBuildings(features) {
+            /** @type {[GeoFeature[],GeoFeature][]} */ const entries = [];
+            for (const f of features) {
+                const xs = f.points.map((p) => p[0]),
+                    zs = f.points.map((p) => p[1]);
+                for (
+                    let x = Math.floor(Math.min(...xs) / 250);
+                    x <= Math.floor(Math.max(...xs) / 250);
+                    x++
+                )
+                    for (
+                        let z = Math.floor(Math.min(...zs) / 250);
+                        z <= Math.floor(Math.max(...zs) / 250);
+                        z++
+                    ) {
+                        const key = x + ',' + z,
+                            list = cells.get(key) || [];
+                        if (!cells.has(key)) cells.set(key, list);
+                        list.push(f);
+                        entries.push([list, f]);
+                    }
+            }
+            return () => {
+                for (const [list, f] of entries) {
+                    const i = list.indexOf(f);
+                    if (i >= 0) list.splice(i, 1);
+                }
+            };
+        },
         spawn,
         runways,
         runway,

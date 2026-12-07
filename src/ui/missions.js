@@ -12,6 +12,19 @@ export const MISSIONS = {
         description: 'A quiet departure, royal gardens, and room to wander.',
         traits: ['Relaxed pace', 'Gentle handling', 'Sightseeing']
     },
+    paris: {
+        id: 'paris',
+        aircraft: 'rafale',
+        title: 'Paris Air Show · Le Bourget',
+        airfield: 'Le Bourget · LFPB',
+        map: 'paris/map.json',
+        elevation: 'paris/elevation.json',
+        image: 'paris.png',
+        name: 'Rafale · Patrouille de France',
+        description:
+            'Take off from Le Bourget and follow the Seine to Versailles.',
+        traits: ['Air show', 'Formation flying', 'Sightseeing']
+    },
     tehran: {
         id: 'tehran',
         aircraft: 'phantom',
@@ -41,11 +54,9 @@ export const MISSIONS = {
 };
 /** @param {string|null} id */
 export function missionFor(id) {
-    return id === 'tehran'
-        ? MISSIONS.tehran
-        : id === 'luxeuil'
-          ? MISSIONS.luxeuil
-          : MISSIONS['saint-cyr'];
+    return id && Object.hasOwn(MISSIONS, id)
+        ? MISSIONS[/** @type {keyof typeof MISSIONS} */ (id)]
+        : MISSIONS['saint-cyr'];
 }
 /** A navigation boundary releases WebGL, listeners, textures and pending flight tasks. */
 export function selectFlight() {

@@ -1,6 +1,6 @@
 /** @param {{airfield?:string}} data */
 export function pavedAirfieldDefault(data) {
-    return /LFSX|OIII/.test(data.airfield || '');
+    return /LFSX|OIII|LFPB/.test(data.airfield || '');
 }
 
 /** Preserve explicit surface tags; use mission defaults only when unmapped.

@@ -28,3 +28,29 @@ it('bounds Tehran building visibility and shadows without changing other regions
     updateRegionDetail(group, camera, 'low');
     expect(mesh.visible).toBe(true);
 });
+
+it('releases distant Paris geometry and rebuilds it on returning to the same tile', async () => {
+    const { createParisBuildingStream } =
+        await import('./parisBuildingStream.js');
+    const material = new THREE.MeshBasicMaterial();
+    const tiles = new Map([
+        ['0,0', []],
+        ['60,0', []]
+    ]);
+    let builds = 0,
+        releases = 0;
+    const stream = createParisBuildingStream(tiles, () => {
+        builds++;
+        const geometry = new THREE.BoxGeometry();
+        geometry.addEventListener('dispose', () => releases++);
+        return new THREE.Mesh(geometry, material);
+    });
+    for (let i = 0; i < 10; i++) {
+        const position = { x: i % 2 ? 30000 : 0, z: 0 };
+        stream.update(position, 'low');
+        stream.update(position, 'low');
+        expect(stream.group.children.length).toBe(1);
+    }
+    expect(builds).toBe(10);
+    expect(releases).toBe(9);
+});

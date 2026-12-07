@@ -86,8 +86,10 @@ export function createSceneryLoading(element, mission) {
     let animations = [];
     let disposed = false;
     let paused = false;
-    const photographs = SLIDES[mission.id];
-    const start = Math.floor(Math.random() * photographs.length);
+    const photographs = SLIDES[mission.id] || [];
+    const start = photographs.length
+        ? Math.floor(Math.random() * photographs.length)
+        : 0;
     const ordered = [
         ...photographs.slice(start),
         ...photographs.slice(0, start)

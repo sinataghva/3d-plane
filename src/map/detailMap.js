@@ -1,3 +1,4 @@
+import { parisCartography } from './parisCartography.js';
 import {
     TEHRAN_SOIL,
     tehranGroundColor,
@@ -54,6 +55,7 @@ const TEHRAN = {
     balanced: [1200, 2400],
     high: [1500, 3000]
 };
+const PARIS = { ...TEHRAN, soil: TEMPERATE_SOIL };
 const LUXEUIL = {
     maxZoom: 8,
     soil: TEMPERATE_SOIL,
@@ -64,6 +66,7 @@ const LUXEUIL = {
 /** @param {{data?:{airfield?:string}}} world */
 export function detailRegion(world) {
     const airport = world.data?.airfield;
+    if (airport?.includes('LFPB')) return PARIS;
     if (airport?.includes('OIII')) return TEHRAN;
     if (airport?.includes('LFSX')) return LUXEUIL;
     return undefined;
@@ -310,6 +313,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
  * @param {Bounds & {data:{airfield?:string,features:Feature[]}}} world @param {'classic'|'rich'} [style] */
 export function createDetailMap(world, style = 'classic') {
     const region = detailRegion(world);
+    const paris = parisCartography(world);
     // Lazily build each level's index on first use; all share source geometry.
     const resolutions = [DETAIL_WIDTH, FINE_DETAIL_WIDTH, CLOSE_DETAIL_WIDTH];
     /** @type {(ReturnType<typeof createDetailIndex>|undefined)[]} */
@@ -445,8 +449,7 @@ export function createDetailMap(world, style = 'classic') {
                             canvas.width = canvas.height = TILE_SIZE + 4;
                             const context = canvas.getContext('2d');
                             if (!context) break;
-                            context.fillStyle =
-                                region === LUXEUIL ? TEMPERATE_SOIL : '#b6a482';
+                            context.fillStyle = region?.soil ?? TEMPERATE_SOIL;
                             context.fillRect(0, 0, canvas.width, canvas.height);
                             pending = {
                                 id,
@@ -459,6 +462,33 @@ export function createDetailMap(world, style = 'classic') {
                         const localId = pending.id - base;
                         const layers = index.buckets[localId];
                         const pass = passes[pending.layer];
+                        if (
+                            paris &&
+                            pending.layer === 0 &&
+                            pending.item === 0
+                        ) {
+                            const x =
+                                world.minX +
+                                (localId % index.columns) * index.span;
+                            const z =
+                                world.minZ +
+                                Math.floor(localId / index.columns) *
+                                    index.span;
+                            if (
+                                !paris.draw(
+                                    pending.ctx,
+                                    resolution,
+                                    x,
+                                    z,
+                                    2 ** (level + 2)
+                                )
+                            )
+                                break;
+                            pending.layer = passes.findIndex(
+                                (p) => ORDER[p.layer] === 'road'
+                            );
+                            continue;
+                        }
                         const f = layers[pass.layer]?.[pending.item++];
                         if (f) {
                             const minX =

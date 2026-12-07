@@ -1,3 +1,4 @@
+import { parisCartography } from '../map/parisCartography.js';
 import { createGroundAtlas } from './groundAtlas.js';
 import { createCloseGroundTexture } from './closeGroundTexture.js';
 export { closeGroundStrength } from './closeGroundTexture.js';
@@ -32,6 +33,7 @@ export function groundTextureStrength(altitude, quality) {
  * @param {THREE.WebGLRenderer} [renderer] */
 function createGroundLayer(world, material, baseRelief, renderer) {
     const region = detailRegion(world);
+    const paris = parisCartography(world);
     const resolution = FINE_DETAIL_WIDTH;
     const index = region ? createDetailIndex(world, resolution) : null;
     const uniforms = {
@@ -292,7 +294,12 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                 performance.now() < budget.deadline
             ) {
                 const feature = world.data.features[cursor++];
-                if (feature.kind !== 'building') index.add(feature);
+                if (
+                    paris
+                        ? feature.kind === 'runway'
+                        : feature.kind !== 'building'
+                )
+                    index.add(feature);
             }
             metrics.groundTextureReady = cursor === world.data.features.length;
             metrics.groundTextureMaxWorkMs = Math.max(
@@ -311,6 +318,18 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                     if (id === undefined) break;
                     ctx.fillStyle = region.soil;
                     ctx.fillRect(0, 0, PADDED, PADDED);
+                    if (
+                        paris &&
+                        !paris.draw(
+                            ctx,
+                            resolution,
+                            world.minX + (id % index.columns) * index.span,
+                            world.minZ +
+                                Math.floor(id / index.columns) * index.span,
+                            8
+                        )
+                    )
+                        break;
                     pending = { id, layer: 0, item: 0 };
                 }
                 const { id } = pending;

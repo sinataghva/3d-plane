@@ -1,3 +1,4 @@
+import { parisCartography } from '../map/parisCartography.js';
 import * as THREE from 'three';
 import {
     createDetailIndex,
@@ -47,6 +48,7 @@ export function createCloseGroundTexture(
     renderer
 ) {
     const region = detailRegion(world);
+    const paris = parisCartography(world);
     // Use a coarser spatial index for the rolling window.
     const index = region
         ? createDetailIndex(world, region.closeWidth / 2)
@@ -424,7 +426,11 @@ export function createCloseGroundTexture(
                 performance.now() < budget.deadline
             ) {
                 const feature = world.data.features[cursor];
-                if (feature.kind !== 'building') {
+                if (
+                    paris
+                        ? feature.kind === 'runway'
+                        : feature.kind !== 'building'
+                ) {
                     order.set(feature, cursor);
                     index.add(feature);
                 }
@@ -451,6 +457,19 @@ export function createCloseGroundTexture(
                             staging.height = rect.h + 4;
                         ctx.fillStyle = region.soil;
                         ctx.fillRect(0, 0, CHUNK + 4, CHUNK + 4);
+                        if (
+                            paris &&
+                            !paris.draw(
+                                ctx,
+                                region.closeWidth,
+                                world.minX + rect.x * texel,
+                                world.minZ + rect.z * texel,
+                                32
+                            )
+                        ) {
+                            queue.unshift(rect);
+                            break;
+                        }
                         pending = {
                             rect,
                             layers: layersFor(rect),

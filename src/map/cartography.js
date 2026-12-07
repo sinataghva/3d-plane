@@ -70,6 +70,8 @@ export function createGeographicCanvas(
         'building'
     ];
     for (const kind of order) {
+        if (kind === 'road' && world.data.fabric)
+            ctx.drawImage(world.data.fabric, 0, 0, canvas.width, canvas.height);
         if (kind === 'building' && !map) continue;
         for (const f of world.data.features.filter((f) => f.kind === kind)) {
             if (!isSurfaceFeature(f)) continue;
@@ -149,6 +151,30 @@ export function createGeographicCanvas(
     const relief = reliefCanvas || createReliefCanvas(world);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(relief, 0, 0, canvas.width, canvas.height);
+    if (map && world.data.airfield?.includes('LFPB')) {
+        // Draw the two surveyed carriageways together, including tunnel sections.
+        ctx.save();
+        ctx.beginPath();
+        for (const road of world.data.features)
+            if (road.name === 'Boulevard périphérique') path(road.points);
+        ctx.lineJoin = ctx.lineCap = 'round';
+        for (const [width, color] of /** @type {[number,string][]} */ ([
+            [6, '#514637'],
+            [3.4, '#ffd982']
+        ])) {
+            ctx.lineWidth = width;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+        }
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#294954';
+        ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+        ctx.strokeStyle = '#e5f4ed';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([17, 10]);
+        ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
+        ctx.restore();
+    }
     if (map)
         for (const landmark of tehranLandmarks(world.data)) {
             const x = (landmark.x - world.minX) * sx,

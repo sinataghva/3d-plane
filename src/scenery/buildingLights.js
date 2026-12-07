@@ -22,9 +22,9 @@ export function buildingLightSeed(id, type = '') {
 }
 
 /** Windows are emissive patches on existing walls: no meshes or point lights.
- * @param {import('three').MeshLambertMaterial} material */
-export function addBuildingWindowShader(material) {
-    const intensity = { value: 0 };
+ * @param {import('three').MeshLambertMaterial} material
+ * @param {{value:number}} [intensity] */
+export function addBuildingWindowShader(material, intensity = { value: 0 }) {
     material.userData.townNightIntensity = intensity;
     material.onBeforeCompile = (shader) => {
         shader.uniforms.townNightIntensity = intensity;

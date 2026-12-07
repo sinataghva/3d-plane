@@ -1,3 +1,5 @@
+import { createParisLocalBuildings } from './parisLocalBuildings.js';
+import { createParisBuildingStream } from './parisBuildingStream.js';
 import { detailRegion } from '../map/detailMap.js';
 import { cutStadiumTerrain } from './stadiumTerrain.js';
 import { STADIUM_BOUNDARIES } from './azadiStadium.js';
@@ -112,7 +114,9 @@ export function createTerrain(world) {
         apron.computeVertexNormals();
         group.add(new THREE.Mesh(apron, outer.material));
     }
-    /** @type {Map<string,{positions:number[],colors:number[],windows:number[]}>} */
+    /** @typedef {{positions:number[],colors:number[],windows:number[]}} BuildingBatch */
+    const emptyBatch = () => ({ positions: [], colors: [], windows: [] });
+    /** @type {Map<string,BuildingBatch>} */
     const chunks = new Map();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
     const luxeuil = Boolean(world.data.airfield?.includes('LFSX'));
@@ -124,18 +128,11 @@ export function createTerrain(world) {
     const closeBuildings = isMehrabad(world.data);
     let detailedBuildings = 0;
     const landmarkSources = replacedLandmarkSources(world.data);
-    for (const f of world.data.features.filter((f) => f.kind === 'building')) {
-        if (landmarkSources.has(f.id)) continue;
+    /** @param {import('./geography.js').GeoFeature} f @param {BuildingBatch} chunk */
+    function appendBuilding(f, chunk) {
         const ring = f.points.slice(0, -1);
-        if (ring.length < 3) continue;
-        const x = ring.reduce((s, p) => s + p[0], 0) / ring.length,
-            z = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-        const key = `${Math.floor(x / 500)},${Math.floor(z / 500)}`;
-        let chunk = chunks.get(key);
-        if (!chunk) {
-            chunk = { positions: [], colors: [], windows: [] };
-            chunks.set(key, chunk);
-        }
+        const x = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+        const z = ring.reduce((s, p) => s + p[1], 0) / ring.length;
         if (airfieldBuilding(f, boundaries)) {
             appendAirfieldBuilding(
                 f,
@@ -146,7 +143,7 @@ export function createTerrain(world) {
             while (chunk.windows.length < chunk.positions.length)
                 chunk.windows.push(0);
             detailedBuildings++;
-            continue;
+            return;
         }
         const stadiumBoundary =
             world.stadium && STADIUM_BOUNDARIES.includes(f.id);
@@ -315,12 +312,14 @@ export function createTerrain(world) {
         side: THREE.DoubleSide
     });
     addBuildingWindowShader(material);
+    if (world.data.airfield?.includes('LFPB')) addRegionDistanceFade(material);
     if (isMehrabad(world.data)) {
         addRegionDistanceFade(material);
         addCloseBuildingDetail(material);
     }
     group.add(createTehranLandmarks(world));
-    for (const c of chunks.values()) {
+    /** @param {BuildingBatch} c */
+    function buildingMesh(c) {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute(
             'position',
@@ -340,7 +339,102 @@ export function createTerrain(world) {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.name = 'Buildings · spatial batch';
-        group.add(mesh);
+        return mesh;
+    }
+    const paris = Boolean(world.data.airfield?.includes('LFPB'));
+    /** @type {Map<string,import('./geography.js').GeoFeature[]>} */
+    const tiles = new Map();
+    const skylineCells = new Set();
+    for (const f of world.data.features) {
+        if (
+            f.kind !== 'building' ||
+            landmarkSources.has(f.id) ||
+            f.points.length < 4
+        )
+            continue;
+        const ring = f.points.slice(0, -1);
+        const x = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
+        const z = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
+        const tile = Math.floor(x / 500) + ',' + Math.floor(z / 500);
+        const skyline = Math.floor(x / 360) + ',' + Math.floor(z / 360);
+        if (
+            paris &&
+            !f.palace &&
+            !f.aeroway &&
+            (f.height || 0) < 52 &&
+            skylineCells.has(skyline)
+        ) {
+            const list = tiles.get(tile);
+            if (list) list.push(f);
+            else tiles.set(tile, [f]);
+        } else {
+            if (paris) skylineCells.add(skyline);
+            const batch = chunks.get(tile) || emptyBatch();
+            chunks.set(tile, batch);
+            appendBuilding(f, batch);
+        }
+    }
+    for (const c of chunks.values()) group.add(buildingMesh(c));
+    if (paris) {
+        const streamedMaterial = () => {
+            const m = new THREE.MeshLambertMaterial({
+                vertexColors: true,
+                side: THREE.DoubleSide
+            });
+            addBuildingWindowShader(m, material.userData.townNightIntensity);
+            addRegionDistanceFade(m, true);
+            return m;
+        };
+        const regionalSkin = streamedMaterial(),
+            localSkin = streamedMaterial();
+        /** @param {THREE.MeshLambertMaterial} skin */
+        const builder =
+            (skin) =>
+            (/** @type {import('./geography.js').GeoFeature[]} */ features) => {
+                const batch = emptyBatch();
+                for (const f of features) appendBuilding(f, batch);
+                const mesh = buildingMesh(batch);
+                mesh.material = skin;
+                const born = new Float32Array(
+                    mesh.geometry.attributes.position.count
+                ).fill(performance.now() / 1000);
+                mesh.geometry.setAttribute(
+                    'buildingBorn',
+                    new THREE.BufferAttribute(born, 1)
+                );
+                return mesh;
+            };
+        const stream = createParisBuildingStream(tiles, builder(regionalSkin));
+        const local = createParisLocalBuildings(
+            world,
+            landmarkSources,
+            builder(localSkin)
+        );
+        group.add(stream.group, local.group);
+        /** @param {{x:number,y:number,z:number}} position @param {string} quality */
+        group.userData.updateNeighbourhoods = (
+            position,
+            quality,
+            now = performance.now() / 1000
+        ) => {
+            regionalSkin.userData.buildingClock.value =
+                localSkin.userData.buildingClock.value = now;
+            const range =
+                quality === 'low' ? 720 : quality === 'high' ? 1250 : 1000;
+            localSkin.userData.regionDetailRange.value = range;
+            localSkin.userData.buildingAltitudeMix.value =
+                1 -
+                THREE.MathUtils.smoothstep(
+                    position.y - world.height(position.x, position.z),
+                    1450,
+                    1900
+                );
+            regionalSkin.userData.regionDetailRange.value =
+                quality === 'low' ? 2000 : quality === 'high' ? 4300 : 3100;
+            stream.update(position, quality);
+            local.update(position, range);
+        };
+        stream.update(world.spawn, 'balanced');
     }
     // Reproducible woodland; one combined canopy/trunk geometry, batched by 750 m cell.
     let seed = 116;

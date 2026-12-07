@@ -73,3 +73,6 @@ data/tehran/cache/osm.json.gz
 /note/
 
 playwright-report/
+
+# Original regional extract is retained locally; see data/paris/README.md.
+/data/paris/cache/*.osm.pbf

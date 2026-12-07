@@ -1,0 +1,108 @@
+{
+  "source": "https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf",
+  "sha256": "926d5e6ec6cb7756ba7d044f596c2f525e23994470be1fbee2cae09c001a2e0a",
+  "timestamp": "2026-12-06T21:21:20Z",
+  "sourceFeatures": {
+    "road": 146768,
+    "rail": 13582,
+    "taxiway": 1583,
+    "runway": 31,
+    "waterway": 2802,
+    "water": 3936,
+    "grass": 52230,
+    "forest": 9597,
+    "building": 1740897,
+    "urban": 4346,
+    "field": 1306,
+    "airfield": 10
+  },
+  "invalidGeometries": {
+    "RuntimeError": 1
+  },
+  "retained": {
+    "airfield": 10,
+    "building": 58102,
+    "field": 1129,
+    "forest": 4574,
+    "grass": 6829,
+    "rail": 13582,
+    "road": 53059,
+    "runway": 31,
+    "taxiway": 1583,
+    "urban": 3628,
+    "water": 3936,
+    "waterway": 2802
+  },
+  "samples": [
+    {
+      "center": [
+        48.96,
+        2.44
+      ],
+      "sizeMeters": 2000,
+      "counts": {
+        "road": 123,
+        "taxiway": 112,
+        "building": 550,
+        "grass": 81,
+        "runway": 3,
+        "forest": 2,
+        "urban": 4,
+        "water": 2,
+        "waterway": 3,
+        "airfield": 1
+      }
+    },
+    {
+      "center": [
+        48.862,
+        2.337
+      ],
+      "sizeMeters": 2000,
+      "counts": {
+        "road": 712,
+        "grass": 152,
+        "water": 29,
+        "building": 5244,
+        "rail": 57,
+        "urban": 2,
+        "waterway": 12
+      }
+    },
+    {
+      "center": [
+        48.92,
+        2.36
+      ],
+      "sizeMeters": 2000,
+      "counts": {
+        "road": 523,
+        "rail": 272,
+        "building": 2417,
+        "grass": 433,
+        "waterway": 10,
+        "urban": 13,
+        "water": 11,
+        "forest": 8
+      }
+    },
+    {
+      "center": [
+        48.76,
+        2.13
+      ],
+      "sizeMeters": 2000,
+      "counts": {
+        "road": 226,
+        "water": 7,
+        "field": 11,
+        "grass": 66,
+        "forest": 9,
+        "urban": 43,
+        "building": 1097,
+        "waterway": 11,
+        "taxiway": 1
+      }
+    }
+  ]
+}

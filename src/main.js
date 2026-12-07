@@ -290,20 +290,31 @@ async function startApp() {
         if (!response.ok) throw new Error(`Unable to load scenery: ${name}`);
         return response.json();
     };
-    const [geoData, elevationData] = await Promise.all([
+    const [geoData, elevationData, fabric] = await Promise.all([
         loadData(mission.map),
-        loadData(mission.elevation)
+        loadData(mission.elevation),
+        mission.id === 'paris'
+            ? (async () => {
+                  const image = new Image();
+                  image.src = `${import.meta.env.BASE_URL}data/paris/fabric.png`;
+                  await image.decode();
+                  return image;
+              })()
+            : null
     ]);
     if (closed) return;
     if (sceneryLoading)
         await sceneryLoading.paint('Preparing terrain and aircraft…');
     geoData.airfield = mission.airfield;
+    if (fabric) geoData.fabric = fabric;
     const world = createGeography(
         geoData,
         elevationData,
         mission.id === 'tehran'
             ? { icao: 'OIII', runwayRef: '11R/29L' }
-            : undefined
+            : mission.id === 'paris'
+              ? { icao: 'LFPB', runwayRef: '03/21', reverse: true }
+              : undefined
     );
     setGeography(world);
     const { scene, camera, renderer, controls } = createScene({ container });
@@ -315,7 +326,7 @@ async function startApp() {
     const { airplane, propeller } =
         mission.aircraft === 'phantom'
             ? createPhantom()
-            : mission.aircraft === 'mirage'
+            : isJet(mission.aircraft)
               ? createMirage()
               : createAirplane();
     const planeState = createPlaneState(mission.aircraft);

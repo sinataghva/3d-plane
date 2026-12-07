@@ -10,6 +10,8 @@ import subprocess
 import time
 
 from scenery_regions import CACHE, BOUNDS, REGION
+if REGION == 'paris':
+    raise SystemExit('Paris uses a cached regional PBF. See data/paris/README.md.')
 cache = CACHE
 cache.mkdir(parents=True, exist_ok=True)
 # The initial Tehran layer identities keep their original footprint forever.

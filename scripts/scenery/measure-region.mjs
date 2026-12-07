@@ -7,15 +7,20 @@ import { gzipSync } from 'node:zlib';
 const regions = process.argv.slice(2);
 if (
     !regions.length ||
-    regions.some((r) => !['saint-cyr', 'luxeuil', 'tehran'].includes(r))
+    regions.some(
+        (r) => !['saint-cyr', 'luxeuil', 'tehran', 'paris'].includes(r)
+    )
 )
     throw new Error(
-        'Usage: node scripts/scenery/measure-region.mjs tehran [luxeuil saint-cyr]'
+        'Usage: node scripts/scenery/measure-region.mjs paris [tehran luxeuil saint-cyr]'
     );
-const output = 'note/region-measurements';
+const output = process.env.MEASURE_OUTPUT || 'note/region-measurements';
 fs.mkdirSync(output, { recursive: true });
 const origin = process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5173';
-const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
+const browser = await chromium.launch({
+    headless: process.env.HEADED !== '1',
+    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []
+});
 const reportPath = `${output}/results.json`;
 const results = fs.existsSync(reportPath)
     ? JSON.parse(fs.readFileSync(reportPath, 'utf8')).filter(
@@ -90,19 +95,29 @@ try {
                 const parseStart = performance.now();
                 const [data, dem] = contents.map((s) => JSON.parse(s));
                 const parseMs = performance.now() - parseStart;
+                if (region === 'paris') {
+                    const image = new window.Image();
+                    image.src = '/3d-plane/data/paris/fabric.png';
+                    await image.decode();
+                    data.fabric = image;
+                }
                 data.airfield =
-                    region === 'luxeuil'
-                        ? 'LFSX'
-                        : region === 'saint-cyr'
-                          ? 'LFPZ'
-                          : 'OIII';
+                    region === 'paris'
+                        ? 'LFPB'
+                        : region === 'luxeuil'
+                          ? 'LFSX'
+                          : region === 'saint-cyr'
+                            ? 'LFPZ'
+                            : 'OIII';
                 const buildStart = performance.now();
                 const world = createGeography(
                     data,
                     dem,
                     region === 'tehran'
                         ? { icao: 'OIII', runwayRef: '11R/29L' }
-                        : undefined
+                        : region === 'paris'
+                          ? { icao: 'LFPB', runwayRef: '03/21', reverse: true }
+                          : undefined
                 );
                 const { scene, camera, renderer, controls } = createScene({
                     container: document.getElementById('canvas-container')
@@ -149,33 +164,61 @@ try {
                     'position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#222;display:none';
                 document.body.append(map);
                 const positions =
-                    region === 'tehran'
-                        ? [
-                              {
-                                  name: 'mehrabad',
-                                  lat: 35.69,
-                                  lon: 51.31,
-                                  altitude: 400
-                              },
-                              {
-                                  name: 'central-city',
-                                  lat: 35.71,
-                                  lon: 51.42,
-                                  altitude: 700
-                              },
-                              {
-                                  name: 'southeast',
-                                  lat: 35.56,
-                                  lon: 51.55,
-                                  altitude: 500
-                              },
-                              {
-                                  name: 'northern-slopes',
-                                  lat: 35.8,
-                                  lon: 51.45,
-                                  altitude: 500
-                              }
-                          ].map((p) => ({
+                    region === 'tehran' || region === 'paris'
+                        ? (region === 'paris'
+                              ? [
+                                    {
+                                        name: 'le-bourget',
+                                        lat: 48.966,
+                                        lon: 2.435,
+                                        altitude: 400
+                                    },
+                                    {
+                                        name: 'central-city',
+                                        lat: 48.86,
+                                        lon: 2.336,
+                                        altitude: 700
+                                    },
+                                    {
+                                        name: 'versailles',
+                                        lat: 48.805,
+                                        lon: 2.12,
+                                        altitude: 500
+                                    },
+                                    {
+                                        name: 'orly',
+                                        lat: 48.727,
+                                        lon: 2.36,
+                                        altitude: 500
+                                    }
+                                ]
+                              : [
+                                    {
+                                        name: 'mehrabad',
+                                        lat: 35.69,
+                                        lon: 51.31,
+                                        altitude: 400
+                                    },
+                                    {
+                                        name: 'central-city',
+                                        lat: 35.71,
+                                        lon: 51.42,
+                                        altitude: 700
+                                    },
+                                    {
+                                        name: 'southeast',
+                                        lat: 35.56,
+                                        lon: 51.55,
+                                        altitude: 500
+                                    },
+                                    {
+                                        name: 'northern-slopes',
+                                        lat: 35.8,
+                                        lon: 51.45,
+                                        altitude: 500
+                                    }
+                                ]
+                          ).map((p) => ({
                               ...p,
                               x:
                                   (p.lon - data.origin[1]) *
@@ -279,6 +322,11 @@ try {
                                     quality,
                                     1 / 60,
                                     1 / 60
+                                );
+                                window.regionProbe.updateRegionDetail(
+                                    window.regionProbe.terrain,
+                                    camera.position,
+                                    quality
                                 );
                                 renderer.render(scene, camera);
                                 if (frame >= 30) timings.push(now - previous);
