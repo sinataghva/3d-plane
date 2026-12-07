@@ -2,9 +2,9 @@
 
 These WebP images are captures of Open Skies itself, with the HUD hidden:
 
-- `azadi.webp`: F-4 Phantom over Azadi Square in daylight.
+- `phantom-azadi.webp`: F-4 Phantom over Azadi Square in daylight.
 - `golden-crown.webp`: six F-5Es in the Golden Crown display, in daylight.
-- `mountains.webp`: F-4 in the Alborz foothills at sunset, using Photo mode.
+- `phantom-mountains.webp`: F-4 with both afterburners lit over the Alborz at sunset.
 
 To regenerate, start the development server on port 5173, install `cwebp`
 (libwebp), and run with Node.js 24:

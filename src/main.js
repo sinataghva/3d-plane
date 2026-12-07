@@ -940,6 +940,15 @@ async function startApp() {
                 await new Promise((resolve) => requestAnimationFrame(resolve));
             }
         }
+        const loadingPhoto =
+            import.meta.env.DEV &&
+            new URLSearchParams(location.search).get('loadingPhoto');
+        if (loadingPhoto) {
+            const { frameLoadingPhoto } =
+                await import('../scripts/capture/loadingPhotos.js');
+            frameLoadingPhoto(loadingPhoto, camera, airplane, planeState);
+            updateMirage(airplane, planeState, keyboard, 1);
+        }
         hud.update({ planeState, cameraMode });
         const viewedState = goldenPlayable?.active
             ? goldenPlayable.flight
@@ -995,7 +1004,7 @@ async function startApp() {
             bombing.projectMarker(
                 camera,
                 planeState,
-                !photoMode.active && !goldenPlayable?.active
+                !loadingPhoto && !photoMode.active && !goldenPlayable?.active
             );
         }
         goldenCrown?.prepareCamera(camera);

@@ -19,24 +19,24 @@ const SLIDES = {
     ],
     luxeuil: [
         {
-            image: 'countryside',
+            image: 'mirage-countryside',
             caption: 'Above Haute-Saône',
             detail: 'Explore rivers and countryside in the Mirage 2000.'
         },
         {
-            image: 'afterburner',
+            image: 'mirage-afterburner',
             caption: 'Light the afterburner',
             detail: 'Start your departure from Luxeuil.'
         },
         {
-            image: 'evening',
+            image: 'mirage-evening',
             caption: 'The evening flight',
             detail: 'Find your own route through the sunset.'
         }
     ],
     tehran: [
         {
-            image: 'azadi',
+            image: 'phantom-azadi',
             caption: 'Above Azadi Square',
             detail: 'Explore Tehran in the F-4 Phantom.'
         },
@@ -46,7 +46,7 @@ const SLIDES = {
             detail: 'Take command of the six-aircraft formation.'
         },
         {
-            image: 'mountains',
+            image: 'phantom-mountains',
             caption: 'Toward the Alborz',
             detail: 'Find your own view of the mountains.'
         }

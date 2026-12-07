@@ -1,6 +1,6 @@
 // Capture actual game renders, including the development-only formation viewer.
 // Requires cwebp (libwebp). No external artwork or geographic downloads.
-/* global localStorage, window, document */
+/* global localStorage, document */
 import { chromium } from '@playwright/test';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
@@ -16,13 +16,13 @@ const SHOTS = {
         { name: 'evening', visual: 'orbit', time: 'sunset' }
     ],
     luxeuil: [
-        { name: 'countryside', visual: 'card', time: 'day' },
-        { name: 'afterburner', visual: 'afterburner', time: 'day' },
-        { name: 'evening', visual: 'card', time: 'sunset' }
+        { name: 'mirage-countryside', visual: 'card', time: 'day' },
+        { name: 'mirage-afterburner', visual: 'afterburner', time: 'day' },
+        { name: 'mirage-evening', visual: 'card', time: 'sunset' }
     ],
     tehran: [
-        { name: 'azadi', visual: 'card', time: 'day' },
-        { name: 'mountains', time: 'sunset' },
+        { name: 'phantom-azadi', visual: 'card', time: 'day' },
+        { name: 'phantom-mountains', visual: 'tehran-north', time: 'sunset' },
         { name: 'golden-crown', time: 'day' }
     ]
 };
@@ -46,32 +46,24 @@ try {
             }, shot.time);
             const query = shot.visual
                 ? `visual=${shot.visual}&time=${shot.time}`
-                : shot.name === 'mountains'
-                  ? 'automation=1'
-                  : 'goldenCrown=review';
-            await page.goto(`${origin}/3d-plane/?mission=${mission}&${query}`);
+                : 'goldenCrown=review';
+            const framing =
+                mission !== 'saint-cyr' && shot.visual
+                    ? '&loadingPhoto=' + shot.name
+                    : '';
+            await page.goto(
+                `${origin}/3d-plane/?mission=${mission}&${query}${framing}`
+            );
             await page.locator('#scenery-loading').waitFor({
                 state: 'detached',
                 timeout: 60000
             });
-            if (shot.name === 'mountains') {
-                await page.evaluate(async () => {
-                    const { applyVisualScenario } =
-                        await import('/3d-plane/src/automation/visualScenarios.js');
-                    applyVisualScenario({
-                        planeState: window.goldenCrownTest.planeState,
-                        cameraMode: { setMode() {} },
-                        visualScenario: {
-                            name: 'tehran-north',
-                            cameraMode: 'chase',
-                            plane: {}
-                        }
-                    });
+            if (shot.visual) {
+                await page.waitForSelector('html[data-visual-ready=true]', {
+                    state: 'attached',
+                    timeout: 60000
                 });
-                await page
-                    .getByRole('button', { name: 'Photo mode', exact: true })
-                    .click();
-            } else if (!shot.visual) {
+            } else {
                 await page
                     .getByRole('combobox', { name: 'Display view' })
                     .selectOption('wide');

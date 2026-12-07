@@ -3,9 +3,9 @@
 These WebP images are captures of the actual Luxeuil game scene, with the HUD
 hidden:
 
-- `countryside.webp`: the Mirage 2000 over Haute-Saône in daylight.
-- `afterburner.webp`: an afterburner departure along the Luxeuil runway.
-- `evening.webp`: the Mirage above the countryside at sunset.
+- `mirage-countryside.webp`: the Mirage 2000-5F over Haute-Saône in daylight.
+- `mirage-afterburner.webp`: an afterburner departure along the Luxeuil runway.
+- `mirage-evening.webp`: the Mirage with its afterburner lit at sunset.
 
 Start the development server on port 5173, install `cwebp` (libwebp), and run
 with Node.js 24:
