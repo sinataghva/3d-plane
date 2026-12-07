@@ -1,6 +1,29 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// The public frontage spans OSM ways 81191118 and 81190183. Its white roof
+// and central lantern are located from the IGN ortho in east/south map metres.
+const frontageNE = [8193.4, -8816.3],
+    frontageSW = [8082.6, -8626.1];
+const entranceYaw = Math.atan2(
+    frontageNE[1] - frontageSW[1],
+    frontageSW[0] - frontageNE[0]
+);
+const hallX = 8136.3 + Math.sin(entranceYaw) * 16;
+const hallZ = -8709.2 + Math.cos(entranceYaw) * 16;
+const wingStart = -121,
+    wingEnd = 107,
+    wingFront = -12,
+    wingBack = 13;
+const lanternHalfWidth = 9,
+    lanternRise = 4;
+function lanternRoof(/** @type {number} */ x) {
+    return (
+        17 +
+        lanternRise * Math.sqrt(Math.max(0, 1 - (x / lanternHalfWidth) ** 2))
+    );
+}
+
 // Original, simplified flight silhouettes. The source IDs identify the OSM
 // building that each model replaces. The palace retains its mapped geometry.
 export const PARIS_LANDMARKS = [
@@ -107,12 +130,13 @@ export const PARIS_LANDMARKS = [
     {
         id: 'showground',
         name: 'Musée de l’Air · Le Bourget',
-        lat: 48.94765,
-        lon: 2.4364,
-        width: 165,
-        depth: 28,
-        height: 26,
-        yaw: 0.31,
+        lat: 48.87 - hallZ / 111320,
+        lon: 2.325 + hallX / (111320 * Math.cos((48.87 * Math.PI) / 180)),
+        width: 2 * Math.max(-wingStart, wingEnd),
+        depth: 34,
+        height: 21,
+        yaw: entranceYaw,
+        // Keep both mapped building shells for the darker apron wings and adjoining halls.
         source: ''
     }
 ];
@@ -176,8 +200,8 @@ const invalidesWings = [
     [88, 132, 94, 10],
     [0.5, 49, 25, 77]
 ];
-/** @param {(typeof PARIS_LANDMARKS)[number]} landmark */
-function geometry(landmark) {
+/** @param {ReturnType<typeof parisLandmarks>[number]} landmark @param {import('./geography.js').Geography} world */
+function geometry(landmark, world) {
     const { id } = landmark;
     /** @type {THREE.BufferGeometry[]} */
     const parts = [];
@@ -908,24 +932,125 @@ function geometry(landmark) {
         for (const [x, z] of pyramidions)
             add(new THREE.ConeGeometry(4 * Math.SQRT2, 5, 4), glass, x, 2.5, z);
     } else if (id === 'showground') {
-        box(0, 0, 0, 165, 10, 25, ivory);
-        box(0, 10, 0, 50, 5, 28, stone);
-        box(0, 15, 0, 14, 7, 14, ivory);
-        box(0, 22, 0, 17, 4, 17, glass);
-        for (let x = -78; x < 80; x += 6) box(x, 3, -12.7, 4.8, 4, 0.5, glass);
-        for (let x = -19; x <= 19; x += 5) box(x, 0, -14, 1.3, 12, 1.5, ivory);
-        for (let x = -60; x <= 60; x += 12) {
-            tower(x, 0, -28, 0.24, 0.24, 10, slate);
-            for (let n = 0; n < 3; n++)
+        const roof = 0xe9e9df,
+            metal = 0xc3c7bf,
+            window = 0x536973;
+        // The street wings have a continuous pale roof, a glazed upper storey
+        // and a recessed lower arcade. The apron-side volumes keep their mapped roof.
+        for (const [left, right] of [
+            [wingStart, -16],
+            [16, wingEnd]
+        ]) {
+            const w = right - left,
+                cx = (right + left) / 2;
+            box(cx, 0, 0.5, w, 12, 24.7, stone);
+            box(cx, 12, 0.5, w, 0.8, wingBack - wingFront, roof);
+            box(cx, 12.8, wingBack - 3, w, 0.35, 1, metal);
+            box(cx, 1.1, wingFront - 0.18, w, 9.9, 0.55, window);
+            box(cx, 6, wingFront - 0.47, w, 0.7, 0.72, ivory);
+            box(cx, 10.9, wingFront - 0.47, w, 1.2, 0.72, ivory);
+            const bays = Math.round(w / 6);
+            for (let j = 0; j <= bays; j++) {
                 box(
-                    x + n,
-                    8,
-                    -28,
-                    1,
-                    1.8,
-                    0.12,
-                    [0x31558d, ivory, 0xc04b4d][n]
+                    left + (w * j) / bays,
+                    0,
+                    wingFront - 0.55,
+                    0.65,
+                    12,
+                    0.85,
+                    ivory
                 );
+            }
+        }
+        // The raised central glass vault runs from the forecourt to the apron.
+        box(0, 0, -0.5, 32, 13.6, 30, ivory);
+        box(0, 1, -15.6, 30.5, 10.8, 0.5, window);
+        for (let x = -15; x <= 15; x += 5)
+            box(x, 0, -15.95, 0.8, 12, 0.8, ivory);
+        box(0, 11.6, -15.7, 32, 1.4, 2.2, stone);
+        box(0, 13.6, 0, 30.5, 1.5, 25.5, glass);
+        box(0, 15.1, 0, 30.8, 0.45, 25.8, metal);
+        box(0, 15.55, 0, 18, 1.45, 25.5, window);
+        const strips = 12;
+        for (let j = 0; j < strips; j++) {
+            const x1 = -lanternHalfWidth * Math.cos((j * Math.PI) / strips),
+                x2 = -lanternHalfWidth * Math.cos(((j + 1) * Math.PI) / strips);
+            const y1 = lanternRoof(x1),
+                y2 = lanternRoof(x2);
+            const pane = new THREE.BoxGeometry(
+                Math.hypot(x2 - x1, y2 - y1),
+                0.16,
+                25.5
+            );
+            pane.rotateZ(Math.atan2(y2 - y1, x2 - x1));
+            add(
+                pane,
+                j % 3 === 1 ? 0x728a92 : 0x879ba0,
+                (x1 + x2) / 2,
+                (y1 + y2) / 2,
+                0
+            );
+            for (const z of [-12.75, -8.5, -4.25, 0, 4.25, 8.5, 12.75])
+                bar([x1, y1 + 0.12, z], [x2, y2 + 0.12, z], 0.18, metal);
+            if (j % 2 === 0) box(x1, y1 + 0.06, 0, 0.25, 0.19, 25.5, metal);
+        }
+        for (const z of [-12.7, 12.7]) {
+            const end = new THREE.Shape();
+            end.moveTo(-lanternHalfWidth, 17);
+            for (let i = 1; i <= strips; i++) {
+                const x = -lanternHalfWidth * Math.cos((i * Math.PI) / strips);
+                end.lineTo(x, lanternRoof(x));
+            }
+            end.closePath();
+            add(new THREE.ShapeGeometry(end), window, 0, 0, z);
+        }
+        const ground = (/** @type {number} */ x, /** @type {number} */ z) =>
+            world.height(
+                landmark.x +
+                    x * Math.cos(landmark.yaw) +
+                    z * Math.sin(landmark.yaw),
+                landmark.z -
+                    x * Math.sin(landmark.yaw) +
+                    z * Math.cos(landmark.yaw)
+            ) - world.height(landmark.x, landmark.z);
+        // Paving and the two planted strips on either side of the main approach.
+        const paving = new THREE.PlaneGeometry(wingEnd - wingStart, 30, 32, 4);
+        paving
+            .rotateX(-Math.PI / 2)
+            .translate((wingEnd + wingStart) / 2, 0, wingFront - 14);
+        const vertices = paving.getAttribute('position');
+        for (let i = 0; i < vertices.count; i++)
+            vertices.setY(i, ground(vertices.getX(i), vertices.getZ(i)) + 0.22);
+        paving.computeVertexNormals();
+        add(paving, 0xcac1b1, 0, 0, 0);
+        for (const [left, right] of [
+            [wingStart + 3, -13],
+            [14, wingEnd - 22]
+        ]) {
+            const mid = (left + right) / 2;
+            const y = ground(mid, -36) + 0.26;
+            box(mid, y, -36, right - left, 0.44, 4.6, 0x69744d);
+            for (const x of [left, right])
+                tower(x, y, -36, 2.3, 2.3, 0.44, 0x69744d);
+        }
+        tower(0, ground(0, -36) + 0.25, -36, 3.1, 3.1, 0.45, stone);
+        // Flag cloth angles out over the forecourt so the colours read from the air.
+        const clothAngle = 0.56;
+        for (let x = -65; x <= 65; x += 13) {
+            const base = ground(x, -25);
+            tower(x, base, -25, 0.25, 0.18, 11, slate);
+            for (let stripe = 0; stripe < 3; stripe++) {
+                const distance = (stripe + 0.5) * 1.35;
+                const cloth = new THREE.BoxGeometry(1.38, 2.8, 0.12);
+                cloth.rotateY(clothAngle);
+                add(
+                    cloth,
+                    [0x234988, 0xfbf7eb, 0xc93b45][stripe],
+                    x + distance * Math.cos(clothAngle),
+                    base + 9.5,
+                    -25 - distance * Math.sin(clothAngle)
+                );
+            }
         }
     }
     const result = mergeGeometries(parts);
@@ -943,7 +1068,7 @@ export function createParisLandmarks(world) {
     whiteStone.emissive.setHex(0x383632);
     for (const l of parisLandmarks(world.data)) {
         const material = l.id === 'sacre' ? whiteStone : paint;
-        const mesh = new THREE.Mesh(geometry(l), material);
+        const mesh = new THREE.Mesh(geometry(l, world), material);
         mesh.name = l.name;
         mesh.rotation.y = l.yaw;
         mesh.position.set(l.x, world.height(l.x, l.z), l.z);
@@ -1045,6 +1170,19 @@ export function parisContains(id, dx, y, dz) {
             (y < 39 && x < 12 && lz > 22 && lz < 31)
         );
     }
-    if (id === 'showground' && y > 10) return x < (y > 15 ? 9 : 25) && z < 14;
+    if (id === 'showground') {
+        if (x <= 16 && localZ >= -16 && localZ <= 14.5 && y <= 13.6)
+            return true;
+        if (z <= 12.9 && x <= 15.4 && y <= 15.55) return true;
+        if (z <= 12.75 && x <= lanternHalfWidth && y <= lanternRoof(x))
+            return true;
+        return (
+            localX >= wingStart &&
+            localX <= wingEnd &&
+            localZ >= wingFront - 1 &&
+            localZ <= wingBack &&
+            y <= 12.8
+        );
+    }
     return true;
 }

@@ -89,3 +89,23 @@ it('keeps both French arch passages clear along their flight axes', () => {
         expect(hit(0, roof, 0)).toBe(true);
     }
 });
+
+it('places both terminal wings and the glass hall along Rue de Rome and clears the forecourt', () => {
+    const hall = PARIS_LANDMARKS.find((l) => l.id === 'showground');
+    if (!hall) throw Error('Missing museum entrance');
+    const x = (hall.lon - 2.325) * 111320 * Math.cos((48.87 * Math.PI) / 180);
+    const z = (48.87 - hall.lat) * 111320;
+    // Ground coordinates sampled on the IGN ortho. The lantern is well
+    // northeast of the mapped visitor entrance beside the adjoining hangar.
+    for (const [px, pz, y, solid] of /** @type {const} */ ([
+        [8122.5, -8717.2, 20, true],
+        [8122.5, -8717.2, 22, false],
+        [8083, -8650, 12, true],
+        [8169, -8799, 12, true],
+        [8169, -8799, 16, false],
+        [8083, -8605, 17, false],
+        [8156, -8698, 3, false]
+    ])) {
+        expect(parisContains(hall.id, px - x, y, pz - z)).toBe(solid);
+    }
+});
