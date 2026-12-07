@@ -1,3 +1,12 @@
+const PARIS_OVERVIEW_TOWNS = new Set([
+    'Paris',
+    'Saint-Denis',
+    'Vincennes',
+    'Versailles',
+    'Créteil',
+    'Nanterre',
+    'Boulogne-Billancourt'
+]);
 /** @typedef {{position:{x:number,z:number},yawAngle:number,number:number,active?:boolean}} FormationContact */
 import { isJet } from '../aircraft/capabilities.js';
 import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
@@ -86,6 +95,8 @@ export function drawOverview(
             { left, top, scale },
             view?.zoom ?? 1
         ) ?? [];
+    const parisOverview =
+        world.data.airfield?.includes('LFPB') && (view?.zoom ?? 1) <= 1.5;
     /** @param {number[]} p */
     const project = (p) => [
         left + (p[0] - world.minX) * scale,
@@ -93,6 +104,12 @@ export function drawOverview(
     ];
     /** @type {{name:string,point:number[],priority:number,icon?:string}[]} */
     const labels = world.data.places
+        .filter(
+            (p) =>
+                !world.data.airfield?.includes('LFPB') ||
+                (view?.zoom ?? 1) > 1.5 ||
+                PARIS_OVERVIEW_TOWNS.has(p.name)
+        )
         .filter((p) =>
             [
                 'city',
@@ -101,7 +118,15 @@ export function drawOverview(
                 ...((view?.zoom ?? 1) > 1.5 ? ['hamlet', 'suburb'] : [])
             ].includes(p.kind)
         )
-        .map((p) => ({ ...p, priority: p.kind === 'city' ? 2 : 3 }));
+        .map((p) => ({
+            ...p,
+            priority:
+                parisOverview && p.name === 'Paris'
+                    ? 0
+                    : p.kind === 'city'
+                      ? 2
+                      : 3
+        }));
     labels.unshift({
         name: world.data.airfield || 'Saint-Cyr · LFPZ',
         point: [world.spawn.x, world.spawn.z],
@@ -122,6 +147,8 @@ export function drawOverview(
             ctx.fill();
             ctx.stroke();
         }
+        if (parisOverview && !['eiffel', 'sacre'].includes(landmark.id))
+            continue;
         labels.push({
             name: landmark.name,
             point: [landmark.x, landmark.z],
@@ -279,12 +306,24 @@ export function drawOverview(
     ctx.direction = 'ltr';
     for (const contact of contacts) {
         const p = project([contact.position.x, contact.position.z]);
-        drawAircraft(ctx,p[0],p[1],contact.yawAngle,contact.active ? .64 : .38,contact.active ? '#ffffff' : '#69d2ff');
+        drawAircraft(
+            ctx,
+            p[0],
+            p[1],
+            contact.yawAngle,
+            contact.active ? 0.64 : 0.38,
+            contact.active ? '#ffffff' : '#69d2ff'
+        );
         if (view && view.zoom >= 32) {
             ctx.fillStyle = '#fff';
             ctx.font = '11px system-ui';
             ctx.textAlign = 'left';
-            ctx.fillText((world.data.airfield?.includes('LFPB')?'Athos ':'F-5 ') + contact.number, p[0] + 7, p[1] - 7);
+            ctx.fillText(
+                (world.data.airfield?.includes('LFPB') ? 'Athos ' : 'F-5 ') +
+                    contact.number,
+                p[0] + 7,
+                p[1] - 7
+            );
         }
     }
     const x = Math.max(world.minX, Math.min(world.maxX, state.position.x)),
@@ -306,7 +345,10 @@ export function drawOverview(
         ctx.font = 'bold 11px system-ui';
         ctx.textAlign = 'left';
         const label = world.data.airfield?.includes('LFPB')
-            ? 'Patrouille de France · ' + contacts.length + ' Alpha Jets'+(contacts.some(c=>c.active)?' · You lead':'')
+            ? 'Patrouille de France · ' +
+              contacts.length +
+              ' Alpha Jets' +
+              (contacts.some((c) => c.active) ? ' · You lead' : '')
             : 'Golden Crown · ' + contacts.length + ' F-5s';
         const tx = Math.max(
             8,
@@ -323,6 +365,29 @@ export function drawOverview(
     ctx.font = '12px system-ui';
     ctx.textAlign = 'left';
     ctx.fillText('N ↑', 16, 24);
+    if (parisOverview) {
+        ctx.save();
+        ctx.fillStyle = '#10242deb';
+        ctx.fillRect(10, height - 89, 148, 42);
+        ctx.font = '11px system-ui';
+        for (const [i, label] of [
+            'Périphérique',
+            'Playable boundary'
+        ].entries()) {
+            const y = height - 76 + i * 17;
+            ctx.beginPath();
+            ctx.setLineDash(i ? [4, 3] : []);
+            ctx.strokeStyle = i ? '#e5f4ed' : '#ffd982';
+            ctx.lineWidth = 2;
+            ctx.moveTo(17, y);
+            ctx.lineTo(36, y);
+            ctx.stroke();
+            ctx.fillStyle = '#edf5f1';
+            ctx.fillText(label, 42, y + 4);
+        }
+        ctx.restore();
+    }
+
     const desired = 100 / scale;
     const power = 10 ** Math.floor(Math.log10(desired));
     const meters =
@@ -341,10 +406,15 @@ export function drawOverview(
         const p = project([destination.x, destination.z]);
         drawDestinationPin(ctx, p[0], p[1]);
     }
-    const outside = x !== state.position.x || z !== state.position.z;
-    const east = (state.position.x - world.spawn.x) / 1000,
-        north = (world.spawn.z - state.position.z) / 1000;
-    return `Heading ${formatHeading(state.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${contacts.length ? (world.data.airfield?.includes('LFPB') ? ' · Blue: Patrouille Alpha Jets · Gold: Rafale' : ' · Blue: Golden Crown F-5s · Gold: F-4') : ''}${outside ? ' · Outside detailed area' : ''}`;
+    const pilot = contacts.find((c) => c.active) ?? state;
+    const outside =
+        pilot.position.x < world.minX ||
+        pilot.position.x > world.maxX ||
+        pilot.position.z < world.minZ ||
+        pilot.position.z > world.maxZ;
+    const east = (pilot.position.x - world.spawn.x) / 1000,
+        north = (world.spawn.z - pilot.position.z) / 1000;
+    return `Heading ${formatHeading(pilot.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${contacts.length ? (world.data.airfield?.includes('LFPB') ? ' · Blue: Patrouille Alpha Jets · Gold: Rafale' : ' · Blue: Golden Crown F-5s · Gold: F-4') : ''}${outside ? ' · Outside detailed area' : ''}`;
 }
 /** @param {CanvasRenderingContext2D} ctx @param {number} size @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {FormationContact[]} [contacts] @param {import("../flight/physics.js").PlaneState} [primary] */
 export function drawRadar(

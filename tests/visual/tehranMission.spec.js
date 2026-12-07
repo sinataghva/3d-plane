@@ -191,14 +191,14 @@ for (const mobile of [false, true]) {
         await page.locator('#settings-button').click();
         await page.getByRole('button', { name: 'Change flight' }).click();
         await expect(page.locator('#mission-select')).toBeVisible();
-        await expect(page.locator('.mission-card')).toHaveCount(3);
+        await expect(page.locator('.mission-card')).toHaveCount(4);
         await expect(page.locator('[data-mission=tehran] img')).toBeVisible();
         expect(errors).toEqual([]);
         await page.close();
     });
 }
 
-test('all three mission cards fit portrait and landscape touch screens', async ({
+test('all four mission cards fit portrait and landscape touch screens', async ({
     browser
 }, info) => {
     const page = await browser.newPage({ isMobile: true, hasTouch: true });
@@ -208,15 +208,15 @@ test('all three mission cards fit portrait and landscape touch screens', async (
     ]) {
         await page.setViewportSize({ width, height });
         await page.goto('http://127.0.0.1:5173/3d-plane/');
-        await expect(page.locator('.mission-card')).toHaveCount(3);
-        for (const id of ['saint-cyr', 'luxeuil', 'tehran']) {
+        await expect(page.locator('.mission-card')).toHaveCount(4);
+        for (const id of ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
             const card = page.locator(`[data-mission=${id}]`);
             await card.click();
             const box = await card.boundingBox();
             expect(box.width).toBeGreaterThan(150);
             expect(box.y + box.height).toBeLessThanOrEqual(height);
         }
-        await expect(page.locator('#fly-button')).toHaveText('Fly Tehran →');
+        await expect(page.locator('#fly-button')).toHaveText('Fly Paris →');
         const fly = await page.locator('#fly-button').boundingBox();
         expect(fly.y + fly.height).toBeLessThanOrEqual(height);
         await page.screenshot({ path: info.outputPath(`picker-${width}.png`) });

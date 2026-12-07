@@ -206,6 +206,7 @@ export function getVisualScenario() {
         [
             'traffic-detail',
             'paris-seine',
+            'paris-patrouille',
             'paris-cdg',
             'paris-orly',
             'paris-versailles',

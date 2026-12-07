@@ -25,6 +25,10 @@ test('Paris starts on the Le Bourget runway and opens its locally rendered regio
     await page.screenshot({ path: info.outputPath('paris-runway.png') });
     await page.getByRole('button', { name: 'Open full map' }).click();
     await expect(page.locator('#world-map')).toBeVisible();
+    await expect(page.locator('#world-map-canvas')).toHaveAttribute(
+        'aria-label',
+        /Paris.*Le Bourget.*Charles de Gaulle.*Orly/
+    );
     await page.screenshot({ path: info.outputPath('paris-region.png') });
     expect(errors).toEqual([]);
     expect(otherScenery).toEqual([]);

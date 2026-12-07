@@ -1,7 +1,10 @@
 // Capture the actual game scene; no external artwork or photography.
 import { chromium } from '@playwright/test';
 import process from 'node:process';
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+    headless: true,
+    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []
+});
 try {
     const page = await browser.newPage({
         viewport: { width: 900, height: 510 },
@@ -9,7 +12,7 @@ try {
     });
     for (const mission of process.argv[2]
         ? [process.argv[2]]
-        : ['saint-cyr', 'luxeuil', 'tehran']) {
+        : ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
         await page.goto(
             `${process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5174'}/3d-plane/?mission=${mission}&visual=card`
         );

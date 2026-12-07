@@ -1534,44 +1534,11 @@ body:has(.automation-status) .warning-banner {
 .choosing-flight #mission-select * {
     visibility: visible;
 }
-#mission-select {
-    position: fixed;
-    inset: 0;
-    z-index: 200;
-    overflow: auto;
-    background: radial-gradient(ellipse at 20% 0%, #244958, #101e29 65%);
-    color: #edf5f4;
-    padding: clamp(24px, 5vw, 70px);
-    box-sizing: border-box;
-    font-family: system-ui, sans-serif;
-}
-.mission-heading,
-.mission-cards,
-.mission-footer {
-    max-width: 1050px;
-    margin: 0 auto;
-}
 .eyebrow {
     letter-spacing: 0.15em;
     font-size: 11px;
     font-weight: 700;
     color: #abd1cb;
-}
-.mission-heading h1 {
-    font-size: clamp(30px, 4vw, 48px);
-    margin: 14px 0;
-    letter-spacing: -0.035em;
-}
-.mission-heading p,
-.mission-copy p {
-    color: #bdcbd1;
-    line-height: 1.6;
-}
-.mission-cards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 24px;
-    margin-top: 32px;
 }
 .bomb-aircraft .cockpit-reticle {
     display: none;
@@ -1581,100 +1548,6 @@ body:has(.automation-status) .warning-banner {
     color: #ffda82;
     font-size: 12px;
     line-height: 1.4;
-}
-
-.mission-card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    text-align: left;
-    padding: 0;
-    background: #162b38;
-    border: 2px solid #38525d;
-    border-radius: 18px;
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-    transition:
-        border-color 0.15s,
-        transform 0.15s;
-}
-.mission-card[aria-pressed='true'] {
-    border-color: #a2dbc5;
-    box-shadow: 0 0 0 3px #a2dbc518;
-}
-.mission-badge {
-    position: absolute;
-    bottom: 16px;
-    right: 20px;
-    width: 68px;
-    height: 52px;
-    background-size: contain;
-    background-repeat: no-repeat;
-    background-position: center;
-}
-@media (pointer: coarse) {
-    .mission-badge {
-        bottom: 8px;
-        right: 6px;
-        width: 48px;
-        height: 36px;
-    }
-}
-.mission-card:hover {
-    transform: translateY(-3px);
-}
-.mission-card:focus-visible,
-#fly-button:focus-visible {
-    outline: 3px solid #ffdc91;
-    outline-offset: 5px;
-}
-.mission-card img {
-    flex-shrink: 0;
-    display: block;
-    width: 100%;
-    height: 235px;
-    object-fit: cover;
-    background: #7094aa;
-}
-.mission-copy {
-    padding: 24px 24px 80px;
-}
-.mission-copy h2 {
-    font-size: 27px;
-    margin: 10px 0;
-}
-.mission-traits {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-    margin-top: 22px;
-}
-.mission-traits span {
-    border: 1px solid #45606a;
-    border-radius: 30px;
-    font-size: 12px;
-    padding: 7px 10px;
-}
-.mission-footer {
-    display: flex;
-    align-items: center;
-    gap: 22px;
-    flex-wrap: wrap;
-    margin-top: 25px;
-}
-.mission-footer small {
-    color: #a7bcc2;
-}
-#fly-button {
-    background: #bce3cf;
-    color: #12362f;
-    border: 0;
-    border-radius: 10px;
-    padding: 15px 28px;
-    font: 700 16px system-ui;
-    cursor: pointer;
 }
 #jet-controls {
     position: fixed;
@@ -1721,19 +1594,6 @@ body:has(.automation-status) .warning-banner {
 }
 
 @media (max-width: 700px) {
-    .mission-cards {
-        grid-template-columns: 1fr;
-        gap: 18px;
-    }
-    .mission-card img {
-        height: 180px;
-    }
-    .mission-copy {
-        padding: 18px;
-    }
-    .mission-heading h1 {
-        font-size: 32px;
-    }
     #jet-controls {
         bottom: 8px;
         max-width: 60vw;
@@ -1790,39 +1650,6 @@ body:has(.automation-status) .warning-banner {
     .jet-flight .automation-status {
         bottom: 100px;
         max-width: calc(100vw - 360px);
-    }
-}
-.mission-footer a {
-    color: #bce3cf;
-}
-#mission-select h1 {
-    color: #edf5f4;
-}
-#mission-selection {
-    color: #c8d8dc;
-}
-@media (min-width: 701px) and (max-height: 800px) {
-    #mission-select {
-        padding: 30px 5vw;
-    }
-    .mission-cards {
-        margin-top: 22px;
-    }
-    .mission-card img {
-        height: 200px;
-    }
-    .mission-copy {
-        padding: 20px;
-    }
-    .mission-copy p {
-        margin: 10px 0;
-    }
-    .mission-traits {
-        margin-top: 16px;
-    }
-    .mission-footer {
-        margin-top: 18px;
-        gap: 14px;
     }
 }
 @media (min-height: 501px) {
@@ -2031,90 +1858,6 @@ body:has(.automation-status) .warning-banner {
         order: 4;
         justify-content: center;
         width: 100%;
-    }
-}
-
-/* Compact mission picker: keep both choices and the launch action in view. */
-@media (pointer: coarse), (max-width: 700px), (max-height: 500px) {
-    #mission-select {
-        height: 100dvh;
-        overflow: hidden;
-        padding: calc(12px + var(--safe-top)) calc(16px + var(--safe-right))
-            calc(12px + var(--safe-bottom)) calc(16px + var(--safe-left));
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        gap: 12px;
-    }
-    .mission-heading,
-    .mission-cards,
-    .mission-footer {
-        width: 100%;
-        min-height: 0;
-    }
-    .mission-heading h1 {
-        font-size: 25px;
-        margin: 4px 0;
-    }
-    .mission-heading p,
-    .mission-traits,
-    .mission-copy p,
-    .mission-footer > small:first-of-type {
-        display: none;
-    }
-    .mission-cards {
-        margin: 0;
-        gap: 10px;
-        grid-template-columns: 1fr;
-        grid-template-rows: repeat(3, minmax(0, 1fr));
-    }
-    .mission-card {
-        display: grid;
-        grid-template-rows: minmax(0, 1fr) auto;
-        min-height: 0;
-    }
-    .mission-card img {
-        height: 100%;
-        min-height: 0;
-        object-fit: cover;
-    }
-    .mission-copy {
-        padding: 10px 14px;
-    }
-    .mission-copy h2 {
-        font-size: 21px;
-        margin: 4px 0 0;
-    }
-    .mission-footer {
-        margin: 0;
-        gap: 6px;
-        justify-content: space-between;
-    }
-    #mission-selection {
-        margin: 0;
-        font-size: 12px;
-    }
-    .mission-footer small {
-        width: 100%;
-        font-size: 10px;
-    }
-    #fly-button {
-        min-height: 44px;
-        padding: 10px 14px;
-    }
-}
-@media (orientation: landscape) and (max-height: 500px) {
-    .mission-cards {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: 1fr;
-    }
-    .mission-copy {
-        padding: 6px 12px;
-    }
-    .mission-copy h2 {
-        font-size: 18px;
-    }
-    .mission-heading .eyebrow {
-        display: none;
     }
 }
 @media (pointer: coarse), (max-width: 900px) and (max-height: 500px) {
@@ -2562,16 +2305,4 @@ body.photo-controls-hidden #photo-controls {
 }
 body.photo-mode #canvas-container canvas {
     outline: none;
-}
-
-@media (pointer: coarse), (max-height: 500px) {
-    .mission-card:has(.mission-badge) .mission-copy {
-        padding-right: 64px;
-    }
-    .mission-badge {
-        bottom: 8px;
-        right: 8px;
-        width: 44px;
-        height: 34px;
-    }
 }

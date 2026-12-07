@@ -1,6 +1,6 @@
 # Open Skies
 
-An arcade-style 3D flight simulator for your browser, built with Three.js and Vite. Fly a light aircraft over Saint-Cyr and Versailles, a Mirage 2000 around Luxeuil, or an IIAF-liveried F-4 Phantom over Tehran and Mehrabad, where you can also take command of the Golden Crown F-5 team.
+An arcade-style 3D flight simulator for your browser, built with Three.js and Vite. Fly a light aircraft at Saint-Cyr, a Mirage 2000 at Luxeuil, an IIAF F-4 or Golden Crown F-5 over Tehran, or a Rafale C or Patrouille de France Alpha Jet at the Paris Air Show.
 
 ## Play now
 
@@ -13,8 +13,8 @@ loading line indicates activity rather than a percentage. The slideshow can be
 paused, respects reduced motion, and closes as soon as the first flight frame
 is rendered. Image sources and capture instructions:
 [Saint-Cyr](public/previews/saint-cyr-loading/README.md),
-[Luxeuil](public/previews/luxeuil-loading/README.md), and
-[Tehran](public/previews/tehran-loading/README.md).
+[Luxeuil](public/previews/luxeuil-loading/README.md),
+[Tehran](public/previews/tehran-loading/README.md) and [Paris](public/previews/paris-loading/README.md).
 
 ## Basic controls
 
@@ -30,7 +30,11 @@ is rendered. Image sources and capture instructions:
 | Jet landing gear | **G** | Gear button |
 | Aircraft action | **Space** | Smoke, Fire, Drop bomb, or Maneuver button |
 
-The aircraft action toggles blue smoke at Saint-Cyr, fires the Mirage cannon while held, drops one bomb per press in the F-4, or commands formation maneuvers while leading Golden Crown. See the [full flight guide](docs/full-reference.md#controls) for handling, landing, map, photo mode, and mobile details. The simulator uses stylized arcade physics and is not real-world flight guidance.
+The aircraft action toggles blue smoke at Saint-Cyr, fires the Mirage cannon while held, drops one bomb per press in the F-4, or commands formation maneuvers while leading Golden Crown or the Patrouille de France. See the [full flight guide](docs/full-reference.md#controls) for handling, landing, map, photo mode, and mobile details. The simulator uses stylized arcade physics and is not real-world flight guidance.
+
+## Paris Air Show
+
+Start on runway 21 at Le Bourget in the Rafale C. Fly southwest to Montmartre and the Seine, or choose **Fly Patrouille de France** to take over the lead Alpha Jet during its display. Press **Space** or tap **Éclatement** to open the tricolour smoke fan. Call it again once the team has rejoined. **Return to Rafale** hands back the same aircraft. The map extends to Charles de Gaulle, Orly and Versailles. [Scenery, aircraft and display credits](data/paris/README.md)
 
 ## Run locally
 
@@ -79,7 +83,7 @@ Gameplay loads processed map and elevation files from this site. It does not cal
 
 ## Development
 
-The application starts in `src/main.js`. Scenario definitions are in `src/ui/missions.js`; flight behavior is in `src/flight/`; scenery and maps are in `src/scenery/` and `src/map/`. Local geographic data and preserved source caches are in `data/`.
+The picker starts in `src/launch.js`. Choosing a flight loads the simulation in `src/main.js`. Scenario definitions are in `src/ui/missions.js`; flight behavior is in `src/flight/`; scenery and maps are in `src/scenery/` and `src/map/`. Local geographic data and preserved source caches are in `data/`.
 
 For code changes, run:
 

@@ -1,5 +1,5 @@
-import {createParisJet} from './aircraft/parisJets.js';
-import {regionalLandmarks} from './scenery/regionalLandmarks.js';
+import { createParisJet } from './aircraft/parisJets.js';
+import { regionalLandmarks } from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
 import { createSceneryLoading } from './ui/sceneryLoading.js';
 import { createGoldenCrownPlayable } from './display/goldenCrownPlayable.js';
@@ -10,7 +10,7 @@ import { createPhantom } from './aircraft/phantom.js';
 import { createRoadTraffic } from './scenery/roadTraffic.js';
 import { createPhotoMode } from './ui/photoMode.js';
 import { createCameraShortcut } from './ui/cameraShortcut.js';
-import { useCurrentBuild } from './ui/buildUpdate.js';
+
 import { updateFlightGuide } from './ui/flightGuide.js';
 import { createRunwayLights } from './rendering/timeOfDay.js';
 import { createFpsCounter } from './ui/fps.js';
@@ -22,14 +22,14 @@ import {
 } from './effects/machTransition.js';
 import { getVerticalSpeed } from './flight/flightMetrics.js';
 import { createFlightAudio } from './audio/audio.js';
-import { setupMobileViewport } from './ui/mobileViewport.js';
+
 import { createGroundDetail } from './scenery/groundDetail.js';
 import { createGroundTextureDetail } from './scenery/groundTextureDetail.js';
 import {
     createDestinationBeacon,
     clearDestination
 } from './map/destination.js';
-import { selectFlight } from './ui/missions.js';
+
 import { createMirage, updateMirage } from './aircraft/mirage.js';
 import { createJetControls } from './flight/jetControls.js';
 import { createGeography, setGeography } from './scenery/geography.js';
@@ -43,7 +43,7 @@ import {
     describeTouchdown,
     showLandingFeedback
 } from './ui/experience.js';
-import './ui/styles.css';
+
 import { createSimulationClock } from './flight/simulationClock.js';
 import { createFlightRecovery } from './flight/recovery.js';
 import {
@@ -75,10 +75,7 @@ import {
     syncPlaneMesh,
     updatePlanePhysics
 } from './flight/physics.js';
-import {
-    isWebGLAvailable,
-    showRuntimeFallback
-} from './rendering/runtimeFallback.js';
+import { showRuntimeFallback } from './rendering/runtimeFallback.js';
 import { createScene } from './rendering/scene.js';
 import {
     applyVisualScenario,
@@ -87,14 +84,12 @@ import {
 } from './automation/visualScenarios.js';
 import { createWarningBanner } from './ui/warnings.js';
 
-setupMobileViewport();
-
 let clearLoading = () => {};
 
 /**
  * @param {unknown} error
  */
-function reportRuntimeError(error) {
+export function reportRuntimeError(error) {
     clearLoading();
     console.error(error);
     showRuntimeFallback('The 3D scene could not be started.');
@@ -202,12 +197,8 @@ function createCrashEffect(scene) {
     };
 }
 
-async function startApp() {
-    if (!isWebGLAvailable()) {
-        showRuntimeFallback('WebGL is not available in this browser.');
-        return;
-    }
-
+/** @param {ReturnType<import('./ui/missions.js').missionFor>} mission */
+export async function startApp(mission) {
     const container = document.getElementById('canvas-container');
     if (!(container instanceof HTMLElement)) {
         throw new Error('Missing #canvas-container element');
@@ -219,7 +210,7 @@ async function startApp() {
     const crashOverlayElement = crashOverlay;
 
     const flightAudio = createFlightAudio();
-    const mission = await selectFlight();
+
     const capabilities = aircraftCapabilities(mission.aircraft);
     document.body.classList.toggle(
         'bomb-aircraft',
@@ -236,7 +227,8 @@ async function startApp() {
             );
         }
     }
-    if (capabilities.weapon === 'none') document.querySelector('.touch-fire')?.setAttribute('hidden','');
+    if (capabilities.weapon === 'none')
+        document.querySelector('.touch-fire')?.setAttribute('hidden', '');
     if (capabilities.weapon === 'smoke') {
         const smokeButton = document.querySelector('.touch-fire');
         if (smokeButton instanceof HTMLButtonElement) {
@@ -249,7 +241,9 @@ async function startApp() {
     document.title = `${mission.title} · Open Skies`;
     updateFlightGuide(mission.aircraft);
     const loading = document.getElementById('scenery-loading');
-    const sceneryLoading = loading ? createSceneryLoading(loading, mission) : null;
+    const sceneryLoading = loading
+        ? createSceneryLoading(loading, mission)
+        : null;
     let loadingFinished = false;
     const finishLoading = () => {
         if (loadingFinished) return;
@@ -329,9 +323,11 @@ async function startApp() {
     const { airplane, propeller } =
         mission.aircraft === 'phantom'
             ? createPhantom()
-            : mission.aircraft === 'rafale' ? createParisJet('rafale') : isJet(mission.aircraft)
-              ? createMirage()
-              : createAirplane();
+            : mission.aircraft === 'rafale'
+              ? createParisJet('rafale')
+              : isJet(mission.aircraft)
+                ? createMirage()
+                : createAirplane();
     const planeState = createPlaneState(mission.aircraft);
     planeState.mission = mission.id;
     const flightRecovery = createFlightRecovery(planeState, world, mission.id);
@@ -379,13 +375,15 @@ async function startApp() {
     if (sceneryLoading) await sceneryLoading.paint();
 
     const goldenCrown =
-        mission.id === 'paris' || mission.id === 'tehran' ? createGoldenCrownDisplay(world,mission.id==='paris') : null;
+        mission.id === 'paris' || mission.id === 'tehran'
+            ? createGoldenCrownDisplay(world, mission.id === 'paris')
+            : null;
     if (goldenCrown) scene.add(goldenCrown.root);
     const developmentReview =
         import.meta.env.DEV &&
         new URLSearchParams(location.search).get('goldenCrown') === 'review';
     const goldenReview =
-        mission.id==='tehran' && goldenCrown && developmentReview
+        mission.id === 'tehran' && goldenCrown && developmentReview
             ? (
                   await import('./display/goldenCrownReview.js')
               ).createGoldenCrownReview({
@@ -549,7 +547,7 @@ async function startApp() {
             : null;
     if (import.meta.env.DEV && goldenCrown && goldenPlayable)
         Object.assign(window, {
-            [mission.id==='paris'?'patrouilleTest':'goldenCrownTest']: {
+            [mission.id === 'paris' ? 'patrouilleTest' : 'goldenCrownTest']: {
                 display: goldenCrown,
                 playable: goldenPlayable,
                 planeState,
@@ -707,18 +705,32 @@ async function startApp() {
             airplane.visible = false;
         }
         const parisScenicViews = {
-            'paris-cdg': [49.0097,2.5479,2800],
-            'paris-orly': [48.728,2.365,1900],
-            'paris-versailles': [48.8048,2.119,480]
+            'paris-cdg': [49.0097, 2.5479, 2800],
+            'paris-orly': [48.728, 2.365, 1900],
+            'paris-versailles': [48.8048, 2.119, 480]
         };
-        const scenicView = parisScenicViews[/** @type {keyof typeof parisScenicViews} */(visualScenario.name)];
-        if(mission.id==='paris' && scenicView){
-            const [lat,lon,d]=scenicView;
-            const x=(lon-world.data.origin[1])*111320*Math.cos(world.data.origin[0]*Math.PI/180);
-            const z=(world.data.origin[0]-lat)*111320,y=world.height(x,z);
-            camera.position.set(x+d*.85,y+d*.8,z+d*.33);
-            camera.lookAt(x,y,z);airplane.visible=false;
-            for(let i=0;i<80;i++) airbase.userData.updateNeighbourhoods?.(camera.position,scene.userData.quality);
+        const scenicView =
+            parisScenicViews[
+                /** @type {keyof typeof parisScenicViews} */ (
+                    visualScenario.name
+                )
+            ];
+        if (mission.id === 'paris' && scenicView) {
+            const [lat, lon, d] = scenicView;
+            const x =
+                (lon - world.data.origin[1]) *
+                111320 *
+                Math.cos((world.data.origin[0] * Math.PI) / 180);
+            const z = (world.data.origin[0] - lat) * 111320,
+                y = world.height(x, z);
+            camera.position.set(x + d * 0.85, y + d * 0.8, z + d * 0.33);
+            camera.lookAt(x, y, z);
+            airplane.visible = false;
+            for (let i = 0; i < 80; i++)
+                airbase.userData.updateNeighbourhoods?.(
+                    camera.position,
+                    scene.userData.quality
+                );
         }
         if (visualScenario.name === 'card') {
             camera.position
@@ -805,9 +817,7 @@ async function startApp() {
                 airplane.visible = false;
             }
         }
-        if (
-            visualScenario.name.startsWith('landmark-')
-        ) {
+        if (visualScenario.name.startsWith('landmark-')) {
             const l = regionalLandmarks(world.data).find(
                 (p) => visualScenario.name === `landmark-${p.id}`
             );
@@ -824,11 +834,22 @@ async function startApp() {
                 );
                 camera.lookAt(l.x, y + l.height * 0.35, l.z);
                 if (mission.id === 'paris' && 'yaw' in l) {
-                    const local = new THREE.Vector3(size*.32,size*.48,size*1.6)
-                        .applyAxisAngle(new THREE.Vector3(0,1,0),Number(l.yaw));
-                    camera.position.set(l.x+local.x,y+local.y,l.z+local.z);
-                    camera.lookAt(l.x,y+l.height*.32,l.z);
-                    for(let i=0;i<80;i++) airbase.userData.updateNeighbourhoods?.(camera.position,scene.userData.quality);
+                    const local = new THREE.Vector3(
+                        size * 0.32,
+                        size * 0.48,
+                        size * 1.6
+                    ).applyAxisAngle(new THREE.Vector3(0, 1, 0), Number(l.yaw));
+                    camera.position.set(
+                        l.x + local.x,
+                        y + local.y,
+                        l.z + local.z
+                    );
+                    camera.lookAt(l.x, y + l.height * 0.32, l.z);
+                    for (let i = 0; i < 80; i++)
+                        airbase.userData.updateNeighbourhoods?.(
+                            camera.position,
+                            scene.userData.quality
+                        );
                 }
                 if (l.id === 'university') {
                     camera.position.set(l.x, y + 2.8, l.z + 27);
@@ -979,6 +1000,15 @@ async function startApp() {
                 await new Promise((resolve) => requestAnimationFrame(resolve));
             }
         }
+        if (
+            mission.id === 'paris' &&
+            goldenCrown &&
+            ['card', 'paris-patrouille'].includes(visualScenario.name)
+        ) {
+            const { frameParisShow } =
+                await import('./automation/parisPhotos.js');
+            frameParisShow(visualScenario.name, camera, airplane, goldenCrown);
+        }
         const loadingPhoto =
             import.meta.env.DEV &&
             new URLSearchParams(location.search).get('loadingPhoto');
@@ -1023,7 +1053,11 @@ async function startApp() {
                 ? 0
                 : Math.min(timer.getDelta(), 0.1)
         );
-        destinationBeacon.update(camera, viewedState.position, !photoMode.active);
+        destinationBeacon.update(
+            camera,
+            viewedState.position,
+            !photoMode.active
+        );
         scene.userData.followSun(
             goldenPlayable?.active
                 ? goldenPlayable.proxy.position
@@ -1044,6 +1078,33 @@ async function startApp() {
                 camera,
                 planeState,
                 !loadingPhoto && !photoMode.active && !goldenPlayable?.active
+            );
+        }
+        if (mission.id === 'paris') {
+            // Local roofs and ground tiles stream after the camera is placed.
+            // Let this still use the same neighbourhood as the live flight.
+            for (let i = 0; i < 180; i++) {
+                updateRegionDetail(
+                    airbase,
+                    camera.position,
+                    scene.userData.quality
+                );
+                groundTexture.update(
+                    camera.position,
+                    scene.userData.quality,
+                    0.1
+                );
+                if (i % 4 === 0)
+                    await new Promise((resolve) =>
+                        requestAnimationFrame(resolve)
+                    );
+            }
+            // A still photograph shows the settled mesh at this viewpoint.
+            updateRegionDetail(
+                airbase,
+                camera.position,
+                scene.userData.quality,
+                performance.now() / 1000 + 1
             );
         }
         goldenCrown?.prepareCamera(camera);
@@ -1248,7 +1309,9 @@ async function startApp() {
                                     p.name.includes(
                                         mission.id === 'luxeuil'
                                             ? 'Luxeuil-les-Bains'
-                                            : 'Saint-Cyr'
+                                            : mission.id === 'paris'
+                                              ? 'Paris'
+                                              : 'Saint-Cyr'
                                     )
                                 );
                                 const origin =
@@ -1439,7 +1502,7 @@ async function startApp() {
                       return {
                           position,
                           yawAngle: Math.atan2(-forward.z, forward.x),
-                          active: Boolean(goldenPlayable?.active && i===0),
+                          active: Boolean(goldenPlayable?.active && i === 0),
                           number: i + 1
                       };
                   })
@@ -1476,7 +1539,11 @@ async function startApp() {
                 ? 0
                 : Math.min(timer.getDelta(), 0.1)
         );
-        destinationBeacon.update(camera, viewedState.position, !photoMode.active);
+        destinationBeacon.update(
+            camera,
+            viewedState.position,
+            !photoMode.active
+        );
         scene.userData.followSun(
             goldenPlayable?.active
                 ? goldenPlayable.proxy.position
@@ -1527,9 +1594,3 @@ async function startApp() {
     render();
     requestAnimationFrame(animate);
 }
-
-useCurrentBuild()
-    .then((current) => {
-        if (current) return startApp();
-    })
-    .catch(reportRuntimeError);

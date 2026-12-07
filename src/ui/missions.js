@@ -20,9 +20,8 @@ export const MISSIONS = {
         map: 'paris/map.json',
         elevation: 'paris/elevation.json',
         image: 'paris.png',
-        name: 'Rafale · Patrouille de France',
-        description:
-            'Take off from Le Bourget and follow the Seine to Versailles.',
+        name: 'Rafale · Patrouille de France Alpha Jets',
+        description: 'Take off in the Rafale or lead the Patrouille de France.',
         traits: ['Air show', 'Formation flying', 'Sightseeing']
     },
     tehran: {
@@ -33,7 +32,7 @@ export const MISSIONS = {
         map: 'tehran/map.json',
         elevation: 'tehran/elevation.json',
         image: 'tehran.png',
-        name: 'IIAF F-4/F-5',
+        name: 'F-4 Phantom · Golden Crown F-5s',
         description:
             'Depart Mehrabad in the F-4, or take command of the Golden Crown F-5 formation.',
         traits: ['Twin-engine jet', 'Imperial Iranian livery', 'Free flight']
@@ -70,21 +69,27 @@ export function selectFlight() {
     document.body.classList.add('choosing-flight');
     const screen = document.createElement('main');
     screen.id = 'mission-select';
-    screen.innerHTML = `<div class="mission-heading"><span class="eyebrow">OPEN SKIES / FLIGHT EXPERIENCES</span><h1>Where will you fly?</h1><p>Three destinations. From France to Tehran. Explore at your own pace.</p></div><div class="mission-cards" role="group" aria-label="Choose a flight experience"></div><div class="mission-footer"><p id="mission-selection" aria-live="polite">Saint-Cyr · Versailles selected</p><button id="fly-button">Fly Saint-Cyr →</button><small>Free flight comes first. Guides are always optional.</small><small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="data/terrain-attribution.md" target="_blank" rel="noreferrer">Elevation credits</a></small></div>`;
+    screen.innerHTML = `<header class="mission-heading"><span class="eyebrow">OPEN SKIES</span><h1>Where will you fly?</h1></header>
+        <div class="mission-cards" role="group" aria-label="Choose a flight experience"></div>
+        <footer class="mission-footer"><p id="mission-selection" aria-live="polite"></p><button id="fly-button">Fly Saint-Cyr →</button><small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="${import.meta.env.BASE_URL}data/terrain-attribution.md" target="_blank" rel="noreferrer">Elevation credits</a></small></footer>`;
     document.body.append(screen);
     let selected = MISSIONS['saint-cyr'];
     for (const mission of [
         MISSIONS['saint-cyr'],
         MISSIONS.luxeuil,
-        MISSIONS.tehran
+        MISSIONS.tehran,
+        MISSIONS.paris
     ]) {
         const button = document.createElement('button');
         button.className = 'mission-card';
         button.dataset.mission = mission.id;
         button.setAttribute('aria-pressed', String(mission === selected));
-        button.innerHTML = `<img src="${import.meta.env.BASE_URL}previews/${mission.image}" alt="${mission.name} flying over ${mission.title}, rendered in the game"/><div class="mission-copy"><span class="eyebrow">${mission.airfield}</span><h2>${mission.name}</h2><p>${mission.description}</p><div class="mission-traits">${mission.traits.map((t) => `<span>${t}</span>`).join('')}</div></div>`;
+        const [destination, region] = mission.title.split(' · ');
+        button.innerHTML = `<span class="mission-photo"><img src="${import.meta.env.BASE_URL}previews/${mission.image}" alt=""/></span>
+            <span class="mission-copy"><span class="mission-icao">${mission.airfield.split(' · ')[1]}</span><h2>${destination}</h2><span class="mission-region">${region}</span><span class="mission-aircraft">${mission.name}</span></span>`;
+
         const badge =
-            mission.id === 'luxeuil'
+            mission.id === 'luxeuil' || mission.id === 'paris'
                 ? {
                       file: 'air-forces/french-air-force.svg',
                       label: 'French Air and Space Force'
@@ -101,7 +106,7 @@ export function selectFlight() {
             emblem.setAttribute('role', 'img');
             emblem.setAttribute('aria-label', badge.label);
             emblem.style.backgroundImage = `url("${import.meta.env.BASE_URL}textures/${badge.file}")`;
-            button.append(emblem);
+            button.querySelector('.mission-copy')?.append(emblem);
         }
         button.onclick = () => {
             selected = mission;
@@ -111,11 +116,13 @@ export function selectFlight() {
                     el.setAttribute('aria-pressed', String(el === button))
                 );
             const label = document.getElementById('mission-selection');
-            if (label) label.textContent = `${mission.title} selected`;
+            if (label) label.textContent = mission.description;
             const fly = document.getElementById('fly-button');
-            if (fly) fly.textContent = `Fly ${mission.title.split(' · ')[0]} →`;
+            if (fly)
+                fly.textContent = `Fly ${mission.id === 'paris' ? 'Paris' : destination} →`;
         };
         screen.querySelector('.mission-cards')?.append(button);
+        if (mission === selected) button.click();
     }
     return new Promise((resolve) => {
         const fly = /** @type {HTMLButtonElement} */ (

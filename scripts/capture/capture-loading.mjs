@@ -20,6 +20,11 @@ const SHOTS = {
         { name: 'mirage-afterburner', visual: 'afterburner', time: 'day' },
         { name: 'mirage-evening', visual: 'card', time: 'sunset' }
     ],
+    paris: [
+        { name: 'rafale-display', visual: 'card', time: 'day' },
+        { name: 'athos', visual: 'paris-patrouille', time: 'day' },
+        { name: 'seine', visual: 'paris-seine', time: 'sunset' }
+    ],
     tehran: [
         { name: 'phantom-azadi', visual: 'card', time: 'day' },
         { name: 'phantom-mountains', visual: 'tehran-north', time: 'sunset' },
@@ -27,7 +32,9 @@ const SHOTS = {
     ]
 };
 const temporary = await mkdtemp(join(tmpdir(), 'flight-loading-'));
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []
+});
 try {
     for (const mission of process.argv.length > 2
         ? process.argv.slice(2)
@@ -48,7 +55,7 @@ try {
                 ? `visual=${shot.visual}&time=${shot.time}`
                 : 'goldenCrown=review';
             const framing =
-                mission !== 'saint-cyr' && shot.visual
+                ['luxeuil', 'tehran'].includes(mission) && shot.visual
                     ? '&loadingPhoto=' + shot.name
                     : '';
             await page.goto(

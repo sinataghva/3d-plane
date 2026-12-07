@@ -14,9 +14,10 @@ This file contains shared project guidance and is intended to be tracked.
 
 ## Project structure
 
-Open Skies is a Three.js/Vite browser flight simulator with three experiences:
+Open Skies is a Three.js/Vite browser flight simulator with four experiences:
 Saint-Cyr/Versailles with a light aircraft, Luxeuil with a Mirage 2000, and
-Tehran/Mehrabad with an IIAF-liveried F-4 Phantom.
+Tehran/Mehrabad with an IIAF F-4 and Golden Crown F-5s, and Paris/Le Bourget
+with a Rafale C and Patrouille de France Alpha Jets.
 Read `README.md` for current controls, setup, map sources, and automation APIs.
 
 - `src/main.js`: application setup and simulation/render loop.

@@ -40,7 +40,9 @@ export function createWorldMap(planeState) {
         document.getElementById('world-map-canvas')
     );
     const geography = getGeography();
-    if (geography)
+    if (geography?.data.airfield?.includes('LFPB')) {
+        canvas.setAttribute('aria-label','North-up Paris Air Show map with Le Bourget, Charles de Gaulle, Orly, central Paris, Versailles and your aircraft. The gold ring follows the Boulevard périphérique. The dashed outline marks the playable boundary.');
+    } else if (geography)
         canvas.setAttribute(
             'aria-label',
             `North-up ${geography.data.airfield?.includes('OIII') ? 'Tehran · Mehrabad · OIII' : geography.data.airfield?.includes('LFSX') ? 'Luxeuil · LFSX' : 'Saint-Cyr–Versailles · Château de Versailles · Saint-Cyr airfield'} map with your aircraft position and heading. Towns: ` +

@@ -2,8 +2,8 @@
 
 Geographic sources are downloaded during data preparation and reused from
 preserved caches. Development scripts can download missing source files;
-gameplay never calls external map or elevation APIs. Vite packages all three
-regions’ processed map/elevation JSON files, Tehran's POIs and elevation credits
+gameplay never calls external map or elevation APIs. Vite packages all four
+regions’ processed map/elevation JSON files, the Paris ground layer, Tehran's POIs and elevation credits
 in the production build. Players load these bundled files from the game's own
 website. This is not a guarantee of browser caching or offline play: the app
 does not include an offline cache.
@@ -46,6 +46,10 @@ named streets. Elevation uses a 257 × 257 grid from twelve cached terrain tiles
 Use `--tehran` with the scenery scripts; the region README documents the
 source cache, reproduction steps and measurement procedure.
 
+## Paris Air Show / Le Bourget
+
+The Paris region covers 50.5 × 37.8 km. It uses a cached regional extract, a local ground image and distance-based building meshes. The three airports, city and Versailles share one projection. [Bounds, sources and reproduction instructions](paris/README.md)
+
 ## Railway and water detail
 
 Processed surface features retain bridge/tunnel/covered tags, waterway type,
@@ -55,7 +59,7 @@ precision for nearby rendering. Missing waterway widths use conservative estimat
 river 12 m, stream 2 m, canal 4 m, ditch 0.7 m, drain 0.5 m; `widthEstimated` records
 this distinction. These are visual approximations, not measured channel widths.
 
-All three regions' OSM importers read cached sources without network requests
+The Saint-Cyr, Luxeuil and Tehran OSM importers read cached sources without network requests
 and retain these fields and line coordinates. For Saint-Cyr and Luxeuil,
 `python3 scripts/scenery/upgrade-surface-cache.py` also provides a targeted
 offline update of existing processed files, preserving unrelated features and
@@ -70,7 +74,7 @@ explicitly mapped hangar, shelter and tower footprints, plus landing-light rows.
 The Luxeuil cache includes 27 shelter footprints, one tower and one landing-light
 row identified by aviation tags rather than a general `building` tag. Structures
 participate in ordinary building collision checks. The offline OSM importer
-retains these categories and tags for all three regions, including Tehran.
+retains these categories and tags for Saint-Cyr, Luxeuil and Tehran.
 
 Only tagged aviation buildings inside the mapped airfield boundary receive the
 special facade treatment. Roof shapes and door placement are illustrative when

@@ -34,6 +34,23 @@ const SLIDES = {
             detail: 'Find your own route through the sunset.'
         }
     ],
+    paris: [
+        {
+            image: 'rafale-display',
+            caption: 'Le Bourget',
+            detail: 'Depart in the Rafale C during the Paris Air Show.'
+        },
+        {
+            image: 'athos',
+            caption: 'Patrouille de France',
+            detail: 'Take the lead and call the tricolour Éclatement.'
+        },
+        {
+            image: 'seine',
+            caption: 'The Seine at sunset',
+            detail: 'Follow the river through central Paris.'
+        }
+    ],
     tehran: [
         {
             image: 'phantom-azadi',

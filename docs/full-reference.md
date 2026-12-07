@@ -4,21 +4,28 @@ For the one-click game link, basic controls, and local setup, start with the [ma
 
 An educational browser-based 3D airplane simulator built with Three.js and Vite.
 
-Choose a Cessna-style light aircraft at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, or an IIAF-liveried F-4 Phantom at Tehran Mehrabad. Explore cached, real-world-inspired scenery with arcade flight physics, three camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
+Choose a Cessna-style light aircraft at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, an IIAF-liveried F-4 Phantom at Tehran Mehrabad, or a Rafale C at the Paris Air Show. Explore cached, real-world-inspired scenery with arcade flight physics, three camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
 
 ## Choose your flight
 
-The startup screen offers three visual cards captured from the game itself:
+The startup screen offers four visual cards captured from the game itself:
 
 | Experience             | Aircraft                    | Flying style                                             |
 | ---------------------- | --------------------------- | -------------------------------------------------------- |
 | Saint-Cyr · Versailles | Cessna-style light aircraft | Relaxed sightseeing, gardens and villages                |
 | Luxeuil · Haute-Saône  | Mirage 2000                 | Jet flight, banked turns and optional navigation circuit |
-| Tehran · Mehrabad | F-4 Phantom · IIAF | Jet flight, city/desert exploration and optional navigation circuit |
+| Tehran · Mehrabad | IIAF F-4 Phantom · Golden Crown F-5s | Jet flight, formation handoff and city/desert exploration |
+| Paris Air Show · Le Bourget | Rafale C · Patrouille de France Alpha Jets | Display flying, formation changes and sightseeing along the Seine |
 
 Select a card and press **Fly**. **Change flight** returns to selection with a
 fresh simulation. Find it in the settings menu. The picker fits phone screens in
 portrait and landscape; flying on phones uses landscape. All experiences default to unrestricted free flight.
+
+### Paris Air Show
+
+The Rafale starts at Le Bourget while eight Alpha Jets fly a tricolour display nearby. **Fly Patrouille de France** places you in the existing lead aircraft. Bank and pitch with the normal flight controls. The throttle slider controls the team’s target speed. Press **Space** or tap **Éclatement** when the team is ready. Two white-smoke jets hold the center as three blue and three red jets peel away. Once every wingman has returned to your current position and settled into its slot, a fresh press calls the next break. **Return to Rafale** gives control back at its current position. A parked Rafale waits on the runway and an airborne Rafale continues moving while you lead the team.
+
+The airport map includes Le Bourget, CDG and Orly. For a sightseeing route, fly southwest past Sacré-Cœur, follow the Seine past Notre-Dame and the Eiffel Tower, then continue toward Versailles. [Map bounds and credits](../data/paris/README.md)
 
 ### Luxeuil Mirage 2000-5F
 
@@ -94,7 +101,7 @@ node scripts/flight/validate-jet-flight.mjs
 
 Source layers and nine original elevation tiles stay in `data/luxeuil/cache/`.
 Normal play loads only local `data/luxeuil/map.json` and `elevation.json`.
-Credits below apply to all three regions. Successful downloads are reused; the importer
+Credits below apply to all four regions. Successful downloads are reused; the importer
 works offline once the cache is complete. `OVERPASS_ENDPOINT` can select another
 public instance if the default is unavailable; no authentication is required.
 
@@ -993,7 +1000,7 @@ A stable 60 FPS is the target on a 60 Hz screen; simulation ticks remain separat
 ### Time of day
 
 In Settings, choose **Day**, **Sunset** or **Night**. Day is the default;
-your choice is saved on this device and applies to all three scenarios. Changing
+your choice is saved on this device and applies to all four scenarios. Changing
 the setting updates the lighting immediately without restarting the flight.
 
 Sunset and Night include decorative runway edge and threshold lights.

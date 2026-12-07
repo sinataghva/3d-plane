@@ -32,6 +32,8 @@ test('iPhone menus respect safe insets across rotation and standalone-sized view
             '.mission-heading',
             '[data-mission="saint-cyr"]',
             '[data-mission="luxeuil"]',
+            '[data-mission="tehran"]',
+            '[data-mission="paris"]',
             '.mission-footer'
         ]) {
             const box = await page.locator(selector).boundingBox();
@@ -49,8 +51,8 @@ test('iPhone menus respect safe insets across rotation and standalone-sized view
                 .locator('#mission-select')
                 .evaluate((e) => e.scrollHeight <= e.clientHeight)
         ).toBe(true);
-        await page.locator('[data-mission="luxeuil"]').tap();
-        await expect(page.locator('#fly-button')).toContainText('Luxeuil');
+        await page.locator('[data-mission="paris"]').tap();
+        await expect(page.locator('#fly-button')).toContainText('Paris');
         await page.screenshot({
             path: info.outputPath(`picker-${size.width}-${size.height}.png`)
         });
