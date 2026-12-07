@@ -59,8 +59,8 @@ export function createMirage(parked = false) {
     airplane.userData.jetParts = { ...exterior, flame, animatePlume };
     return { airplane, propeller };
 }
-/** @param {THREE.Object3D} airplane @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} input @param {number} time */
-export function updateMirage(airplane, state, input, time) {
+/** @param {THREE.Object3D} airplane @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} input @param {number} time @param {number} [delta] Seconds of simulation, or an immediate pose for static photographs. */
+export function updateMirage(airplane, state, input, time, delta = Infinity) {
     const parts = airplane.userData.jetParts;
     if (!parts) return;
     const extension = state.gearExtension ?? (state.gearDown ? 1 : 0);
@@ -75,15 +75,42 @@ export function updateMirage(airplane, state, input, time) {
             -0.8 * (state.airbrakeExtension ?? (state.airbrake ? 1 : 0));
     });
     parts.animatePlume?.(Boolean(state.afterburner), state.isCrashed, time);
+    // The flight model consumes the command immediately. The exterior surfaces
+    // take about a quarter second to cover 90 percent of the travel.
+    const blend = 1 - Math.exp(-9 * delta);
     const pitch =
         (input.arrowDown ? 1 : 0) - (input.arrowUp ? 1 : 0) + input.stickPitch;
     const roll =
         (input.arrowRight ? 1 : 0) -
         (input.arrowLeft ? 1 : 0) +
         input.stickRoll;
+    if (parts.rudder) {
+        const yaw =
+            (input.a ? 1 : 0) - (input.d ? 1 : 0) - (input.stickRudder || 0);
+        parts.rudder.userData.deflection = THREE.MathUtils.lerp(
+            parts.rudder.userData.deflection || 0,
+            -THREE.MathUtils.clamp(yaw, -1, 1) * 0.46,
+            blend
+        );
+        parts.rudder.quaternion.setFromAxisAngle(
+            parts.rudder.userData.axis,
+            parts.rudder.userData.deflection
+        );
+    }
+    for (const canard of parts.canards || [])
+        canard.rotation.z = THREE.MathUtils.lerp(
+            canard.rotation.z,
+            THREE.MathUtils.clamp(pitch, -1, 1) * 0.27 -
+                (state.airbrakeExtension ?? 0) * 0.48,
+            blend
+        );
     parts.elevons.forEach(
         (/** @type {THREE.Object3D} */ p, /** @type {number} */ i) => {
-            p.rotation.z = pitch * 0.25 + roll * (i ? 0.3 : -0.3);
+            p.rotation.z = THREE.MathUtils.lerp(
+                p.rotation.z,
+                pitch * 0.25 + roll * (i ? 0.3 : -0.3),
+                blend
+            );
         }
     );
 }

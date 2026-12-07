@@ -890,9 +890,7 @@ cockpit view muffles exterior sound. Settings → Sound provides saved mute and
 volume controls. Audio starts after a user gesture and stops while paused or
 in the background.
 
-Both the Mirage and Phantom give a brief vapor-cone effect and procedural sonic-boom cue when
-accelerating through Mach 1. The cone fades after 1.4 seconds and is hidden in
-cockpit view; cockpit audio remains muffled. The trigger re-arms below Mach 0.96
+A jet accelerating through Mach 1 produces a procedural sonic boom. In exterior views, a cloud of condensation builds around the rear wing and disperses over 2.2 seconds. Cockpit audio remains muffled. The trigger re-arms below Mach 0.96
 after a six-second cooldown, preventing repeated booms near the threshold. These
 are stylized gameplay cues, not a simulation of atmospheric condensation or
 sound propagation to ground observers.

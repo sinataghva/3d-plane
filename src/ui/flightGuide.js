@@ -11,16 +11,20 @@ export function updateFlightGuide(aircraft) {
         ['A / D', 'Rudder'],
         ['← / →', 'Bank & turn'],
         ['↓ / ↑', 'Pitch up/down'],
-        [
-            'Space',
-            weapon === 'bomb'
-                ? 'Drop one bomb'
-                : weapon === 'smoke'
-                  ? 'Toggle blue smoke'
-                  : jet
-                    ? 'Fire cannon'
-                    : 'Fire tracers'
-        ],
+        ...(weapon === 'none'
+            ? []
+            : [
+                  [
+                      'Space',
+                      weapon === 'bomb'
+                          ? 'Drop one bomb'
+                          : weapon === 'smoke'
+                            ? 'Toggle blue smoke'
+                            : jet
+                              ? 'Fire cannon'
+                              : 'Fire tracers'
+                  ]
+              ]),
         ...(jet
             ? [
                   ['G', 'Toggle landing gear'],

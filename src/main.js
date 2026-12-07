@@ -1,3 +1,4 @@
+import {createParisJet} from './aircraft/parisJets.js';
 import {regionalLandmarks} from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
 import { createSceneryLoading } from './ui/sceneryLoading.js';
@@ -235,6 +236,7 @@ async function startApp() {
             );
         }
     }
+    if (capabilities.weapon === 'none') document.querySelector('.touch-fire')?.setAttribute('hidden','');
     if (capabilities.weapon === 'smoke') {
         const smokeButton = document.querySelector('.touch-fire');
         if (smokeButton instanceof HTMLButtonElement) {
@@ -327,7 +329,7 @@ async function startApp() {
     const { airplane, propeller } =
         mission.aircraft === 'phantom'
             ? createPhantom()
-            : isJet(mission.aircraft)
+            : mission.aircraft === 'rafale' ? createParisJet('rafale') : isJet(mission.aircraft)
               ? createMirage()
               : createAirplane();
     const planeState = createPlaneState(mission.aircraft);
@@ -1116,7 +1118,13 @@ async function startApp() {
             Boolean(keyboard.bombPresses)
         );
         if (keyboard.bombPresses) keyboard.bombPresses--;
-        updateMirage(airplane, planeState, keyboard, performance.now() / 1000);
+        updateMirage(
+            airplane,
+            planeState,
+            keyboard,
+            performance.now() / 1000,
+            delta
+        );
         warningBanner.update({
             planeState,
             cameraMode,
@@ -1340,7 +1348,7 @@ async function startApp() {
             document.querySelector('.automation-status')?.remove();
         }
         if (!photoMode.active)
-            updateMirage(airplane, planeState, keyboard, timestamp / 1000);
+            updateMirage(airplane, planeState, keyboard, timestamp / 1000, 0);
         syncPlaneMesh({ airplane, propeller, planeState });
         const mode = photoMode.active ? 'orbit' : cameraMode.getMode();
         bombing?.render(

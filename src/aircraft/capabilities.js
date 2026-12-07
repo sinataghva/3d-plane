@@ -6,6 +6,11 @@ export const AIRCRAFT_CAPABILITIES = Object.freeze({
         weapon: 'none',
         weaponReady: false
     }),
+    'alpha-jet': Object.freeze({
+        jet: true,
+        weapon: 'none',
+        weaponReady: false
+    }),
     rafale: Object.freeze({ jet: true, weapon: 'none', weaponReady: false }),
     mirage: Object.freeze({ jet: true, weapon: 'gun', weaponReady: true }),
     phantom: Object.freeze({ jet: true, weapon: 'bomb', weaponReady: true })

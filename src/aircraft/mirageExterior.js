@@ -1,3 +1,4 @@
+import { splitSurface } from './hingedSurface.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { miragePaint, paintColor } from './miragePaint.js';
@@ -290,6 +291,19 @@ export function mirageExterior(airplane, feet, parked) {
     if (!parked)
         rod([6.56, 2.09, 0.51], [6.66, 2.09, 0.51], 0.039, alloy, canopy);
 
+    const rudder = group('Rudder', [-4.72, 2.35, 0]);
+    const sweep = -0.26;
+    rudder.userData.axis = new T.Vector3(sweep, 1, 0).normalize();
+    /** @param {T.BufferGeometry} g @param {T.Material|number} finish */
+    function addFin(g, finish) {
+        if (parked) {
+            add(g, finish);
+            return;
+        }
+        const [fixed, moving] = splitSurface(g, rudder, sweep);
+        if (fixed.attributes.position.count) add(fixed, finish);
+        if (moving.attributes.position.count) add(moving, finish, rudder);
+    }
     const elevons = [],
         brakes = [];
     for (const side of [-1, 1]) {
@@ -470,11 +484,14 @@ export function mirageExterior(airplane, feet, parked) {
                 ];
             })
         );
-        add(surface(finSide, side > 0), side > 0 ? paint.fin : paint.finLeft);
+        addFin(
+            surface(finSide, side > 0),
+            side > 0 ? paint.fin : paint.finLeft
+        );
         if (side > 0) {
             /** @param {Point[]} points */
             const close = (points) =>
-                add(
+                addFin(
                     surface([points, points.map(([x, y, z]) => [x, y, -z])]),
                     slate
                 );
@@ -615,5 +632,5 @@ export function mirageExterior(airplane, feet, parked) {
             if (material.transparent) mesh.renderOrder = 2;
             parent.add(mesh);
         }
-    return { canopy, gear, gearLegs, elevons, brakes };
+    return { canopy, gear, gearLegs, elevons, brakes, rudder };
 }

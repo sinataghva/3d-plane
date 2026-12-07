@@ -143,6 +143,15 @@ export function updateCamera({
             )
             .applyQuaternion(airplane.quaternion);
         camera.position.copy(airplane.position).add(offset);
+        // Keep the eye on the cockpit when a model uses an offset rotation axis.
+        if (airplane.pivot)
+            camera.position
+                .add(airplane.pivot)
+                .sub(
+                    target
+                        .copy(airplane.pivot)
+                        .applyQuaternion(airplane.quaternion)
+                );
         camera.up.copy(worldUp).applyQuaternion(airplane.quaternion);
         lookTarget
             .set(
@@ -153,6 +162,14 @@ export function updateCamera({
             )
             .applyQuaternion(airplane.quaternion)
             .add(airplane.position);
+        if (airplane.pivot)
+            lookTarget
+                .add(airplane.pivot)
+                .sub(
+                    target
+                        .copy(airplane.pivot)
+                        .applyQuaternion(airplane.quaternion)
+                );
         camera.lookAt(lookTarget);
     } else {
         setCameraFov(camera, 75);
