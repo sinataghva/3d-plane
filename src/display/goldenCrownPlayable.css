@@ -80,3 +80,7 @@
 .jet-flight.golden-crown-playing .touch-throttle::after {
     content: 'SLOWER ← AIRSPEED → FASTER';
 }
+
+.touch-fire[hidden] {
+    display: none !important;
+}

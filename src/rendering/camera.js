@@ -114,7 +114,7 @@ export function updateCamera({
             (airplane.userData.jet ? 23 : 10);
         offset.set(
             -Math.cos(heading) * distance,
-            airplane.userData.jet ? 8 : 4,
+            airplane.userData.chaseHeight ?? (airplane.userData.jet ? 8 : 4),
             Math.sin(heading) * distance
         );
         target.copy(airplane.position).add(offset);

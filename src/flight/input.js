@@ -14,6 +14,7 @@ import { isJet } from '../aircraft/capabilities.js';
  * @property {boolean} arrowDown
  * @property {boolean} space
  * @property {boolean} [smokeOn]
+ * @property {number} [formationPresses]
  * @property {number} [bombPresses]
  * @property {number} stickRoll
  * @property {number} stickPitch
@@ -49,6 +50,7 @@ export function applyStickCurve(value, authority) {
 export function createInputController(aircraft = 'cessna') {
     /** @type {KeyboardState} */
     const state = {
+        formationPresses: 0,
         bombPresses: 0,
         brake: false,
         boost: false,
@@ -75,6 +77,8 @@ export function createInputController(aircraft = 'cessna') {
         const wasPressed = state.space;
         for (const key of new Set(Object.values(KEY_BINDINGS)))
             state[key] = keys.has(key) || [...pointers.values()].includes(key);
+        if (aircraft === 'rafale' && state.space && !wasPressed)
+            state.formationPresses=Math.min(4,(state.formationPresses||0)+1);
         if (aircraft === 'phantom' && state.space && !wasPressed)
             state.bombPresses = Math.min(6, (state.bombPresses || 0) + 1);
         if (aircraft === 'cessna' && state.space && !wasPressed)
@@ -132,6 +136,7 @@ export function createInputController(aircraft = 'cessna') {
         },
         reset() {
             state.bombPresses = 0;
+            state.formationPresses = 0;
             state.smokeOn = false;
             keys.clear();
             pointers.clear();

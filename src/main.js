@@ -379,13 +379,13 @@ async function startApp() {
     if (sceneryLoading) await sceneryLoading.paint();
 
     const goldenCrown =
-        mission.id === 'tehran' ? createGoldenCrownDisplay(world) : null;
+        mission.id === 'paris' || mission.id === 'tehran' ? createGoldenCrownDisplay(world,mission.id==='paris') : null;
     if (goldenCrown) scene.add(goldenCrown.root);
     const developmentReview =
         import.meta.env.DEV &&
         new URLSearchParams(location.search).get('goldenCrown') === 'review';
     const goldenReview =
-        goldenCrown && developmentReview
+        mission.id==='tehran' && goldenCrown && developmentReview
             ? (
                   await import('./display/goldenCrownReview.js')
               ).createGoldenCrownReview({
@@ -533,7 +533,7 @@ async function startApp() {
         if (automation?.active) automation.release();
     });
     const goldenPlayable =
-        goldenCrown && !developmentReview
+        goldenCrown && !goldenReview
             ? createGoldenCrownPlayable({
                   display: goldenCrown,
                   planeState,
@@ -549,7 +549,7 @@ async function startApp() {
             : null;
     if (import.meta.env.DEV && goldenCrown && goldenPlayable)
         Object.assign(window, {
-            goldenCrownTest: {
+            [mission.id==='paris'?'patrouilleTest':'goldenCrownTest']: {
                 display: goldenCrown,
                 playable: goldenPlayable,
                 planeState,
@@ -1439,6 +1439,7 @@ async function startApp() {
                       return {
                           position,
                           yawAngle: Math.atan2(-forward.z, forward.x),
+                          active: Boolean(goldenPlayable?.active && i===0),
                           number: i + 1
                       };
                   })

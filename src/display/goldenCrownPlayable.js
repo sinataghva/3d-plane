@@ -12,11 +12,19 @@ export function createGoldenCrownPlayable({
     paused,
     onEnter
 }) {
+    const paris = planeState.aircraft === 'rafale';
+    const back = paris ? 'Return to Rafale' : 'Return to F-4';
     const button = document.createElement('button');
     button.id = 'golden-crown-fly';
-    button.textContent = 'Fly Golden Crown';
+    button.textContent = paris
+        ? 'Fly Patrouille de France'
+        : 'Fly Golden Crown';
     const crest = document.createElement('img');
-    crest.src = `${import.meta.env.BASE_URL}textures/golden-crown/team-crest.svg`;
+    crest.src =
+        import.meta.env.BASE_URL +
+        (paris
+            ? 'textures/paris/patrouille.png'
+            : 'textures/golden-crown/team-crest.svg');
     crest.alt = '';
     crest.width = 23;
     crest.height = 28;
@@ -24,15 +32,19 @@ export function createGoldenCrownPlayable({
     document.body.append(button);
     const returnButton = document.createElement('button');
     returnButton.id = 'golden-crown-return';
-    returnButton.textContent = 'Return to F-4';
-    const phantomEmblem = document.createElement('img');
-    phantomEmblem.src = `${import.meta.env.BASE_URL}textures/golden-crown/iiaf-emblem.svg`;
-    phantomEmblem.alt = '';
-    phantomEmblem.width = 23;
-    phantomEmblem.height = 28;
-    returnButton.prepend(phantomEmblem);
-    returnButton.setAttribute('aria-label', 'Return to F-4');
-    returnButton.title = 'Return to F-4';
+    returnButton.textContent = back;
+    const serviceEmblem = document.createElement('img');
+    serviceEmblem.src =
+        import.meta.env.BASE_URL +
+        (paris
+            ? 'textures/air-forces/french-air-force.svg'
+            : 'textures/golden-crown/iiaf-emblem.svg');
+    serviceEmblem.alt = '';
+    serviceEmblem.width = paris ? 38 : 23;
+    serviceEmblem.height = 28;
+    returnButton.prepend(serviceEmblem);
+    returnButton.setAttribute('aria-label', back);
+    returnButton.title = back;
     returnButton.hidden = true;
     document.body.append(returnButton);
     const toast = document.createElement('output');
@@ -53,10 +65,12 @@ export function createGoldenCrownPlayable({
         }, 4000);
     }
     const proxy = new THREE.Group();
+    proxy.pivot = display.jets[0].jet.pivot?.clone() ?? null;
     proxy.userData = {
         jet: true,
-        chaseDistance: 100,
-        cockpitPosition: [5.4, 2.5]
+        chaseDistance: paris ? 149 : 100,
+        chaseHeight: paris ? 36 : 8,
+        cockpitPosition: paris ? [2.36, 2.14] : [5.4, 2.5]
     };
     const flight = { ...display.pilot.flight };
     let hold = createUnattendedFlight(planeState, world);
@@ -80,6 +94,7 @@ export function createGoldenCrownPlayable({
     function clear() {
         window.dispatchEvent(new Event('flight-input-clear'));
         keyboard.bombPresses = 0;
+        keyboard.formationPresses = 0;
         camera.userData.flightMode = '';
     }
     function enter() {
@@ -88,6 +103,7 @@ export function createGoldenCrownPlayable({
         hold = createUnattendedFlight(planeState, world);
         clear();
         display.takeControl();
+        if (paris) touchAction?.removeAttribute('hidden');
         returnButton.hidden = false;
         pendingStatus = shownStatus = '';
         button.hidden = true;
@@ -104,6 +120,7 @@ export function createGoldenCrownPlayable({
         if (display.pilot.mode !== 'player') return;
         display.release();
         display.jets[0].jet.visible = true;
+        if (paris) touchAction?.setAttribute('hidden', '');
         returnButton.hidden = true;
         clearTimeout(toastTimer);
         toast.hidden = true;
@@ -114,6 +131,8 @@ export function createGoldenCrownPlayable({
         throttle?.setAttribute('aria-label', 'Thrust percent');
         if (throttle) [throttle.min, throttle.max] = oldThrottleRange;
         if (touchAction) {
+            if (paris && touchAction instanceof HTMLButtonElement)
+                touchAction.disabled = false;
             touchAction.textContent = savedTouch.text;
             touchAction.setAttribute('aria-label', savedTouch.label);
             touchAction.removeAttribute('title');
@@ -142,7 +161,9 @@ export function createGoldenCrownPlayable({
     function refresh() {
         if (display.pilot.mode !== 'player') return;
         display.root.updateMatrixWorld(true);
-        display.jets[0].jet.getWorldPosition(proxy.position);
+        display.root.localToWorld(
+            proxy.position.copy(display.jets[0].jet.position)
+        );
         display.jets[0].jet.getWorldQuaternion(proxy.quaternion);
         Object.assign(flight, display.pilot.flight, {
             position: { ...proxy.position },
@@ -165,11 +186,20 @@ export function createGoldenCrownPlayable({
         if (speedOutput)
             speedOutput.textContent = `${Math.round(display.pilot.diagnostics.speedTarget * 3.6)} km/h`;
         const label = display.pilot.status;
-        const compact = label.startsWith('Queue another roll')
-            ? 'Queue roll'
-            : /^(Release solos|Opposed rolls)$/.test(label)
-              ? label
-              : 'Maneuver';
+        if (paris) {
+            const opening = display.pilot.diagnostics.formationBlend;
+            proxy.userData.chaseDistance = 149 + 195 * opening;
+            proxy.userData.chaseHeight = 36 + 45 * opening;
+        }
+        const compact = paris
+            ? label === 'Regrouping'
+                ? 'Regrouping'
+                : 'Éclatement'
+            : label.startsWith('Queue another roll')
+              ? 'Queue roll'
+              : /^(Release solos|Opposed rolls)$/.test(label)
+                ? label
+                : 'Maneuver';
         const now = performance.now();
         if (pendingStatus !== label) {
             pendingStatus = label;
@@ -188,6 +218,8 @@ export function createGoldenCrownPlayable({
             );
         }
         if (touchAction) {
+            if (paris && touchAction instanceof HTMLButtonElement)
+                touchAction.disabled = label !== 'Éclatement · Space';
             touchAction.textContent = compact;
             touchAction.setAttribute('title', label);
             touchAction.setAttribute('aria-label', 'Formation maneuver');
@@ -208,7 +240,9 @@ export function createGoldenCrownPlayable({
         },
         consumeCommands() {
             if (display.pilot.mode !== 'player') return;
-            const count = keyboard.bombPresses || 0;
+            const count =
+                (paris ? keyboard.formationPresses : keyboard.bombPresses) || 0;
+            keyboard.formationPresses = 0;
             keyboard.bombPresses = 0;
             if (!paused())
                 for (let i = 0; i < count; i++) {

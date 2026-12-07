@@ -1,7 +1,18 @@
+import {
+    patrouilleSlot,
+    fanOpening,
+    FAN_RISE,
+    samplePatrouille,
+    scriptedShape
+} from './patrouilleFlight.js';
 import * as THREE from 'three';
 import { createPlaneState } from '../flight/physics.js';
 import { updateJetAttitude } from '../flight/jetAttitude.js';
-import { DISPLAY_SLOTS, sampleDisplay, wrapTime } from './goldenCrownFlight.js';
+import {
+    DISPLAY_SLOTS,
+    sampleDisplay as sampleGoldenCrown,
+    wrapTime
+} from './goldenCrownFlight.js';
 
 const X = new THREE.Vector3(1, 0, 0);
 const clamp = THREE.MathUtils.clamp;
@@ -9,16 +20,6 @@ const smooth = (/** @type {number} */ t) => {
     const u = clamp(t, 0, 1);
     return u ** 3 * (10 + u * (-15 + 6 * u));
 };
-/** @param {number} time @param {number} i */
-function sampled(time, i) {
-    const s = sampleDisplay(time, i);
-    return {
-        ...s,
-        velocity: sampleDisplay(time + 0.01, i)
-            .position.sub(sampleDisplay(time - 0.01, i).position)
-            .divideScalar(0.02)
-    };
-}
 /** @param {THREE.Vector3} v @param {THREE.Quaternion} previous */
 function attitude(v, previous) {
     const forward = v.clone().normalize();
@@ -34,8 +35,32 @@ function attitude(v, previous) {
     );
 }
 /** Persistent six-aircraft simulation in the display's local frame.
- * @param {{height:(p:THREE.Vector3)=>number, obstacle?:(p:THREE.Vector3)=>boolean}} environment local ground height */
-export function createGoldenCrownPilot(environment) {
+ * @param {{height:(p:THREE.Vector3)=>number, obstacle?:(p:THREE.Vector3)=>boolean}} environment local ground height
+ * @param {boolean} [patrouille] */
+export function createGoldenCrownPilot(environment, patrouille = false) {
+    const sampleDisplay = patrouille ? samplePatrouille : sampleGoldenCrown;
+    /** @param {number} time @param {number} i */
+    function sampled(time, i) {
+        const s = sampleDisplay(time, i);
+        return {
+            ...s,
+            velocity: sampleDisplay(time + 0.01, i)
+                .position.sub(sampleDisplay(time - 0.01, i).position)
+                .divideScalar(0.02)
+        };
+    }
+
+    let morphStart = -Infinity,
+        entryPitch = 0,
+        takeoverShape = 0,
+        takeoverTime = -Infinity;
+    function shape() {
+        const t = elapsed - morphStart;
+        return (
+            takeoverShape * (1 - smooth((elapsed - takeoverTime) / 6)) +
+            (patrouille ? fanOpening(t) : 0)
+        );
+    }
     let mode = 'script';
     let time = 8;
     let elapsed = 0;
@@ -51,7 +76,9 @@ export function createGoldenCrownPilot(environment) {
     let blend = -1;
     let approach = false;
     let feedback = '';
-    const states = Array.from({ length: 6 }, (_, i) => sampled(time, i));
+    const states = Array.from({ length: patrouille ? 8 : 6 }, (_, i) =>
+        sampled(time, i)
+    );
     const soloOrigins = [new THREE.Vector3(), new THREE.Vector3()];
     let soloRotation = new THREE.Quaternion();
     let inheritedRollEnd = 0;
@@ -60,7 +87,7 @@ export function createGoldenCrownPilot(environment) {
         velocity: s.velocity.clone(),
         quaternion: s.quaternion.clone()
     }));
-    const flight = createPlaneState('golden-crown');
+    const flight = createPlaneState(patrouille ? 'alpha-jet' : 'golden-crown');
     const returnTarget = sampleDisplay(12, 0).position;
     const returnVelocity = sampled(12, 0).velocity;
     let speedTarget = 120;
@@ -95,10 +122,16 @@ export function createGoldenCrownPilot(environment) {
     }
     function takeControl() {
         if (mode === 'player') return;
+        if (patrouille) {
+            takeoverShape = mode === 'script' ? scriptedShape(time) : shape();
+            takeoverTime = elapsed;
+            morphStart = -Infinity;
+        }
         if (mode === 'script') {
-            inherited = time >= 62 && time < 145;
+            inherited = !patrouille && time >= 62 && time < 145;
             inheritedTime = time;
-            inheritedRollEnd = time >= 74 && time < 86 ? 86 - time : 0;
+            inheritedRollEnd =
+                !patrouille && time >= 74 && time < 86 ? 86 - time : 0;
             soloStart = inherited ? elapsed : -1;
             rolls = 0;
             rollElapsed = 0;
@@ -142,7 +175,11 @@ export function createGoldenCrownPilot(environment) {
         // Keep slots upright through an axial roll; a whole formation must not
         // rotate rigidly around the leader's fuselage.
         const basis = attitude(lead.velocity, lead.quaternion);
-        return new THREE.Vector3(...DISPLAY_SLOTS[i])
+        return (
+            patrouille
+                ? patrouilleSlot(i, shape())
+                : new THREE.Vector3(...DISPLAY_SLOTS[i])
+        )
             .applyQuaternion(basis)
             .add(lead.position);
     }
@@ -160,7 +197,15 @@ export function createGoldenCrownPilot(environment) {
     }
     function label() {
         if (mode === 'return') return 'Returning to show';
-        if (mode !== 'player') return 'Fly Golden Crown';
+        if (mode !== 'player')
+            return patrouille ? 'Fly Patrouille de France' : 'Fly Golden Crown';
+        if (patrouille) {
+            if (flight.isCrashed) return 'Alpha Jet down · Return to Rafale';
+            const age = elapsed - morphStart;
+            if (age < 12) return 'Éclatement';
+            if (age < 26 || settled < 0.5) return 'Regrouping';
+            return 'Éclatement · Space';
+        }
         if (flight.isCrashed) return 'F-5 down — return to F-4';
         if (solosOut()) {
             if (elapsed - soloStart < 2 && !inherited) return 'Solos detaching';
@@ -182,6 +227,20 @@ export function createGoldenCrownPilot(environment) {
         );
     }
     function command() {
+        if (patrouille) {
+            if (
+                mode !== 'player' ||
+                flight.isCrashed ||
+                elapsed - morphStart < 26 ||
+                settled < 0.5
+            )
+                return false;
+            morphStart = elapsed;
+            entryPitch = flight.pitchAngle;
+            settled = 0;
+            feedback = 'Éclatement';
+            return true;
+        }
         if (mode !== 'player' || entryProblem()) {
             feedback = entryProblem() || label();
             return false;
@@ -278,16 +337,22 @@ export function createGoldenCrownPilot(environment) {
             );
             flight.speed +=
                 (speedTarget / 60 - flight.speed) * (1 - Math.exp(-dt));
+            let pitch =
+                (k.arrowDown ? 1 : 0) - (k.arrowUp ? 1 : 0) + k.stickPitch;
+            const fanAge = elapsed - morphStart;
+            if (patrouille && fanAge < 12 && Math.abs(pitch) < 0.05) {
+                const climb =
+                    (FAN_RISE *
+                        (fanOpening(fanAge + 0.01) -
+                            fanOpening(fanAge - 0.01))) /
+                    0.02;
+                const targetPitch = entryPitch + Math.atan2(climb, speedTarget);
+                pitch = 5 * (targetPitch - flight.pitchAngle);
+            }
             const direction = updateJetAttitude(
                 flight,
                 {
-                    pitch: clamp(
-                        (k.arrowDown ? 1 : 0) -
-                            (k.arrowUp ? 1 : 0) +
-                            k.stickPitch,
-                        -1,
-                        1
-                    ),
+                    pitch: clamp(pitch, -1, 1),
                     roll: clamp(
                         (k.arrowRight ? 1 : 0) -
                             (k.arrowLeft ? 1 : 0) +
@@ -464,7 +529,7 @@ export function createGoldenCrownPilot(environment) {
             rolls > 0
                 ? ((16 * Math.PI) / 2.5) * Math.sin(2 * Math.PI * rollProgress)
                 : 0;
-        for (let i = 1; i < 6; i++) {
+        for (let i = 1; i < states.length; i++) {
             if (i >= 4 && out) {
                 const t = inherited
                     ? inheritedTime + elapsed - soloStart
@@ -487,11 +552,15 @@ export function createGoldenCrownPilot(environment) {
                 // budget in hard turns. Keep the existing limits and banking.
                 const slotVelocity =
                     previousSlots && dt > 0
-                        ? target.clone().sub(previousSlots[i])
-                            .divideScalar(dt).lerp(lead.velocity, 0.75)
+                        ? target
+                              .clone()
+                              .sub(previousSlots[i])
+                              .divideScalar(dt)
+                              .lerp(lead.velocity, 0.75)
                         : lead.velocity;
                 // Outer lanes first; close only after speed/heading are matched.
                 if (
+                    !patrouille &&
                     i >= 4 &&
                     (states[i].position.distanceTo(target) > 200 || rolls > 0)
                 ) {
@@ -535,7 +604,13 @@ export function createGoldenCrownPilot(environment) {
                 completedRolls++;
             }
         }
-        if (!out && !rolls && formationError() < 14) settled += dt;
+        const matched =
+            !patrouille ||
+            (elapsed - morphStart >= 26 &&
+                states
+                    .slice(1)
+                    .every((s) => s.velocity.distanceTo(lead.velocity) < 8));
+        if (!out && !rolls && matched && formationError() < 14) settled += dt;
         else settled = 0;
         if (settled > 1) soloStart = -1;
         states.forEach((s) => {
@@ -576,6 +651,11 @@ export function createGoldenCrownPilot(environment) {
                 rolls,
                 rollElapsed,
                 completedRolls,
+                formationBlend: patrouille
+                    ? mode === 'script'
+                        ? scriptedShape(time)
+                        : shape()
+                    : 0,
                 soloOut: solosOut(),
                 settled,
                 formationError: formationError(),

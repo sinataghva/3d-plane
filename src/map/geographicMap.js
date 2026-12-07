@@ -1,4 +1,4 @@
-/** @typedef {{position:{x:number,z:number},yawAngle:number,number:number}} FormationContact */
+/** @typedef {{position:{x:number,z:number},yawAngle:number,number:number,active?:boolean}} FormationContact */
 import { isJet } from '../aircraft/capabilities.js';
 import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
 import {
@@ -279,12 +279,12 @@ export function drawOverview(
     ctx.direction = 'ltr';
     for (const contact of contacts) {
         const p = project([contact.position.x, contact.position.z]);
-        drawAircraft(ctx, p[0], p[1], contact.yawAngle, 0.38, '#69d2ff');
+        drawAircraft(ctx,p[0],p[1],contact.yawAngle,contact.active ? .64 : .38,contact.active ? '#ffffff' : '#69d2ff');
         if (view && view.zoom >= 32) {
             ctx.fillStyle = '#fff';
             ctx.font = '11px system-ui';
             ctx.textAlign = 'left';
-            ctx.fillText('F-5 ' + contact.number, p[0] + 7, p[1] - 7);
+            ctx.fillText((world.data.airfield?.includes('LFPB')?'Athos ':'F-5 ') + contact.number, p[0] + 7, p[1] - 7);
         }
     }
     const x = Math.max(world.minX, Math.min(world.maxX, state.position.x)),
@@ -305,7 +305,9 @@ export function drawOverview(
         ]);
         ctx.font = 'bold 11px system-ui';
         ctx.textAlign = 'left';
-        const label = 'Golden Crown · ' + contacts.length + ' F-5s';
+        const label = world.data.airfield?.includes('LFPB')
+            ? 'Patrouille de France · ' + contacts.length + ' Alpha Jets'+(contacts.some(c=>c.active)?' · You lead':'')
+            : 'Golden Crown · ' + contacts.length + ' F-5s';
         const tx = Math.max(
             8,
             Math.min(width - ctx.measureText(label).width - 8, group[0] + 18)
@@ -342,7 +344,7 @@ export function drawOverview(
     const outside = x !== state.position.x || z !== state.position.z;
     const east = (state.position.x - world.spawn.x) / 1000,
         north = (world.spawn.z - state.position.z) / 1000;
-    return `Heading ${formatHeading(state.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${contacts.length ? ' · Blue: Golden Crown F-5s · Gold: F-4' : ''}${outside ? ' · Outside detailed area' : ''}`;
+    return `Heading ${formatHeading(state.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${contacts.length ? (world.data.airfield?.includes('LFPB') ? ' · Blue: Patrouille Alpha Jets · Gold: Rafale' : ' · Blue: Golden Crown F-5s · Gold: F-4') : ''}${outside ? ' · Outside detailed area' : ''}`;
 }
 /** @param {CanvasRenderingContext2D} ctx @param {number} size @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {FormationContact[]} [contacts] @param {import("../flight/physics.js").PlaneState} [primary] */
 export function drawRadar(

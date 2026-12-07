@@ -1,3 +1,5 @@
+import { samplePatrouille, PATROUILLE_COUNT } from './patrouilleFlight.js';
+import { createParisJet, athosNumber } from '../aircraft/parisJets.js';
 import * as THREE from 'three';
 import { createGoldenCrownPilot } from './goldenCrownPilot.js';
 import { createSimulationClock } from '../flight/simulationClock.js';
@@ -11,15 +13,19 @@ import {
 import { createGoldenCrownNumber } from '../aircraft/goldenCrownNumber.js';
 import { createGoldenCrown } from '../aircraft/goldenCrown.js';
 import {
-    sampleDisplay,
+    sampleDisplay as sampleGoldenCrown,
     DISPLAY_DURATION,
     wrapTime
 } from './goldenCrownFlight.js';
 
-/** @param {{runway: {points: number[][]}, height: (x:number,z:number)=>number, obstacle?:(x:number,z:number,y:number)=>string|null}} world */
-export function createGoldenCrownDisplay(world) {
+/** @param {{runway: {points: number[][]}, height: (x:number,z:number)=>number, obstacle?:(x:number,z:number,y:number)=>string|null}} world
+ * @param {boolean} [patrouille] */
+export function createGoldenCrownDisplay(world, patrouille = false) {
+    const sampleDisplay = patrouille ? samplePatrouille : sampleGoldenCrown;
+    const aircraftCount = patrouille ? PATROUILLE_COUNT : 6;
+    const title = patrouille ? 'Patrouille de France' : 'Golden Crown';
     const root = new THREE.Group();
-    root.name = 'Golden Crown display';
+    root.name = title + ' display';
     const ends = world.runway.points;
     const a = ends[0],
         b = ends[ends.length - 1];
@@ -27,7 +33,7 @@ export function createGoldenCrownDisplay(world) {
     root.rotation.y = -heading;
     root.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
     // Offset the display to the south of the runway, outside the departure line.
-    root.position.z += 1300;
+    root.position.z += patrouille ? 0 : 1300;
     let terrainCeiling = -Infinity;
     const transform = new THREE.Matrix4().makeRotationY(-heading);
     for (let x = -3800; x <= 3800; x += 150) {
@@ -39,17 +45,21 @@ export function createGoldenCrownDisplay(world) {
         }
     }
     root.position.y = terrainCeiling;
-    const original = createGoldenCrown();
+    const original = patrouille
+        ? createParisJet('alpha-jet')
+        : createGoldenCrown();
     original.airplane.updateMatrixWorld(true);
     // Bake static pieces by material. All six jets share these geometries and
     // materials, rather than submitting every panel line as its own draw call.
     const body = new THREE.Group();
+    body.pivot = original.airplane.pivot?.clone() ?? null;
     /** @type {Map<string,{material:THREE.Material, geometries:THREE.BufferGeometry[]}>} */
     const batches = new Map();
     /** @type {THREE.Mesh[]} */
     const numbers = [];
     original.airplane.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
+        if (!(o instanceof THREE.Mesh) || o.parent?.userData.athosNumber)
+            return;
         let parent = o.parent;
         while (parent && parent !== original.gear) parent = parent.parent;
         if (parent === original.gear) return;
@@ -75,9 +85,10 @@ export function createGoldenCrownDisplay(world) {
     }
     const lightGeometry = new THREE.SphereGeometry(0.16, 8, 6);
     const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xfff5ca });
-    const jets = Array.from({ length: 6 }, (_, i) => {
+    const jets = Array.from({ length: aircraftCount }, (_, i) => {
         const jet = body.clone();
-        jet.name = `Golden Crown ${i + 1}`;
+        jet.name = `${title} ${i + 1}`;
+        if (patrouille) jet.add(athosNumber(i + 1));
         const gear = original.gear.clone();
         jet.add(gear);
         for (const source of numbers) {
@@ -111,21 +122,35 @@ export function createGoldenCrownDisplay(world) {
     });
     const count = 320,
         history = 20;
-    const positions = new Float32Array(6 * count * 2 * 3),
-        ages = new Float32Array(6 * count * 2),
-        colors = new Float32Array(6 * count * 2 * 3);
-    const tangents = new Float32Array(6 * count * 2 * 3);
-    const edges = new Float32Array(6 * count * 2);
-    const indices = new Uint16Array(6 * (count - 1) * 6);
+    const positions = new Float32Array(aircraftCount * count * 2 * 3),
+        ages = new Float32Array(aircraftCount * count * 2),
+        colors = new Float32Array(aircraftCount * count * 2 * 3);
+    const tangents = new Float32Array(aircraftCount * count * 2 * 3);
+    const edges = new Float32Array(aircraftCount * count * 2);
+    const indices = new Uint16Array(aircraftCount * (count - 1) * 6);
     // White centre, green left wing, red right wing; two jets per colour.
-    const palette = [
-        [0.92, 0.93, 0.94],
-        [0.03, 0.55, 0.22],
-        [0.92, 0.06, 0.1],
-        [0.92, 0.93, 0.94],
-        [0.03, 0.55, 0.22],
-        [0.92, 0.06, 0.1]
-    ];
+    const frenchBlue = [0.045, 0.24, 0.89],
+        frenchRed = [0.87, 0.035, 0.075],
+        cloudWhite = [0.96, 0.97, 0.99];
+    const palette = patrouille
+        ? [
+              cloudWhite,
+              frenchRed,
+              frenchBlue,
+              cloudWhite,
+              frenchRed,
+              frenchBlue,
+              frenchRed,
+              frenchBlue
+          ]
+        : [
+              [0.92, 0.93, 0.94],
+              [0.03, 0.55, 0.22],
+              [0.92, 0.06, 0.1],
+              [0.92, 0.93, 0.94],
+              [0.03, 0.55, 0.22],
+              [0.92, 0.06, 0.1]
+          ];
     const smokeGeometry = new THREE.BufferGeometry();
     smokeGeometry.setAttribute(
         'position',
@@ -171,16 +196,19 @@ export function createGoldenCrownDisplay(world) {
     // Connected camera-facing strips stay continuous from side and overhead views.
     const smoke = createLayeredSmoke(smokeGeometry, smokeMaterial);
     root.add(smoke.group);
-    const pilot = createGoldenCrownPilot({
-        height(p) {
-            const point = root.localToWorld(p.clone());
-            return world.height(point.x, point.z) - root.position.y;
+    const pilot = createGoldenCrownPilot(
+        {
+            height(p) {
+                const point = root.localToWorld(p.clone());
+                return world.height(point.x, point.z) - root.position.y;
+            },
+            obstacle(p) {
+                const point = root.localToWorld(p.clone());
+                return Boolean(world.obstacle?.(point.x, point.z, point.y));
+            }
         },
-        obstacle(p) {
-            const point = root.localToWorld(p.clone());
-            return Boolean(world.obstacle?.(point.x, point.z, point.y));
-        }
-    });
+        patrouille
+    );
     const clock = createSimulationClock();
     const idleInput = createInputController().state;
     let live = false;
@@ -258,9 +286,14 @@ export function createGoldenCrownDisplay(world) {
             lights.visible = state.gear > 0.9;
             // The trail head follows the nozzle every rendered frame, even
             // when the more expensive history reconstruction is throttled.
-            const nozzle = new THREE.Vector3(-7, 1.5, 0)
+            const nozzle = new THREE.Vector3(
+                patrouille ? -4.3 : -7,
+                patrouille ? 1.05 - (body.pivot?.y ?? 0) : 1.5,
+                0
+            )
                 .applyQuaternion(state.quaternion)
                 .add(state.position);
+            nozzle.y += body.pivot?.y ?? 0;
             const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(
                 state.quaternion
             );
@@ -280,13 +313,18 @@ export function createGoldenCrownDisplay(world) {
         lastSmoke = smokeTime;
         const samples = quality === 'low' ? 200 : count;
         activeSamples = samples;
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < aircraftCount; i++) {
             for (let j = 0; j < samples; j++) {
                 const age = j / (samples - 1),
                     state = smokeSample(age, i);
-                const p = new THREE.Vector3(-7, 1.5, 0)
+                const p = new THREE.Vector3(
+                    patrouille ? -4.3 : -7,
+                    patrouille ? 1.05 - (body.pivot?.y ?? 0) : 1.5,
+                    0
+                )
                     .applyQuaternion(state.quaternion)
                     .add(state.position);
+                p.y += body.pivot?.y ?? 0;
                 const index = (i * samples + j) * 2;
                 const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(
                     state.quaternion
@@ -313,7 +351,7 @@ export function createGoldenCrownDisplay(world) {
                 }
             }
         }
-        smokeGeometry.setDrawRange(0, 6 * (samples - 1) * 6);
+        smokeGeometry.setDrawRange(0, aircraftCount * (samples - 1) * 6);
         for (const attribute of Object.values(smokeGeometry.attributes))
             attribute.needsUpdate = true;
         if (smokeGeometry.index) smokeGeometry.index.needsUpdate = true;
