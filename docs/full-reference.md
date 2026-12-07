@@ -421,7 +421,9 @@ http://127.0.0.1:4173/3d-plane/
   Use Enter to activate a keyboard-focused minimap.
 - **G**: Toggle jet landing gear in flight
 - **P**: Open/close settings and pause/resume
-- **C**: Cycle camera mode between chase, cockpit, and orbit
+- **V** cycles between chase, cockpit and orbit.
+- **C** opens or closes photo mode. **Esc** also returns to flight.
+- **F** hands control to the display team or returns to the original aircraft in Paris and Tehran.
 - **Mobile video-camera button**: Cycle the same views directly beside the photo button
 - **Hold M**: Show the full regional map; release to close
 - **Click/tap radar**: Keep the map open; close with **×** or **Escape**

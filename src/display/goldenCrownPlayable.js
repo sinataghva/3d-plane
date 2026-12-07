@@ -29,6 +29,8 @@ export function createGoldenCrownPlayable({
     crest.width = 23;
     crest.height = 28;
     button.prepend(crest);
+    button.title = button.textContent + ' (F)';
+    button.setAttribute('aria-keyshortcuts', 'F');
     document.body.append(button);
     const returnButton = document.createElement('button');
     returnButton.id = 'golden-crown-return';
@@ -44,7 +46,8 @@ export function createGoldenCrownPlayable({
     serviceEmblem.height = 28;
     returnButton.prepend(serviceEmblem);
     returnButton.setAttribute('aria-label', back);
-    returnButton.title = back;
+    returnButton.title = back + ' (F)';
+    returnButton.setAttribute('aria-keyshortcuts', 'F');
     returnButton.hidden = true;
     document.body.append(returnButton);
     const toast = document.createElement('output');
@@ -144,15 +147,19 @@ export function createGoldenCrownPlayable({
     // The shared aircraft action counter captures distinct presses and taps.
     // Gear shortcuts bound to the F-4 must not modify it during possession.
     function keys(/** @type {KeyboardEvent} */ e) {
-        if (
-            display.pilot.mode !== 'player' ||
-            isEditableTarget(e.target) ||
-            e.ctrlKey ||
-            e.metaKey ||
-            e.altKey
-        )
+        if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey)
             return;
-        if (e.key.toLowerCase() === 'g') {
+        if (
+            e.key.toLowerCase() === 'f' &&
+            !e.repeat &&
+            !paused() &&
+            !document.querySelector('dialog[open], #scenery-loading')
+        ) {
+            e.preventDefault();
+            if (display.pilot.mode === 'player') exit();
+            else enter();
+        }
+        if (display.pilot.mode === 'player' && e.key.toLowerCase() === 'g') {
             e.preventDefault();
             e.stopImmediatePropagation();
         }

@@ -32,7 +32,11 @@ export function updateFlightGuide(aircraft) {
                   ['Hold S', 'Airbrakes at zero thrust']
               ]
             : []),
-        ['C', 'Switch camera view'],
+        ['V', 'Switch camera view'],
+        ['C', 'Open or close photo mode'],
+        ...(['rafale', 'phantom'].includes(aircraft)
+            ? [['F', 'Switch aircraft with the display team']]
+            : []),
         ['P', 'Settings and pause'],
         ['Hold M', 'Full map']
     ];

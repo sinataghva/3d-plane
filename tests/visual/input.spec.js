@@ -79,13 +79,13 @@ test('camera ignores key repeat and controls focused on form widgets', async ({
         const { createKeyboardState } = await import('/3d-plane/src/flight/input.js');
         const mode = createCameraModeToggle();
         const state = createKeyboardState();
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }));
         window.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'c', repeat: true })
+            new KeyboardEvent('keydown', { key: 'v', repeat: true })
         );
         const select = document.getElementById('graphics-quality');
         select.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'c', bubbles: true })
+            new KeyboardEvent('keydown', { key: 'v', bubbles: true })
         );
         select.dispatchEvent(
             new KeyboardEvent('keydown', { key: 'w', bubbles: true })

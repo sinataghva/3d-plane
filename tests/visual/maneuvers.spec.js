@@ -26,8 +26,8 @@ test('desktop controls roll fully and gear changes through visible intermediate 
         const s = window.planeAutomation.getState().plane;
         return s.gearExtension > 0.25 && s.gearExtension < 0.9;
     });
-    await page.keyboard.press('c');
-    await page.keyboard.press('c');
+    await page.keyboard.press('v');
+    await page.keyboard.press('v');
     await page.screenshot({ path: testInfo.outputPath('gear-transition.png') });
     await expect(page.locator('#gear-button')).toContainText('down');
     await page

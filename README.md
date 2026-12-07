@@ -24,7 +24,9 @@ is rendered. Image sources and capture instructions:
 | Bank | **← / →** | Flight stick |
 | Pitch up / down | **↓ / ↑** | Flight stick |
 | Rudder | **A / D** | Touch controls |
-| Camera | **C** | Camera button |
+| Switch view | **V** | Video-camera button |
+| Open or close photo mode | **C** | Photo button / Return to flying |
+| Switch between aircraft and display team (Paris and Tehran) | **F** | Fly team / Return button |
 | Map | Hold **M** or select the radar | Tap the radar |
 | Settings and pause | **P** | Settings button |
 | Jet landing gear | **G** | Gear button |

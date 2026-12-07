@@ -71,7 +71,7 @@ test('Golden Crown possession, maneuvers and persistent return', async ({
     });
     await page.screenshot({ path: info.outputPath('leader-formation.png') });
     for (const view of ['Cockpit', 'Orbit', 'Chase']) {
-        await page.keyboard.press('c');
+        await page.keyboard.press('v');
         await expect(page.locator('#flight-feedback')).toHaveText(
             'Camera: ' + view
         );

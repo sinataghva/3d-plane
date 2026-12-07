@@ -24,8 +24,8 @@ test('Saint-Cyr smoke toggles by press and leaves a fading trail', async ({
     await page.screenshot({
         path: info.outputPath('saint-cyr-blue-smoke-chase.png')
     });
-    await page.keyboard.press('c');
-    await page.keyboard.press('c');
+    await page.keyboard.press('v');
+    await page.keyboard.press('v');
     await page.waitForTimeout(300);
     await page.screenshot({
         path: info.outputPath('saint-cyr-blue-smoke-orbit.png')

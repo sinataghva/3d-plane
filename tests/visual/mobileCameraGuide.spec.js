@@ -64,7 +64,7 @@ test('desktop keeps its existing toolbar and keyboard camera control', async ({
         timeout: 45000
     });
     await expect(page.locator('#camera-shortcut')).toBeHidden();
-    await page.keyboard.press('c');
+    await page.keyboard.press('v');
     await expect(page.locator('#camera-mode-value')).toHaveText('Cockpit');
     await page.locator('#instructions-panel summary').click();
     await page.screenshot({ path: info.outputPath('concise-guide.png') });

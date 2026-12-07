@@ -147,3 +147,34 @@ for (const mobile of [false, true]) {
         await context.close();
     });
 }
+
+for (const mission of ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
+    test(
+        'view, photo and handoff shortcuts in ' + mission,
+        async ({ page }) => {
+            await page.goto('/3d-plane/?mission=' + mission);
+            await page.locator('#photo-button').waitFor();
+            await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+                timeout: 60000
+            });
+            const mode = page.locator('#camera-mode-value');
+            await page.keyboard.press('v');
+            await expect(mode).toHaveText('Cockpit');
+            await page.keyboard.press('c');
+            await expect(page.locator('body')).toHaveClass(/photo-mode/);
+            await page.keyboard.press('v');
+            await page.keyboard.press('f');
+            await page.keyboard.press('c');
+            await expect(page.locator('body')).not.toHaveClass(/photo-mode/);
+            await expect(mode).toHaveText('Cockpit');
+            if (mission === 'tehran' || mission === 'paris') {
+                await page.keyboard.press('f');
+                await expect(
+                    page.locator('#golden-crown-return')
+                ).toBeVisible();
+                await page.keyboard.press('f');
+                await expect(page.locator('#golden-crown-fly')).toBeVisible();
+            }
+        }
+    );
+}

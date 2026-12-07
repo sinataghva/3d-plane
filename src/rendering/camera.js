@@ -38,7 +38,8 @@ export function createCameraModeToggle(initialMode = 'chase') {
             !event.metaKey &&
             !event.ctrlKey &&
             !event.altKey &&
-            event.key.toLowerCase() === 'c'
+            event.key.toLowerCase() === 'v' &&
+            !document.querySelector('dialog[open], #scenery-loading')
         ) {
             cycle();
         }

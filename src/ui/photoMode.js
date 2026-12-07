@@ -1,3 +1,4 @@
+import { isEditableTarget } from '../flight/input.js';
 import { updateCamera } from '../rendering/camera.js';
 
 /** Pause the scene and frame it with the existing orbit controls.
@@ -16,13 +17,15 @@ export function createPhotoMode({
     const button = document.createElement('button');
     button.id = 'photo-button';
     button.setAttribute('aria-label', 'Photo mode');
+    button.setAttribute('aria-keyshortcuts', 'C');
+    button.title = 'Photo mode (C)';
     button.innerHTML =
         '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v15H3Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
     const panel = document.createElement('section');
     panel.id = 'photo-controls';
     panel.setAttribute('aria-label', 'Photo mode controls');
     panel.innerHTML =
-        '<span>Photo mode · paused</span><span class="photo-help">Drag to orbit · scroll/pinch to zoom · right-drag/two fingers to pan. Tap the scene to restore hidden controls; Esc returns to flying.</span><div><button id="photo-reset">Reset view</button><button id="photo-hide">Hide controls</button><button id="photo-exit">Return to flying</button></div>';
+        '<span>Photo mode · paused</span><span class="photo-help">Drag to orbit · scroll/pinch to zoom · right-drag/two fingers to pan. Tap the scene to restore hidden controls; C or Esc returns to flying.</span><div><button id="photo-reset">Reset view</button><button id="photo-hide">Hide controls</button><button id="photo-exit">Return to flying</button></div>';
     document.body.append(button, panel);
     let active = false;
     const snapshot = () => ({
@@ -107,8 +110,22 @@ export function createPhotoMode({
         start = null;
     });
     const key = (/** @type {KeyboardEvent} */ e) => {
-        if (!active || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (e.key === 'Escape') exit();
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const toggle =
+            e.key.toLowerCase() === 'c' &&
+            !e.repeat &&
+            !isEditableTarget(e.target);
+        if (!active) {
+            if (
+                toggle &&
+                !document.querySelector('dialog[open], #scenery-loading')
+            ) {
+                e.preventDefault();
+                button.click();
+            }
+            return;
+        }
+        if (e.key === 'Escape' || toggle) exit();
         // Stop flight shortcuts, including map, gear, fire and camera cycling.
         if (e.key !== 'Tab' && e.key !== 'Enter') {
             e.preventDefault();
