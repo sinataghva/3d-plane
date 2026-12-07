@@ -207,6 +207,12 @@ interpretation, so its individual serial and stores are not replicated.
 This is an era-inspired game aircraft, not a precise restoration of a particular
 airframe or a historical reconstruction of the present-day cached map.
 
+The exterior model has recessed intakes with low shoulders that follow the
+[USAF F-4E exterior drawing](https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II_line_drawing.png)
+and [Kaboldy’s F-4E three-view](https://commons.wikimedia.org/wiki/File:McDonnell_Douglas_F-4E_Phantom_II_3-view.svg).
+The metal surrounds and recessed twin exhausts draw on
+[Hunini’s rear-quarter photograph of the Jeju museum F-4E](https://commons.wikimedia.org/wiki/File:ROKAF_F-4E%2880-514%29_engine_exhaust_nozzle_%26_arresting_hook_right_rear_view_at_Jeju_Aerospace_Museum_June_6,_2014.jpg).
+
 Each F-4 exhaust has its own soft plume. Both use the Mirage's ignition flare,
 shimmer and 0.16-second fade on release. The glow strengthens at sunset and
 night. These visual effects leave thrust unchanged.

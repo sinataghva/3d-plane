@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { createJetAfterburner } from './jetAfterburner.js';
+import { createPhantomNozzle } from './phantomExhaust.js';
 import { createPhantomCrew } from './phantomCrew.js';
 import { phantomPanelGeometry } from './phantomPanels.js';
 import { updateMirage } from './mirage.js';
@@ -127,7 +128,10 @@ export function createPhantom() {
     function shell(stations, start, end, material) {
         const vertices = [],
             indices = [],
-            segments = 24;
+            segments =
+                typeof start === 'number' && typeof end === 'number'
+                    ? Math.round(((end - start) * 32) / Math.PI)
+                    : 16;
         for (const row of stations) {
             const [x, y, ry, rz] = row;
             const from = typeof start === 'number' ? start : start(row),
@@ -158,62 +162,95 @@ export function createPhantom() {
     }
     // The F-4's broad shoulders, deep intake trunk and long F-4E gun nose
     // are shaped as one continuous fuselage, rather than joined primitives.
-    const stations = [
-        [-8.15, 1.02, 0.52, 0.68],
-        [-7.1, 1.05, 0.76, 0.98],
+    const mainBody = [
+        [-9.01, 1.64, 0.006, 0.008],
+        [-8.94, 1.64, 0.065, 0.19],
+        [-8.68, 1.63, 0.15, 0.31],
+        [-8.12, 1.64, 0.173, 0.46],
+        [-7.68, 1.63, 0.204, 0.54],
+        [-7.1, 1.35, 0.54, 0.83],
         [-5.4, 1.08, 0.84, 1.18],
         [-3.5, 1.08, 0.9, 1.42],
         [-1.2, 1.08, 0.94, 1.47],
         [1.0, 1.15, 0.83, 1.25],
         [3.25, 1.18, 0.69, 0.98],
-        [4.6, 1.1, 0.6, 0.8],
-        [5.25, 1.08, 0.57, 0.73],
-        [6.75, 1.02, 0.4, 0.51],
-        [7.2, 1.0, 0.31, 0.39]
+        [4.6, 1.1, 0.6, 0.8]
     ];
+    const forebody = [
+        mainBody[mainBody.length - 1],
+        [5.18, 1.055, 0.585, 0.729],
+        [5.85, 0.976, 0.548, 0.62],
+        [6.55, 0.872, 0.497, 0.515]
+    ];
+    const stations = [...mainBody, ...forebody.slice(1)];
+    // The aft fairings narrow into the metal exhaust surround. Reuse the
+    // same contour when placing the roundels over the shoulders.
+    const fairing = [
+        [-7.64, 0.9, 0.666, 0.666],
+        [-7.43, 0.91, 0.71, 0.704],
+        [-6.96, 0.944, 0.76, 0.736],
+        [-6.46, 0.969, 0.79, 0.756],
+        [-5.66, 0.983, 0.808, 0.774],
+        [-4.7, 1.005, 0.813, 0.772],
+        [-3.72, 1.023, 0.765, 0.705],
+        [-2.91, 1.02, 0.593, 0.555]
+    ];
+    // Front elevation: the two outer lips together span about a quarter
+    // of the wing span. The splitter side of each mouth is nearly straight.
     const intakeStations = [
-        [-2.6, 0.94, 1.08, 0.34, 0.29],
-        [-0.8, 0.9, 1.19, 0.44, 0.35],
-        [1.7, 0.88, 1.17, 0.47, 0.34],
-        [3.5, 0.88, 1.1, 0.46, 0.32]
+        [-2.6, 1.02, 1.06, 0.41, 0.295],
+        [-0.8, 1.045, 1.125, 0.575, 0.315],
+        [1.52, 1.055, 1.14, 0.59, 0.315],
+        [3.73, 1.04, 1.14, 0.58, 0.31]
+    ];
+    // Upper and lower corner radii taper into the vertical outboard wall.
+    // These [height, width] pairs describe the outboard half of the section.
+    const outerWall = [
+        [1, 0.04],
+        [0.96, 0.36],
+        [0.86, 0.63],
+        [0.68, 0.84],
+        [0.45, 0.956],
+        [0.2, 1],
+        [-0.42, 1],
+        [-0.65, 0.935],
+        [-0.84, 0.715],
+        [-0.96, 0.405],
+        [-1, 0.1]
+    ];
+    const inletProfile = [
+        [-0.95, -1],
+        [0.95, -1],
+        [1, -0.8],
+        ...outerWall,
+        [-1, -0.8]
     ];
     // Conform markings to the outer skin, including the engine fairings.
     /** @param {number} x @param {number} y */
     function skinZ(x, y) {
-        const i = Math.max(
-            1,
-            stations.findIndex((station) => station[0] >= x)
-        );
-        const a = stations[i - 1],
-            b = stations[i];
-        const t = THREE.MathUtils.clamp((x - a[0]) / (b[0] - a[0]), 0, 1);
-        const cy = THREE.MathUtils.lerp(a[1], b[1], t);
-        const ry = THREE.MathUtils.lerp(a[2], b[2], t);
-        const rz = THREE.MathUtils.lerp(a[3], b[3], t);
+        const [, cy, ry, rz] = sectionAt(stations, x);
         let z = rz * Math.sqrt(Math.max(0, 1 - ((y - cy) / ry) ** 2));
-        if (x >= -7.65 && x <= -3.95) {
-            const r = THREE.MathUtils.lerp(0.67, 0.82, (x + 7.65) / 3.7);
-            if (Math.abs(y - 0.9) < r)
-                z = Math.max(z, 0.65 + Math.sqrt(r * r - (y - 0.9) ** 2));
-        }
-        if (x >= intakeStations[0][0] && x <= intakeStations[3][0]) {
-            const j = Math.max(
-                1,
-                intakeStations.findIndex((row) => row[0] >= x)
-            );
-            const a = intakeStations[j - 1],
-                b = intakeStations[j];
-            const t = (x - a[0]) / (b[0] - a[0]);
-            const cy = THREE.MathUtils.lerp(a[1], b[1], t);
-            const cz = THREE.MathUtils.lerp(a[2], b[2], t);
-            const hy = THREE.MathUtils.lerp(a[3], b[3], t);
-            const hz = THREE.MathUtils.lerp(a[4], b[4], t);
-            const dy = Math.abs((y - cy) / hy);
-            if (dy <= 1)
+        if (x >= fairing[0][0] && x <= fairing[fairing.length - 1][0]) {
+            const [, cy, ry, rz] = sectionAt(fairing, x);
+            if (Math.abs(y - cy) < ry)
                 z = Math.max(
                     z,
-                    cz + hz * (1 - (Math.max(0, dy - 0.82) / 0.18) * 0.22)
+                    0.65 + rz * Math.sqrt(1 - ((y - cy) / ry) ** 2)
                 );
+        }
+        if (
+            x >= intakeStations[0][0] &&
+            x <= intakeStations[intakeStations.length - 1][0]
+        ) {
+            const [, cy, cz, hy, hz] = sectionAt(intakeStations, x);
+            const dy = (y - cy) / hy;
+            const index = outerWall.findIndex(([height]) => height <= dy);
+            if (index >= 0 && dy <= 1) {
+                const [y1, z1] = outerWall[index];
+                const [y0, z0] = outerWall[Math.max(0, index - 1)];
+                const t = index ? (dy - y0) / (y1 - y0) : 0;
+                z = Math.max(z, cz + hz * THREE.MathUtils.lerp(z0, z1, t));
+            }
         }
         return z + 0.012;
     }
@@ -228,14 +265,18 @@ export function createPhantom() {
         geometry.computeVertexNormals();
     }
     // The upper fuselage is built around the cockpit opening below.
-    shell(stations.slice(0, 8), Math.PI, Math.PI * 2, underside);
+    shell(mainBody, Math.PI, Math.PI * 2, underside);
     // The period IIAF photo shows a dark green nose behind the black radome.
-    shell(stations.slice(7), 0, Math.PI * 2, noseGreen);
+    shell(forebody, 0, Math.PI * 2, noseGreen);
     const radome = [
-        [7.19, 1.0, 0.31, 0.39],
-        [8.2, 1.0, 0.22, 0.27],
-        [9.1, 1.0, 0.1, 0.12],
-        [9.7, 1.0, 0.012, 0.012]
+        forebody[forebody.length - 1],
+        [6.96, 0.85, 0.462, 0.483],
+        [7.56, 0.817, 0.388, 0.411],
+        [8.14, 0.786, 0.301, 0.321],
+        [8.69, 0.761, 0.209, 0.224],
+        [9.14, 0.746, 0.122, 0.132],
+        [9.46, 0.741, 0.061, 0.066],
+        [9.67, 0.74, 0.022, 0.024]
     ];
     shell(radome, 0, Math.PI * 2, dark);
     // A shallow chin fairing merges into the nose underside. The M61 housing
@@ -266,8 +307,8 @@ export function createPhantom() {
     muzzle.name = 'F-4E gun muzzle';
     const noseProbe = shell(
         [
-            [9.68, 1.0, 0.012, 0.012],
-            [10.05, 1.0, 0.002, 0.002]
+            [9.665, 0.74, 0.022, 0.024],
+            [10.05, 0.74, 0.003, 0.003]
         ],
         0,
         Math.PI * 2,
@@ -314,10 +355,7 @@ export function createPhantom() {
     // Cut the opaque upper skin at the sill so the crew is visible from the side.
     // Sample both sets of stations to retain the original fuselage contour.
     const xs = [
-        ...new Set([
-            ...stations.slice(0, 8).map((s) => s[0]),
-            ...glazing.map((g) => g[0])
-        ])
+        ...new Set([...mainBody.map((s) => s[0]), ...glazing.map((g) => g[0])])
     ].sort((a, b) => a - b);
     /** @param {number[][]} rows @param {number} x */
     function sectionAt(rows, x) {
@@ -393,6 +431,31 @@ export function createPhantom() {
         frame.rotation.y = Math.PI / 2;
         frame.scale.set(radiusZ, radiusY, 1.65);
     }
+    // Two windscreen posts meet the forward bow and follow the glass to its sill.
+    for (const side of [-1, 1]) {
+        const points = [glazing[7], glazing[8]].map(([x, y, ry, rz], i) => {
+            const angle = i === 0 ? 1.1 : 0.82;
+            return new THREE.Vector3(
+                x,
+                y + ry * Math.sin(angle),
+                side * rz * Math.cos(angle)
+            );
+        });
+        const [x, y, , rz] = sectionAt(glazing, 4.42);
+        points.push(new THREE.Vector3(x, y + 0.012, side * rz));
+        mesh(
+            new THREE.TubeGeometry(
+                new THREE.CatmullRomCurve3(points),
+                8,
+                0.013,
+                6,
+                false
+            ),
+            dark,
+            [0, 0, 0],
+            canopy
+        );
+    }
     const pilot = createPhantomCrew();
     pilot.name = 'Front cockpit crew';
     pilot.position.set(2.98, 2.127, 0);
@@ -405,101 +468,116 @@ export function createPhantom() {
     flame.visible = false;
     flame.name = 'Twin afterburners';
     const exits = [];
+    const nozzle = createPhantomNozzle();
+    const heatShield = new THREE.MeshStandardMaterial({
+        color: 0x89857a,
+        metalness: 0.39,
+        roughness: 0.58,
+        side: THREE.DoubleSide
+    });
+    const inletWall = new THREE.MeshStandardMaterial({
+        color: 0x4d4a3e,
+        roughness: 0.86,
+        side: THREE.DoubleSide
+    });
     for (const side of [-1, 1]) {
-        // Rounded intake trunks taper into the wing root behind their lips.
-        const intakeVertices = [],
-            intakeIndices = [];
-        const intakeProfile = [
-            [-0.82, -1],
-            [0.82, -1],
-            [1, -0.78],
-            [1, 0.78],
-            [0.82, 1],
-            [-0.82, 1],
-            [-1, 0.78],
-            [-1, -0.78]
-        ];
-        for (const [x, y, z, halfY, halfZ] of intakeStations)
-            for (const [dy, dz] of intakeProfile)
-                intakeVertices.push(x, y + dy * halfY, side * (z + dz * halfZ));
-        for (let row = 0; row < intakeStations.length - 1; row++)
-            for (let j = 0; j < intakeProfile.length; j++) {
-                const a = row * intakeProfile.length + j,
-                    b =
-                        row * intakeProfile.length +
-                        ((j + 1) % intakeProfile.length);
-                // Mirroring positions reverses winding. Keep the normals
-                // outward on both sides for correct shadow-map bias.
-                if (side > 0) intakeIndices.push(a, b, b + 8, a, b + 8, a + 8);
-                else intakeIndices.push(a, b + 8, b, a, a + 8, b + 8);
-            }
-        const intakeGeometry = new THREE.BufferGeometry();
-        intakeGeometry.setAttribute(
-            'position',
-            new THREE.Float32BufferAttribute(intakeVertices, 3)
+        // A swept lip turns back into the inlet, with the dark end recessed
+        // inside the trunk. The outer wall and rim meet along the same ring.
+        /** @param {number[]} station @param {number} sweep */
+        function inletRing([x, y, z, halfY, halfZ], sweep, shoulder = 0) {
+            return inletProfile.map(([dy, dz]) => {
+                // Carry the inboard roof under the fuselage skin. Its outer
+                // edge then descends toward the lip without a raised corner.
+                const inboard = dy > 0.9 ? Math.max(0, -dz) : 0;
+                const tuck = shoulder * inboard ** 4;
+                return [
+                    x + sweep * (0.1 * dy - 0.055 * dz) - 0.08 * tuck,
+                    y + dy * halfY + 0.145 * tuck,
+                    side * (z + dz * halfZ - 0.3 * tuck)
+                ];
+            });
+        }
+        /** @param {number[][][]} rings @param {THREE.Material} finish */
+        function joinRings(
+            rings,
+            finish,
+            firstEdge = 0,
+            endEdge = inletProfile.length
+        ) {
+            const geometry = new THREE.BufferGeometry(),
+                indices = [];
+            const count = inletProfile.length;
+            for (let row = 1; row < rings.length; row++)
+                for (let i = firstEdge; i < endEdge; i++) {
+                    const a = (row - 1) * count + i,
+                        b = (row - 1) * count + ((i + 1) % count);
+                    if (side > 0)
+                        indices.push(a, b, b + count, a, b + count, a + count);
+                    else indices.push(a, b + count, b, a, a + count, b + count);
+                }
+            geometry.setAttribute(
+                'position',
+                new THREE.Float32BufferAttribute(rings.flat(2), 3)
+            );
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            return mesh(geometry, finish, [0, 0, 0]);
+        }
+        const outer = intakeStations.map((station, i) =>
+            inletRing(station, [0, 0, 0.32, 1][i], 1)
         );
-        intakeGeometry.setIndex(intakeIndices);
-        intakeGeometry.computeVertexNormals();
-        const intake = mesh(intakeGeometry, paint, [0, 0, 0]);
+        const intake = joinRings(outer, paint);
         intake.name = 'Intake trunk';
         intake.userData.side = side;
-        // An octagonal face follows the trunk's rounded corners. Its thin
-        // frame avoids the detached, oversized square-box silhouette.
-        foil(
-            intakeProfile.map(([dy, dz]) => [
-                3.565,
-                0.88 + dy * 0.39,
-                side * (1.1 + dz * 0.27)
-            ]),
-            intakeVoid
+        const lip = inletRing([3.75, 1.04, 1.155, 0.555, 0.274], 1, 0.8);
+        const inside = inletRing([3.71, 1.055, 1.161, 0.5, 0.166], 1);
+        const recess = inletRing([3.29, 1.058, 1.171, 0.47, 0.151], 0.65);
+        // Continue the fuselage paint over the inboard shoulder. Only the
+        // exposed rim carries the splitter finish.
+        joinRings([outer[outer.length - 1], lip], paint);
+        joinRings([lip, inside], paint, 0, 3);
+        joinRings([lip, inside], intakeBrown, 3);
+        joinRings([inside, recess], inletWall);
+        foil(recess, intakeVoid);
+        // In plan the forward edge angles in toward the nose. In profile
+        // it tracks the shallow sweep of the intake lip.
+        const shape = new THREE.Shape(
+            [
+                [3.62, 0.5],
+                [4.25, 0.5],
+                [4.34, 0.54],
+                [4.47, 1.45],
+                [4.42, 1.505],
+                [3.82, 1.515],
+                [3.68, 1.48]
+            ].map(([x, y]) => new THREE.Vector2(x, y))
         );
-        const rimVertices = [];
-        for (let j = 0; j < intakeProfile.length; j++) {
-            const [ay, az] = intakeProfile[j],
-                [by, bz] = intakeProfile[(j + 1) % intakeProfile.length];
-            const outerA = [3.575, 0.88 + ay * 0.46, side * (1.1 + az * 0.32)],
-                outerB = [3.575, 0.88 + by * 0.46, side * (1.1 + bz * 0.32)],
-                innerA = [3.575, 0.88 + ay * 0.39, side * (1.1 + az * 0.27)],
-                innerB = [3.575, 0.88 + by * 0.39, side * (1.1 + bz * 0.27)];
-            rimVertices.push(...outerA, ...outerB, ...innerB);
-            rimVertices.push(...outerA, ...innerB, ...innerA);
-        }
-        const rimGeometry = new THREE.BufferGeometry();
-        rimGeometry.setAttribute(
-            'position',
-            new THREE.Float32BufferAttribute(rimVertices, 3)
-        );
-        rimGeometry.computeVertexNormals();
-        mesh(rimGeometry, intakeBrown, [0, 0, 0]);
-        // The prominent splitter face carries the brown camouflage seen in
-        // period IIAF photos and the IIAF Museum F-4E scale-model closeups.
-        const splitter = mesh(
-            new THREE.BoxGeometry(2.4, 0.86, 0.045),
-            intakeBrown,
-            [2.44, 0.88, side * 0.76]
-        );
-        splitter.rotation.y = side * -0.035;
-        const rear = mesh(
-            new THREE.CylinderGeometry(0.67, 0.82, 3.7, 20),
-            paint,
-            [-5.8, 0.9, side * 0.65]
-        );
-        rear.rotation.z = Math.PI / 2;
-        const nozzle = mesh(
-            new THREE.CylinderGeometry(0.58, 0.66, 1, 20, 1, true),
-            dark,
-            [-7.85, 0.9, side * 0.65]
-        );
-        nozzle.rotation.z = Math.PI / 2;
-        const throat = mesh(new THREE.CircleGeometry(0.56, 20), dark, [
-            -8.36,
-            0.9,
-            side * 0.65
-        ]);
-        throat.rotation.y = -Math.PI / 2;
-        const exit = throat.position.clone();
-        exit.x -= 0.01;
-        exits.push(exit);
+        const plate = new THREE.ExtrudeGeometry(shape, {
+            depth: 0.035,
+            bevelEnabled: true,
+            bevelThickness: 0.008,
+            bevelSize: 0.014,
+            bevelSegments: 2
+        });
+        const vertices = plate.getAttribute('position');
+        for (let i = 0; i < vertices.count; i++)
+            vertices.setZ(
+                i,
+                vertices.getZ(i) - 0.18 * (vertices.getX(i) - 3.73)
+            );
+        plate.computeVertexNormals();
+        const splitter = mesh(plate, intakeBrown, [0, 0, side * 0.947]);
+        splitter.scale.z = side;
+        const metal = shell(fairing.slice(0, 4), 0, Math.PI * 2, heatShield);
+        metal.position.z = side * 0.65;
+        const shoulder = shell(fairing.slice(3), 0, Math.PI * 2, paint);
+        shoulder.position.z = metal.position.z;
+        const outlet = nozzle.clone();
+        outlet.name = 'Exhaust nozzle';
+        outlet.position.set(-8.36, 0.9, side * 0.65);
+        outlet.castShadow = outlet.receiveShadow = true;
+        airplane.add(outlet);
+        exits.push(outlet.position.clone().add(new THREE.Vector3(-0.01, 0, 0)));
         for (const panel of [
             {
                 name: 'Inner wing',
@@ -520,7 +598,8 @@ export function createPhantom() {
             {
                 name: 'Stabilator',
                 stations: [
-                    [-5.3, -7.8, 1.15, 0.65, 0.12],
+                    // Trim the buried root at the fairing so it cannot cross the exhaust recess.
+                    [-5.714, -8.007, 0.92, 1.2365, 0.10275],
                     [-7.1, -8.7, 0.15, 3.2, 0.045]
                 ],
                 seams: [0.7]

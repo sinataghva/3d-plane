@@ -70,11 +70,33 @@ test('Phantom model has finite geometry, procedural markings and animated jet pa
         const normals = intake.geometry.getAttribute('normal');
         // Outer wall normals must point away from the aircraft on BOTH sides;
         // mirrored winding otherwise causes incorrect shadow-map bias.
-        for (let row = 0; row < 4; row++)
-            expect(
-                normals.getZ(row * 8 + 5) * intake.userData.side
-            ).toBeGreaterThan(0);
+        const positions = intake.geometry.getAttribute('position');
+        let widest = 0;
+        for (let i = 0; i < positions.count; i++)
+            if (Math.abs(positions.getZ(i)) > Math.abs(positions.getZ(widest)))
+                widest = i;
+        expect(normals.getZ(widest) * intake.userData.side).toBeGreaterThan(
+            0.9
+        );
+        // The F-4E front view places the outer lips around 25% of wingspan apart.
+        const acrossIntakes = 2 * Math.abs(positions.getZ(widest));
+        expect(acrossIntakes / 11.7).toBeCloseTo(0.25, 2);
     }
+    // Looking down on the upper skin, the roof must descend outboard from
+    // the fuselage. Checking span alone missed a raised lip beside the cockpit.
+    airplane.updateMatrixWorld(true);
+    const down = new THREE.Raycaster();
+    down.ray.direction.set(0, -1, 0);
+    for (const side of [-1, 1])
+        for (const x of [3.4, 3.55, 3.7]) {
+            let previous = Infinity;
+            for (let i = 0; i <= 15; i++) {
+                down.ray.origin.set(x, 4, side * (0.6 + 0.05 * i));
+                const top = down.intersectObjects(airplane.children)[0].point.y;
+                expect(top).toBeLessThanOrEqual(previous + 0.005);
+                previous = top;
+            }
+        }
     const parts = airplane.userData.jetParts;
     const pilot = parts.canopy.getObjectByName('Front cockpit crew');
     const rear = parts.canopy.getObjectByName('Rear cockpit crew');
@@ -82,6 +104,31 @@ test('Phantom model has finite geometry, procedural markings and animated jet pa
     expect(rear.geometry).toBe(pilot.geometry);
     expect(rear.position.y).toBeGreaterThan(pilot.position.y);
     expect(pilot.position.x).toBeGreaterThan(rear.position.x);
+    // Looking into either open nozzle should reveal its lining and recess.
+    // The stabilator roots and central tail fairing used to cross this view.
+    airplane.updateMatrixWorld(true);
+    const exterior = airplane.children.filter((part) => part !== parts.flame);
+    const ray = new THREE.Raycaster();
+    const nozzles = airplane.getObjectsByProperty('name', 'Exhaust nozzle');
+    expect(nozzles).toHaveLength(2);
+    for (const nozzle of nozzles) {
+        for (let n = 0; n < 16; n++) {
+            const angle = (n * Math.PI) / 8;
+            ray.ray.origin
+                .copy(nozzle.position)
+                .add(
+                    new THREE.Vector3(
+                        -3,
+                        0.46 * Math.sin(angle),
+                        0.46 * Math.cos(angle)
+                    )
+                );
+            ray.ray.direction.set(1, 0, 0);
+            const first = ray.intersectObjects(exterior)[0];
+            expect(first.object).toBe(nozzle);
+            expect(first.point.x).toBeGreaterThan(nozzle.position.x + 0.05);
+        }
+    }
     state.gearExtension = 0;
     state.afterburner = true;
     state.airbrakeExtension = 1;
