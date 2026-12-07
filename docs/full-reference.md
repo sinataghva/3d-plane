@@ -194,8 +194,11 @@ exhausts, swept wings, raised outer wing panels, drooped stabilators, retractabl
 gear and airbrakes. The gun fairing is visual detail; the game's F-4E action
 remains bomb release. Its stylized pre-1979 Imperial Iranian Air Force livery
 uses tan/brown/green camouflage, a pale underside, green-white-red roundels,
-a tricolor fin flash and IIAF lettering behind the intakes. The texture and
-markings are generated locally; no external aircraft assets are loaded.
+a compact tricolor fin flash and black IIAF lettering on the tan intake sides.
+A dark green band crosses the fuselage behind the lettering. The small red and
+amber cockpit markings follow the shapes visible in the period photograph.
+The wing camouflage and panel lines are an interpretation. The game generates
+the paint and markings locally.
 
 The airframe was studied against [USAF F-4E photographs](<https://commons.wikimedia.org/wiki/File:F-4E_Phantom_II_of_the_469th_TFS_at_Korat_Royal_Thai_Air_Force_Base,_in_1970_(176246932).jpg>)
 and an [underside view](https://commons.wikimedia.org/wiki/File:F-4E_Phantom_II_armed_with_missiles_in_1985.JPEG).

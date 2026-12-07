@@ -6,46 +6,9 @@ import { createPhantomCrew } from './phantomCrew.js';
 import { phantomPanelGeometry } from './phantomPanels.js';
 import { updateMirage } from './mirage.js';
 
-/** Original procedural Asia Minor-inspired camouflage, not a downloaded skin. */
-export function createPhantomPaint() {
-    const size = 512,
-        pixels = new Uint8Array(size * size * 4);
-    const colors = [
-        [175, 151, 103],
-        [104, 75, 47],
-        [63, 78, 47]
-    ];
-    for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-            const u = (x / size) * Math.PI * 2,
-                v = (y / size) * Math.PI * 2;
-            const field =
-                Math.sin(u * 2 + Math.cos(v) * 1.8) +
-                Math.cos(v * 3 + Math.sin(u) * 1.4);
-            // Keep the side-panel lettering inside a broad tan camouflage
-            // patch on both sides. These UVs use the airframe projection below.
-            const labelU = (x / size - 0.5075) / 0.085;
-            const labelV =
-                Math.min(
-                    Math.abs(y / size - 0.434),
-                    Math.abs(y / size - 0.689)
-                ) / 0.055;
-            const tanPanel =
-                labelU * labelU + labelV * labelV <
-                1 + 0.1 * Math.sin(v * 28 + u * 9);
-            const color =
-                colors[tanPanel ? 0 : field > 0.48 ? 2 : field < -0.48 ? 1 : 0];
-            pixels.set([...color, 255], (y * size + x) * 4);
-        }
-    const map = new THREE.DataTexture(pixels, size, size);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.magFilter = THREE.LinearFilter;
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.generateMipmaps = true;
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.needsUpdate = true;
-    return map;
-}
+import { createPhantomPaint, paintCharts } from './phantomPaint.js';
+
+export { createPhantomPaint } from './phantomPaint.js';
 
 /** Procedural late-1970s IIAF F-4E. +X forward; the bombing system attaches
  * its twenty-four stores and racks. The shared jet updater animates gear, brakes and exhausts. */
@@ -61,7 +24,12 @@ export function createPhantom() {
         side: THREE.DoubleSide
     });
     const wingPaint = paint.clone();
+    wingPaint.map = createPhantomPaint('wing');
     wingPaint.vertexColors = true;
+    const finPaint = paint.clone();
+    finPaint.map = createPhantomPaint('fin');
+    const bellyPaint = paint.clone();
+    bellyPaint.map = createPhantomPaint('belly');
     const dark = new THREE.MeshStandardMaterial({
         color: 0x222b2c,
         roughness: 0.65
@@ -265,7 +233,7 @@ export function createPhantom() {
         geometry.computeVertexNormals();
     }
     // The upper fuselage is built around the cockpit opening below.
-    shell(mainBody, Math.PI, Math.PI * 2, underside);
+    shell(mainBody, Math.PI, Math.PI * 2, bellyPaint);
     // The period IIAF photo shows a dark green nose behind the black radome.
     shell(forebody, 0, Math.PI * 2, noseGreen);
     const radome = [
@@ -612,18 +580,19 @@ export function createPhantom() {
                 panel.name !== 'Inner wing'
             );
             mesh(geometry.top, wingPaint, [0, 0, 0]).name = panel.name;
-            mesh(geometry.lower, underside, [0, 0, 0]);
+            mesh(geometry.lower, bellyPaint, [0, 0, 0]);
         }
         // Green outer ring, white middle and red center; no post-1979 emblem.
         for (const [inner, outer, color] of [
-            [0.39, 0.58, 0x176b38],
-            [0.2, 0.39, 0xf3f1df],
-            [0, 0.2, 0xbd302c]
+            [0.39, 0.58, 0x356e47],
+            [0.2, 0.39, 0xeee8d5],
+            [0, 0.2, 0xb34335]
         ]) {
             const circle = mesh(
                 new THREE.RingGeometry(inner, outer, 32),
-                new THREE.MeshBasicMaterial({
+                new THREE.MeshStandardMaterial({
                     color,
+                    roughness: 0.86,
                     polygonOffset: true,
                     polygonOffsetFactor: -1,
                     polygonOffsetUnits: -1
@@ -635,16 +604,20 @@ export function createPhantom() {
             circle.name = 'Iranian roundel';
         }
         for (const [inner, outer, color] of [
-            [0.2, 0.3, 0x176b38],
-            [0.1, 0.2, 0xf3f1df],
-            [0, 0.1, 0xbd302c]
+            [0.2, 0.3, 0x356e47],
+            [0.1, 0.2, 0xeee8d5],
+            [0, 0.1, 0xb34335]
         ]) {
             const geometry = new THREE.RingGeometry(inner, outer, 64, 6);
             geometry.translate(-5.4, 1.3, 0);
             conformMarking(geometry, side);
             const roundel = mesh(
                 geometry,
-                new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+                new THREE.MeshStandardMaterial({
+                    color,
+                    roughness: 0.86,
+                    side: THREE.DoubleSide
+                }),
                 [0, 0, 0]
             );
             roundel.name = 'Fuselage roundel';
@@ -659,7 +632,7 @@ export function createPhantom() {
     ]);
     mesh(
         new THREE.ExtrudeGeometry(fin, { depth: 0.14, bevelEnabled: false }),
-        paint,
+        finPaint,
         [0, 0, -0.07]
     );
     // Period-style tricolor fin flash; IIAF letters belong on the fuselage
@@ -706,17 +679,49 @@ export function createPhantom() {
             ]
         ]
     };
-    const lettering = new THREE.MeshBasicMaterial({
+    const lettering = new THREE.MeshStandardMaterial({
+        roughness: 0.86,
         color: 0x171b17,
         side: THREE.DoubleSide
     });
+    const caution = new THREE.MeshStandardMaterial({
+        color: 0xaa4936,
+        side: THREE.DoubleSide
+    });
+    const placard = new THREE.MeshStandardMaterial({
+        color: 0xc49953,
+        side: THREE.DoubleSide
+    });
     for (const side of [-1, 1]) {
-        for (const [index, color] of [0x22834d, 0xf4f2dc, 0xb83931].entries())
-            mesh(
-                new THREE.BoxGeometry(1.05, 0.24, 0.015),
-                new THREE.MeshBasicMaterial({ color }),
-                [-6.45, 4.15 - index * 0.24, side * 0.081]
+        // Small painted canopy warnings based on the visible shapes in the period photo.
+        for (const { material, points } of [
+            {
+                material: caution,
+                points: [
+                    [5.14, 1.42],
+                    [4.85, 1.42],
+                    [5.0, 1.23]
+                ]
+            },
+            {
+                material: placard,
+                points: [
+                    [5.16, 1.04],
+                    [4.77, 1.04],
+                    [4.77, 1.1],
+                    [5.16, 1.1]
+                ]
+            }
+        ]) {
+            const shape = new THREE.Shape(
+                points.map(([x, y]) => new THREE.Vector2(x, y))
             );
+            const outline = new THREE.ShapeGeometry(shape);
+            const patch = new TessellateModifier(0.045, 6).modify(outline);
+            outline.dispose();
+            conformMarking(patch, side);
+            mesh(patch, material, [0, 0, 0]).castShadow = false;
+        }
         const label = new THREE.Group();
         label.name = 'IIAF';
         airplane.add(label);
@@ -820,24 +825,31 @@ export function createPhantom() {
         brakes,
         canopy
     };
-    // Project one camouflage field over the whole airframe, avoiding a repeated
-    // tiny pattern on each intake/fin extrusion's automatically generated UVs.
+    // Project in aircraft space so adjacent panels sample the same paint field.
     airplane.updateMatrixWorld(true);
     const point = new THREE.Vector3();
+    const charts = new Map([
+        [paint, paintCharts.body],
+        [wingPaint, paintCharts.wing],
+        [bellyPaint, paintCharts.belly],
+        [finPaint, paintCharts.fin]
+    ]);
     airplane.traverse((object) => {
-        if (
-            !(object instanceof THREE.Mesh) ||
-            (object.material !== paint && object.material !== wingPaint)
-        )
-            return;
+        if (!(object instanceof THREE.Mesh)) return;
+        const chart = charts.get(object.material);
+        if (!chart) return;
+        const [left, bottom, width, height] = chart;
         const positions = object.geometry.getAttribute('position');
         const uv = new Float32Array(positions.count * 2);
         for (let i = 0; i < positions.count; i++) {
             point
                 .fromBufferAttribute(positions, i)
                 .applyMatrix4(object.matrixWorld);
-            uv[i * 2] = (point.x + 10) / 20;
-            uv[i * 2 + 1] = (point.z + 6) / 12 + point.y * 0.06;
+            let across = point.z;
+            if (object.material === paint) across += point.y * 0.72;
+            if (object.material === finPaint) across = point.y;
+            uv[i * 2] = (point.x - left) / width;
+            uv[i * 2 + 1] = (across - bottom) / height;
         }
         object.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     });
