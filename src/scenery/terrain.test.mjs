@@ -4,14 +4,8 @@ import { vegetationClearance } from './vegetationLayout.js';
 import { createGeography, setGeography, getGeography } from './geography.js';
 import { createPlaneState, syncPlaneMesh } from '../flight/physics.js';
 import { updateJetPhysics } from '../flight/jetPhysics.js';
-import {
-    Matrix4,
-    Mesh,
-    MeshLambertMaterial,
-    Object3D,
-    Raycaster,
-    Vector3
-} from 'three';
+import { createMirage } from '../aircraft/mirage.js';
+import { Matrix4, Mesh, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 
@@ -99,8 +93,7 @@ test('Luxeuil runway stays level and the Mirage taxis on the visible slope', () 
     setGeography(world);
     try {
         const planeState = createPlaneState('mirage');
-        const airplane = new Object3D(),
-            propeller = new Object3D();
+        const { airplane, propeller } = createMirage();
         planeState.position = {
             x: -466.2,
             z: 504.8,

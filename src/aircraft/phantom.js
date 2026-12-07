@@ -15,6 +15,7 @@ export { createPhantomPaint } from './phantomPaint.js';
 export function createPhantom() {
     const airplane = new THREE.Group();
     airplane.name = 'F-4 Phantom · Imperial Iranian Air Force';
+    airplane.pivot = new THREE.Vector3(0, 1.12, 0);
     airplane.userData.jet = true;
     airplane.userData.chaseDistance = 30;
     airplane.userData.cockpitPosition = [4.4, 2.55, 0];

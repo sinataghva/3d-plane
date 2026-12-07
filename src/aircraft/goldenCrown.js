@@ -12,6 +12,8 @@ import { createGoldenCrownNumber } from './goldenCrownNumber.js';
 export function createGoldenCrown() {
     const airplane = new THREE.Group();
     airplane.name = 'F-5E Tiger II · Golden Crown';
+    const fuselageCenterY = 1.64;
+    airplane.pivot = new THREE.Vector3(0, fuselageCenterY, 0);
     const white = material(0xf4f2e9),
         red = material(0xc91e32),
         green = material(0x064a38);
@@ -106,7 +108,7 @@ export function createGoldenCrown() {
             const angle = (j / segments) * Math.PI * 2;
             positions.push(
                 x,
-                1.64 + Math.sin(angle) * ry,
+                fuselageCenterY + Math.sin(angle) * ry,
                 Math.cos(angle) * rz
             );
             uvs.push((x + 7.25) / 14.5, j / segments);

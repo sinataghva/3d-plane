@@ -275,6 +275,12 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
                 .slerp(b.states[i].quaternion, u)
         };
     }
+    const pivotY = body.pivot?.y ?? 0;
+    const nozzleOffset = new THREE.Vector3(
+        patrouille ? -4.3 : -7,
+        (patrouille ? 1.05 : 1.5) - pivotY,
+        0
+    );
     function render(quality = 'high') {
         jets.forEach(({ jet, gear, lights }, i) => {
             const state = pilot.states[i];
@@ -286,14 +292,11 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             lights.visible = state.gear > 0.9;
             // The trail head follows the nozzle every rendered frame, even
             // when the more expensive history reconstruction is throttled.
-            const nozzle = new THREE.Vector3(
-                patrouille ? -4.3 : -7,
-                patrouille ? 1.05 - (body.pivot?.y ?? 0) : 1.5,
-                0
-            )
+            const nozzle = nozzleOffset
+                .clone()
                 .applyQuaternion(state.quaternion)
                 .add(state.position);
-            nozzle.y += body.pivot?.y ?? 0;
+            nozzle.y += pivotY;
             const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(
                 state.quaternion
             );
@@ -317,14 +320,11 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             for (let j = 0; j < samples; j++) {
                 const age = j / (samples - 1),
                     state = smokeSample(age, i);
-                const p = new THREE.Vector3(
-                    patrouille ? -4.3 : -7,
-                    patrouille ? 1.05 - (body.pivot?.y ?? 0) : 1.5,
-                    0
-                )
+                const p = nozzleOffset
+                    .clone()
                     .applyQuaternion(state.quaternion)
                     .add(state.position);
-                p.y += body.pivot?.y ?? 0;
+                p.y += pivotY;
                 const index = (i * samples + j) * 2;
                 const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(
                     state.quaternion

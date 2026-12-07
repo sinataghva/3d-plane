@@ -15,8 +15,10 @@
 
 The source snapshots span **2026-07-28 to 2026-09-19**; download date is not the
 same as every source snapshot date. This is not live operational airbase data.
-Bounds are 47.69–47.89 N, 6.20–6.54 E. Buildings have estimated heights where OSM
-provides none; missing widths use category defaults. Terrain is flattened around
+Bounds are 47.69–47.89 N, 6.20–6.54 E. The importer keeps building footprints of
+at least 30 m² after simplification. When OSM supplies neither height nor floor
+count, footprints below 35 m² are drawn at an estimated 5 m and larger buildings
+at 8 m. Missing widths use category defaults. Terrain is flattened around
 runways by the runtime. The same data drives scenery, map and collision queries.
 
 From the repository root, reproduce entirely from this cache:

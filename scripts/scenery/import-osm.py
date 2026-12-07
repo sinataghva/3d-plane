@@ -62,6 +62,7 @@ def category(t):
     if t.get('landuse') or t.get('leisure'):return 'grass'
     return None
 features=[];places=[];consumed=set()
+minimum_building_area = 30 if REGION == 'luxeuil' else 35
 for e in raw['elements']:
     if e['type']=='relation' and category(e.get('tags',{})):
         for m in e.get('members',[]):
@@ -88,12 +89,14 @@ for e in raw['elements']:
     for ri,r in enumerate(rings):
         # Retain shared entry/exit vertices on roundabouts.
         if not roundabout:r=simplify(r,.2 if kind in ('rail','waterway') else 1 if kind in ('building','runway','water') else 3)
-        if not line and (len(r)<4 or area(r)<(35 if kind=='building' else 12)):continue
+        footprint_area = 0 if line else area(r)
+        if not line and (len(r)<4 or footprint_area<(minimum_building_area if kind=='building' else 12)):continue
         if max(p[0] for p in r)<(west-origin[1])*mx or min(p[0] for p in r)>(east-origin[1])*mx or max(p[1] for p in r)<(origin[0]-north)*my or min(p[1] for p in r)>(origin[0]-south)*my:continue
         def number(v,default):
             try:return float(str(v).split(';')[0].replace(' m',''))
             except:return default
-        height=max(3,min(70,number(t.get('height'),number(t.get('building:levels'),2)*3+2)))
+        default_levels = 1 if kind == 'building' and footprint_area < 35 else 2
+        height=max(3,min(70,number(t.get('height'),number(t.get('building:levels'),default_levels)*3+2)))
         width=number(t.get('width'),{'runway':50,'taxiway':12,'road':6,'waterway':4,'rail':3}.get(kind,0))
         name=t.get('name','')
         f=dict(id=f"{e['type'][0]}{e['id']}-{ri}",kind=kind,name=name,points=r,holes=[simplify(h,1) for h in holes if inside(h[0],r)],line=line)

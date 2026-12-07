@@ -7,6 +7,7 @@ const noseX = 3.3,
     halfTrack = 1.2;
 const slope = new THREE.Euler(0, 0, 0, 'YZX');
 const tilt = new THREE.Quaternion();
+const groundPivotOffset = new THREE.Vector3();
 
 /** Fit the grounded mesh to the plane under its three tires. Apply after
  * syncing the flight pose so elevator input and simulation state stay intact.
@@ -31,12 +32,22 @@ export function alignMirageGear(airplane, yaw, height) {
     airplane.position.y += main - grade * mainX - height(x, z);
     slope.set(Math.atan2(left - right, 2 * halfTrack), 0, Math.atan(grade));
     airplane.quaternion.multiply(tilt.setFromEuler(slope));
+    // The three tyre contacts above are measured from the ground datum.
+    // Keep that datum fixed while fitting the grounded mesh to the slope.
+    if (airplane.pivot)
+        airplane.position.add(
+            groundPivotOffset
+                .copy(airplane.pivot)
+                .applyQuaternion(airplane.quaternion)
+                .sub(airplane.pivot)
+        );
 }
 
 /** Game-native stylized Mirage 2000; +X is forward, shared with the light aircraft. */
 export function createMirage(parked = false) {
     const airplane = new THREE.Group();
     airplane.name = 'Mirage 2000';
+    airplane.pivot = new THREE.Vector3(0, 1.4, 0);
     airplane.userData.jet = true;
     airplane.userData.cockpitPosition = [4.38, 2.09, 0];
     const exterior = mirageExterior(
