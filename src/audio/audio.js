@@ -1,3 +1,10 @@
+import {
+    audioSettings,
+    saveAudioSettings,
+    unlockAudio,
+    hasUnlockedAudio,
+    playMenuSound
+} from './menuAudio.js';
 import { aircraftCapabilities, isJet } from '../aircraft/capabilities.js';
 import { synthesizeSonicBoom } from './sonicBoom.js';
 import { bombImpactGain } from './bombImpact.js';
@@ -34,8 +41,7 @@ export function createFlightAudio() {
     let compressor;
     let disposed = false;
     let active = false;
-    let volume = 0.55;
-    let muted = false;
+    const preferences = audioSettings();
     let gear = 1;
     let gearSoundUntil = 0;
     let nextShot = 0;
@@ -51,24 +57,6 @@ export function createFlightAudio() {
     const voices = new Set();
     const bombVoices = new Set();
     const abort = new AbortController();
-    try {
-        const saved = JSON.parse(localStorage.getItem('flight-audio') || '{}');
-        if (Number.isFinite(saved.volume))
-            volume = Math.max(0, Math.min(1, saved.volume));
-        muted = saved.muted === true;
-    } catch {
-        /* Storage can be unavailable in private browsing. */
-    }
-    const save = () => {
-        try {
-            localStorage.setItem(
-                'flight-audio',
-                JSON.stringify({ volume, muted })
-            );
-        } catch {
-            /* Optional persistence. */
-        }
-    };
     /** @param {AudioParam} param @param {number} value */
     const ramp = (param, value, time = 0.08) =>
         param.setTargetAtTime(value, context.currentTime, time);
@@ -136,7 +124,7 @@ export function createFlightAudio() {
     function unlock() {
         if (disposed) return;
         if (!context) {
-            context = new AudioContext();
+            context = unlockAudio();
             master = context.createGain();
             master.gain.value = 0;
             filter = context.createBiquadFilter();
@@ -171,6 +159,7 @@ export function createFlightAudio() {
         if (context.state !== 'running' && context.state !== 'closed')
             void context.resume().catch(() => {});
     }
+    if (hasUnlockedAudio()) unlock();
     window.addEventListener('pointerdown', unlock, {
         capture: true,
         signal: abort.signal
@@ -204,7 +193,8 @@ export function createFlightAudio() {
     );
     /** @param {AudioBuffer} buffer @param {number} gainValue @param {number} duration */
     function burst(buffer, gainValue, duration, rate = 1, hold = 0) {
-        if (!context || !active || muted || voices.size >= 16) return;
+        if (!context || !active || preferences.muted || voices.size >= 16)
+            return;
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.playbackRate.value = rate;
@@ -232,33 +222,30 @@ export function createFlightAudio() {
             panel.className = 'audio-settings';
             panel.innerHTML =
                 '<legend>Sound</legend><label><input id="audio-muted" type="checkbox"> Mute</label><label for="audio-volume">Volume</label><input id="audio-volume" type="range" min="0" max="100" step="1">';
-            const dialog = document.getElementById('settings-dialog');
-            dialog?.insertBefore(
-                panel,
-                dialog.querySelector('.settings-actions')
-            );
+            document.getElementById('deck-systems')?.append(panel);
             const mute = /** @type {HTMLInputElement} */ (
                 panel.querySelector('#audio-muted')
             );
             const slider = /** @type {HTMLInputElement} */ (
                 panel.querySelector('#audio-volume')
             );
-            mute.checked = muted;
-            slider.value = String(Math.round(volume * 100));
+            mute.checked = preferences.muted;
+            slider.value = String(Math.round(preferences.volume * 100));
             mute.onchange = () => {
-                muted = mute.checked;
-                save();
+                preferences.muted = mute.checked;
+                saveAudioSettings();
+                if (!preferences.muted) void playMenuSound('switch-click');
             };
             slider.oninput = () => {
-                volume = Number(slider.value) / 100;
-                save();
+                preferences.volume = Number(slider.value) / 100;
+                saveAudioSettings();
             };
         },
         /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit */
         update(state, keyboard, paused, cockpit) {
             if (!context) return;
             const nextActive = !paused && !document.hidden && !state.isCrashed;
-            if ((active && !nextActive) || muted) stopVoices();
+            if ((active && !nextActive) || preferences.muted) stopVoices();
             active = nextActive;
             const mix = flightMix(state, cockpit);
             if (Math.abs((state.gearExtension ?? 1) - gear) > 0.00001)
@@ -278,7 +265,13 @@ export function createFlightAudio() {
                         : gearMoving
                           ? 0.6
                           : 1;
-            ramp(master.gain, active && !muted ? volume * mix.cabin : 0, 0.025);
+            ramp(
+                master.gain,
+                active && !preferences.muted
+                    ? preferences.volume * mix.cabin
+                    : 0,
+                0.025
+            );
             ramp(filter.frequency, mix.cutoff);
             const engine = isJet(state.aircraft) ? 'jet' : 'propeller';
             for (const [name, layer] of loops) {
@@ -313,7 +306,8 @@ export function createFlightAudio() {
             }
         },
         sonicBoom() {
-            if (!context || !active || muted || document.hidden) return;
+            if (!context || !active || preferences.muted || document.hidden)
+                return;
             boomUntil = context.currentTime + 0.9;
             burst(boom, 0.95, 1.25, 1, 0.16);
         },
@@ -323,7 +317,7 @@ export function createFlightAudio() {
             if (
                 !context ||
                 !active ||
-                muted ||
+                preferences.muted ||
                 document.hidden ||
                 distance >= 6000 ||
                 bombVoices.size >= 4

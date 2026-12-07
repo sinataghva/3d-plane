@@ -4,7 +4,9 @@ An arcade-style 3D flight simulator for your browser, built with Three.js and Vi
 
 ## Play now
 
-**[Launch Open Skies](https://sinataghva.github.io/3d-plane/)** — choose a flight and press **Fly**. Free flight is the default; guides and landing challenges are optional. On a phone, fly in landscape orientation.
+**[Launch Open Skies](https://sinataghva.github.io/3d-plane/)** — select a destination to preview it, then press **Play**. Free flight is the default; guides and landing challenges are optional. On a phone, fly in landscape orientation.
+
+Hover or focus a menu control for a quiet tick. Selecting a flight plays a switch click. Play cues a propeller rev at Saint-Cyr or a jet roar at Luxeuil, Tehran and Paris. The picker’s Sound button and **Flight deck → Systems** share the saved mute and volume.
 
 Each flight's loading screen previews its own in-game views, with a random
 opening photograph and gentle transitions every three seconds. Status messages follow

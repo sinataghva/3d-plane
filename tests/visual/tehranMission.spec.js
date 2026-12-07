@@ -9,6 +9,9 @@ test('Tehran graphics presets switch live and persist', async ({
     await ready(page);
     for (const quality of ['low', 'balanced', 'high']) {
         await page.locator('#settings-button').click();
+        await page
+            .getByRole('button', { name: 'Systems', exact: true })
+            .click();
         await page.locator('#graphics-quality').selectOption(quality);
         await page.locator('#close-settings').click();
         // Let the nearby surface cache fade in before inspecting the runway.
@@ -192,7 +195,9 @@ for (const mobile of [false, true]) {
         await page.getByRole('button', { name: 'Change flight' }).click();
         await expect(page.locator('#mission-select')).toBeVisible();
         await expect(page.locator('.mission-card')).toHaveCount(4);
-        await expect(page.locator('[data-mission=tehran] img')).toBeVisible();
+        await expect(
+            page.locator('[data-mission=tehran] .mission-photo')
+        ).toBeVisible();
         expect(errors).toEqual([]);
         await page.close();
     });
@@ -216,7 +221,7 @@ test('all four mission cards fit portrait and landscape touch screens', async ({
             expect(box.width).toBeGreaterThan(150);
             expect(box.y + box.height).toBeLessThanOrEqual(height);
         }
-        await expect(page.locator('#fly-button')).toHaveText('Fly Paris →');
+        await expect(page.locator('#fly-button')).toHaveText('Play Paris');
         const fly = await page.locator('#fly-button').boundingBox();
         expect(fly.y + fly.height).toBeLessThanOrEqual(height);
         await page.screenshot({ path: info.outputPath(`picker-${width}.png`) });

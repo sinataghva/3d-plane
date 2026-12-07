@@ -1,5 +1,8 @@
 import './ui/styles.css';
 import './ui/missionPicker.css';
+import './ui/flightDeck.css';
+import { createSceneryLoading } from './ui/sceneryLoading.js';
+import { finishLaunchSound } from './audio/menuAudio.js';
 import { selectFlight } from './ui/missions.js';
 import { useCurrentBuild } from './ui/buildUpdate.js';
 import { setupMobileViewport } from './ui/mobileViewport.js';
@@ -16,8 +19,16 @@ async function launch() {
         return;
     }
     const mission = await selectFlight();
-    const { startApp, reportRuntimeError } = await import('./main.js');
-    await startApp(mission).catch(reportRuntimeError);
+    const element = document.getElementById('scenery-loading');
+    const loading = element ? createSceneryLoading(element, mission) : null;
+    try {
+        const { startApp, reportRuntimeError } = await import('./main.js');
+        await startApp(mission, loading).catch(reportRuntimeError);
+    } catch (error) {
+        loading?.dispose();
+        finishLaunchSound();
+        throw error;
+    }
 }
 launch().catch((error) => {
     console.error(error);

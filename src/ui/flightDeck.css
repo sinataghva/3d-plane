@@ -1,0 +1,287 @@
+/* A kneeboard over the frozen flight. Keep the cockpit art with its camera. */
+body.settings-open
+    > :not(
+        #settings-dialog,
+        #canvas-container,
+        #cockpit-overlay,
+        .deck-airfield
+    ) {
+    visibility: hidden;
+}
+.settings-open .automation-status {
+    display: none;
+}
+.deck-airfield {
+    display: none;
+}
+.settings-open .deck-airfield {
+    display: block;
+    position: fixed;
+    z-index: 90;
+    right: calc(4vw + var(--safe-right));
+    bottom: calc(7vh + var(--safe-bottom));
+    border-right: 3px solid var(--menu-sky);
+    padding: 4px 12px;
+    color: var(--menu-white);
+    font: 700 clamp(17px, 2.1vw, 30px) var(--menu-display);
+    text-shadow: 0 2px 6px #101e29;
+    text-transform: uppercase;
+}
+#settings-dialog {
+    inset: calc(12px + var(--safe-top)) auto calc(12px + var(--safe-bottom))
+        calc(clamp(14px, 4vw, 85px) + var(--safe-left));
+    margin: auto 0;
+    box-sizing: border-box;
+    width: min(
+        410px,
+        calc(100vw - var(--safe-left) - var(--safe-right) - 30px)
+    );
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+    overflow: auto;
+    padding: 20px 24px 12px 37px;
+    border: 0;
+    border-top: 5px solid var(--menu-blue);
+    border-radius: 0;
+    color: #192f39;
+    background:
+        linear-gradient(
+            90deg,
+            transparent 19px,
+            #aebfc2 20px,
+            transparent 21px
+        ),
+        #e6ede8;
+    box-shadow:
+        3px 4px #a0afb4,
+        0 12px 28px #101e2966;
+    font:
+        600 16px/1.35 'Avenir Next',
+        Arial,
+        sans-serif;
+}
+#settings-dialog::backdrop {
+    background:
+        linear-gradient(90deg, #101e2988, transparent 64%),
+        linear-gradient(0deg, #101e2944, transparent 38%);
+}
+#settings-dialog [hidden] {
+    display: none;
+}
+#settings-dialog .deck-stamp {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 0 0 8px;
+    border-bottom: 1px solid #879da3;
+    font: 700 11px var(--menu-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+}
+.deck-stamp .game-wordmark {
+    font-size: 17px;
+    text-shadow: none;
+}
+.deck-stamp img {
+    width: 28px;
+}
+#settings-dialog h2 {
+    color: #192f39;
+    font: 800 clamp(40px, 6vh, 60px)/1 var(--menu-display);
+    margin: 14px 0;
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+}
+.deck-tabs {
+    display: flex;
+    border-bottom: 2px solid #192f39;
+}
+#settings-dialog button,
+#settings-dialog select {
+    cursor: pointer;
+}
+.deck-tabs button,
+.deck-stepper button,
+.settings-actions button {
+    background: transparent;
+    color: inherit;
+    border: 0;
+    border-radius: 0;
+    font: inherit;
+}
+.deck-tabs button {
+    font: 700 12px var(--menu-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 8px 16px;
+}
+.deck-tabs button[aria-pressed='true'] {
+    background: #192f39;
+    color: var(--menu-white);
+}
+#settings-dialog .settings-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    border-bottom: 1px solid #aebdc1;
+}
+#settings-dialog .settings-field label {
+    font:
+        650 15px 'Avenir Next',
+        Arial,
+        sans-serif;
+    color: inherit;
+}
+.deck-stepper {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+#settings-dialog .deck-stepper select {
+    appearance: none;
+    min-height: 40px;
+    width: 125px;
+    max-width: 31vw;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: #192f39;
+    border-radius: 0;
+    text-align: center;
+    text-align-last: center;
+    font: 700 13px var(--menu-mono);
+}
+.deck-stepper button {
+    width: 32px;
+    min-height: 36px;
+    font: 700 23px/1 var(--menu-mono);
+}
+.deck-stepper button:is(:hover, :focus-visible),
+.deck-tabs button[aria-pressed='false']:hover {
+    background: #c2dcec;
+}
+#settings-dialog #close-settings {
+    width: 100%;
+    margin: 16px 0 4px;
+    min-height: 44px;
+}
+#settings-dialog .settings-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+#settings-dialog .settings-actions button {
+    position: static;
+    transform: none;
+    width: auto;
+    min-height: 36px;
+    padding: 4px 6px;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #243d4a;
+    font:
+        650 14px 'Avenir Next',
+        Arial,
+        sans-serif;
+}
+.settings-actions button:hover {
+    text-decoration: underline;
+}
+#settings-dialog .audio-settings {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 8px 0;
+    padding: 8px 0;
+    border: 0;
+    color: inherit;
+}
+.audio-settings legend {
+    padding: 0;
+    font-weight: 700;
+}
+.audio-settings input {
+    accent-color: var(--menu-blue);
+}
+#settings-dialog .audio-settings input[type='range'] {
+    width: 60px;
+    min-width: 50px;
+    flex: 1;
+}
+@media (pointer: coarse) {
+    .deck-tabs button,
+    .deck-stepper button,
+    #settings-dialog .settings-actions button {
+        min-height: 44px;
+    }
+    .deck-stepper button {
+        min-width: 44px;
+    }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    #settings-dialog {
+        width: min(
+            650px,
+            calc(100vw - 32px - var(--safe-left) - var(--safe-right))
+        );
+        padding: 8px 14px 6px 26px;
+        left: calc(14px + var(--safe-left));
+    }
+    #settings-dialog[open] {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+    }
+    #settings-dialog > :not(h2, .deck-tabs) {
+        grid-column: 1 / -1;
+    }
+    #settings-dialog .deck-stamp {
+        padding-bottom: 4px;
+    }
+    .deck-stamp img {
+        width: 22px;
+    }
+    #settings-dialog h2 {
+        font-size: 30px;
+        margin: 5px 0;
+    }
+    .deck-tabs {
+        justify-self: end;
+    }
+    #deck-flight,
+    #deck-systems {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 14px;
+    }
+    #settings-dialog .settings-field {
+        min-height: 42px;
+    }
+    #settings-dialog .deck-stepper select {
+        width: 100px;
+        font-size: 12px;
+    }
+    #settings-dialog .audio-settings {
+        grid-row: span 2;
+        margin: 0;
+    }
+    #settings-dialog #close-settings {
+        margin: 5px 0 0;
+    }
+    #settings-dialog .settings-actions button {
+        min-height: 34px;
+    }
+}
+@media (max-width: 500px) and (orientation: portrait) {
+    #settings-dialog {
+        padding: 15px 16px 10px 24px;
+    }
+}

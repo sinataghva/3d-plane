@@ -17,7 +17,7 @@ The startup screen offers four visual cards captured from the game itself:
 | Tehran · Mehrabad | IIAF F-4 Phantom · Golden Crown F-5s | Jet flight, formation handoff and city/desert exploration |
 | Paris Air Show · Le Bourget | Rafale C · Patrouille de France Alpha Jets | Display flying, formation changes and sightseeing along the Seine |
 
-Select a card and press **Fly**. **Change flight** returns to selection with a
+Select a card for its full-screen preview, then press **Play**. **Change flight** returns to selection with a
 fresh simulation. Find it in the settings menu. The picker fits phone screens in
 portrait and landscape; flying on phones uses landscape. All experiences default to unrestricted free flight.
 
@@ -895,7 +895,7 @@ Only the Mirage has gunfire effects and audio. The Saint-Cyr aircraft emits
 blue smoke instead, while the Phantom drops bombs. Wind, touchdown,
 afterburner, and gear-motion sounds are also generated. Engine pitch and volume
 follow power;
-cockpit view muffles exterior sound. Settings → Sound provides saved mute and
+cockpit view muffles exterior sound. Flight deck → Systems provides saved mute and
 volume controls. Audio starts after a user gesture and stops while paused or
 in the background.
 

@@ -19,9 +19,11 @@ It uses no downloaded recording or additional license. It shares the normal
 compressor, volume, mute and cockpit filter; engine/wind/boost dip briefly so the
 boom stays audible. Pausing, leaving the page or restarting stops an active cue.
 
+The local menu cues `hover-tick.wav` and `switch-click.wav` are original synthesized effects. `propeller-rev.wav` and `jet-roar.wav` are short, pitch-shaped launch cues derived from the credited CC0 propeller and turbine recordings above. Play uses the propeller at Saint-Cyr and the shared turbine for all three jets. The cue plays once during loading and fades out if the first flight frame arrives sooner.
+
 ## Listening checklist
 
-Start a flight and tap/click or press a control if audio has not started. Browsers require a user gesture. Default volume is 55%; Settings → Sound controls mute and volume, saved on this device.
+Start a flight and tap/click or press a control if audio has not started. Browsers require a user gesture. Default volume is 55%; Flight deck → Systems controls mute and volume, saved on this device.
 
 | Sound / behavior   | How to trigger                                                               | Expected result                                                                                     |
 | ------------------ | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -37,7 +39,7 @@ Start a flight and tap/click or press a control if audio has not started. Browse
 | Sonic boom | Mirage or Phantom: take off, retract gear and accelerate upward through Mach 1 (1,235 km/h in this game), normally using afterburner | One short double-crack boom with a rumble. No loop while supersonic. To repeat, wait at least six simulation seconds, slow below Mach 0.96, then accelerate through Mach 1 again. |
 | Cockpit filtering  | Switch between Chase and Cockpit                                             | Cockpit is quieter and muffles exterior high frequencies.                                           |
 | Pause / background | Open Settings with P/gear; switch tab or app                                 | Audio fades out on pause and silences in background; resumes with flight.                           |
-| Mute / volume      | Settings → Sound, then return to flight                                      | Chosen level applies and survives reload.                                                           |
+| Mute / volume      | Flight deck → Systems, then return to flight                                      | Chosen level applies and survives reload.                                                           |
 
 Native iPhone Safari/Home Screen listening should be checked on a real device; browser automation does not prove device audio routing or perceived sound quality.
 

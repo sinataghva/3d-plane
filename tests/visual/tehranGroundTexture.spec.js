@@ -186,6 +186,9 @@ for (const mobile of [false, true])
         await page.locator('#close-world-map').click();
         for (const quality of ['balanced', 'low', 'high']) {
             await page.locator('#settings-button').click();
+            await page
+                .getByRole('button', { name: 'Systems', exact: true })
+                .click();
             await page.locator('#graphics-quality').selectOption(quality);
             await page.locator('#close-settings').click();
             if (quality === 'low') {

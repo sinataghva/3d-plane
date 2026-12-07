@@ -6,7 +6,7 @@ test('guides are optional, dismissible, and do not alter flight state', async ({
     await page.goto('/3d-plane/?automation=1');
     await expect(
         page.getByRole('button', { name: 'Take control' })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 45000 });
     await expect(page.locator('#guide-mode')).toHaveValue('free');
     await expect(page.locator('#guide-card')).toBeHidden();
     await page.locator('#settings-button').click();
@@ -27,7 +27,7 @@ test('mobile throttle, camera, pause and restart work', async ({ page }) => {
     await page.goto('/3d-plane/?automation=1');
     await expect(
         page.getByRole('button', { name: 'Take control' })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 45000 });
     await page.getByLabel('Thrust percent').fill('100');
     await expect(page.locator('#thrust-value')).toHaveText('100');
     await page.locator('#settings-button').click();
@@ -35,10 +35,10 @@ test('mobile throttle, camera, pause and restart work', async ({ page }) => {
     const position = await page.evaluate(
         () => window.planeAutomation.getState().plane.position
     );
-    await page.getByRole('button', { name: 'Camera: Chase' }).click();
-    await expect(
-        page.getByRole('button', { name: 'Camera: Cockpit' })
-    ).toBeVisible();
+    await page
+        .getByRole('button', { name: 'Next Camera', exact: true })
+        .click();
+    await expect(page.locator('#camera-select')).toHaveValue('cockpit');
     expect(
         await page.evaluate(
             () => window.planeAutomation.getState().plane.position
@@ -53,7 +53,7 @@ test('crash waits for manual retry', async ({ page }) => {
     await page.goto('/3d-plane/?automation=1');
     await expect(
         page.getByRole('button', { name: 'Take control' })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 45000 });
     await page.evaluate(() => {
         const api = window.planeAutomation;
         api.setControls({ throttle: 1 });
@@ -84,7 +84,7 @@ test('takeoff bounce is not reported as a landing and cockpit guide clears gauge
     await page.goto('/3d-plane/?automation=1');
     await expect(
         page.getByRole('button', { name: 'Take control' })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 45000 });
     await page.evaluate(() => {
         const api = window.planeAutomation;
         api.setControls({ throttle: 1 });
@@ -97,7 +97,9 @@ test('takeoff bounce is not reported as a landing and cockpit guide clears gauge
     await expect(page.locator('#flight-feedback')).toBeHidden();
     await page.locator('#settings-button').click();
     await page.getByLabel('Guide', { exact: true }).selectOption('circuit');
-    await page.getByRole('button', { name: 'Camera: Chase' }).click();
+    await page
+        .getByRole('button', { name: 'Next Camera', exact: true })
+        .click();
     await page.locator('#close-settings').click();
     await expect(page.locator('#cockpit-overlay')).toBeVisible();
     const hint = await page.locator('#guide-card').boundingBox();

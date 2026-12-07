@@ -10,8 +10,18 @@ test('selection uses local rendered cards and switches between clean flight sess
     });
     await page.goto('/3d-plane/');
     await expect(
-        page.getByRole('heading', { name: 'Where will you fly?' })
+        page.getByRole('heading', { name: 'Saint-Cyr', exact: true })
     ).toBeVisible();
+    const backdrop = page.locator('.mission-scenes .selected img');
+    await expect(backdrop).toHaveAttribute(
+        'src',
+        /saint-cyr-loading\/versailles-flyby\.webp$/
+    );
+    await page.locator('[data-mission=paris]').click();
+    await expect(backdrop).toHaveAttribute(
+        'src',
+        /paris-loading\/rafale-eiffel\.webp$/
+    );
     expect(maps).toHaveLength(0);
     expect(
         await page
@@ -21,7 +31,7 @@ test('selection uses local rendered cards and switches between clean flight sess
             )
     ).toBe(true);
     await page.locator('[data-mission=luxeuil]').click();
-    await page.getByRole('button', { name: 'Fly Luxeuil →' }).click();
+    await page.getByRole('button', { name: 'Play Luxeuil' }).click();
     await ready(page);
     await expect(page.locator('#jet-controls')).toBeHidden();
     await expect(page.locator('#flight-data #jet-readout')).toBeVisible();
@@ -29,7 +39,7 @@ test('selection uses local rendered cards and switches between clean flight sess
     await page.locator('#settings-button').click();
     await page.getByRole('button', { name: 'Change flight' }).click();
     await expect(page.locator('#mission-select')).toBeVisible();
-    await page.getByRole('button', { name: 'Fly Saint-Cyr →' }).click();
+    await page.getByRole('button', { name: 'Play Saint-Cyr' }).click();
     await ready(page);
     await expect(page.locator('#jet-controls')).toHaveCount(0);
     await expect(page.locator('#canvas-container canvas')).toHaveCount(1);
@@ -113,7 +123,7 @@ test.describe('touchscreen', () => {
 test('mission card images and titles align', async ({ page }, info) => {
     await page.goto('/3d-plane/');
     await expect(page.locator('.mission-card')).toHaveCount(4);
-    for (const selector of ['img', '.mission-copy h2']) {
+    for (const selector of ['.mission-photo', '.mission-copy strong']) {
         const tops = await page
             .locator(`.mission-card ${selector}`)
             .evaluateAll((elements) =>
@@ -121,7 +131,7 @@ test('mission card images and titles align', async ({ page }, info) => {
             );
         expect(Math.abs(tops[0] - tops[1])).toBeLessThan(1);
         expect(Math.abs(tops[2] - tops[3])).toBeLessThan(1);
-        expect(tops[2]).toBeGreaterThan(tops[0]);
+        expect(Math.abs(tops[2] - tops[0])).toBeLessThan(1);
     }
     await page.screenshot({
         path: info.outputPath('aligned-mission-cards.png')

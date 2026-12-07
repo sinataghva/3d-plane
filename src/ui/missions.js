@@ -1,3 +1,11 @@
+import {
+    audioSettings,
+    saveAudioSettings,
+    bindMenuSounds,
+    prepareLaunchSound,
+    playMenuSound,
+    launchCue
+} from '../audio/menuAudio.js';
 /** Shared mission metadata; only the selected scenery is fetched. */
 export const MISSIONS = {
     'saint-cyr': {
@@ -8,6 +16,8 @@ export const MISSIONS = {
         map: 'saint-cyr/map.json',
         elevation: 'saint-cyr/elevation.json',
         image: 'saint-cyr.png',
+        preview: 'versailles-flyby',
+        portraitPreview: 'versailles-flyby-portrait',
         name: 'Light aircraft',
         description: 'A quiet departure, royal gardens, and room to wander.',
         traits: ['Relaxed pace', 'Gentle handling', 'Sightseeing']
@@ -20,6 +30,8 @@ export const MISSIONS = {
         map: 'paris/map.json',
         elevation: 'paris/elevation.json',
         image: 'paris.png',
+        preview: 'rafale-eiffel',
+        portraitPreview: 'rafale-eiffel-portrait',
         name: 'Rafale · Patrouille de France Alpha Jets',
         description: 'Take off in the Rafale or lead the Patrouille de France.',
         traits: ['Air show', 'Formation flying', 'Sightseeing']
@@ -32,6 +44,8 @@ export const MISSIONS = {
         map: 'tehran/map.json',
         elevation: 'tehran/elevation.json',
         image: 'tehran.png',
+        preview: 'phantom-stadium',
+        portraitPreview: 'phantom-stadium-portrait',
         name: 'F-4 Phantom · Golden Crown F-5s',
         description:
             'Depart Mehrabad in the F-4, or take command of the Golden Crown F-5 formation.',
@@ -45,6 +59,7 @@ export const MISSIONS = {
         map: 'luxeuil/map.json',
         elevation: 'luxeuil/elevation.json',
         image: 'luxeuil.png',
+        preview: 'mirage-evening',
         name: 'Mirage 2000',
         description:
             'Light the afterburner and explore the foothills of the Vosges.',
@@ -69,67 +84,112 @@ export function selectFlight() {
     document.body.classList.add('choosing-flight');
     const screen = document.createElement('main');
     screen.id = 'mission-select';
-    screen.innerHTML = `<header class="mission-heading"><span class="eyebrow">OPEN SKIES</span><h1>Where will you fly?</h1></header>
+    const base = import.meta.env.BASE_URL;
+    screen.innerHTML = `<div class="mission-scenes" aria-hidden="true"></div>
+        <header class="mission-heading"><span class="game-wordmark"><img src="${base}icons/icon-192.png" alt="">Open Skies</span><button id="menu-mute" type="button"></button></header>
+        <section class="mission-brief" aria-live="polite"><span class="mission-kicker">Choose a flight</span><h1></h1><p class="mission-airfield"></p><p class="mission-aircraft"></p><button id="fly-button"></button></section>
         <div class="mission-cards" role="group" aria-label="Choose a flight experience"></div>
-        <footer class="mission-footer"><p id="mission-selection" aria-live="polite"></p><button id="fly-button">Fly Saint-Cyr →</button><small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="${import.meta.env.BASE_URL}data/terrain-attribution.md" target="_blank" rel="noreferrer">Elevation credits</a></small></footer>`;
+        <footer class="mission-footer">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="${base}data/terrain-attribution.md" target="_blank" rel="noreferrer">Elevation credits</a></footer>`;
     document.body.append(screen);
-    let selected = MISSIONS['saint-cyr'];
-    for (const mission of [
+    bindMenuSounds(screen);
+    /** The selector is part of the static picker template above. @param {string} selector */
+    const part = (selector) =>
+        /** @type {HTMLElement} */ (screen.querySelector(selector));
+    const mute = part('#menu-mute');
+    const preferences = audioSettings();
+    function showMute() {
+        mute.textContent = preferences.muted ? 'Sound off' : 'Sound on';
+        mute.setAttribute('aria-pressed', String(!preferences.muted));
+    }
+    showMute();
+    mute.addEventListener('click', () => {
+        preferences.muted = !preferences.muted;
+        saveAudioSettings();
+        showMute();
+        if (!preferences.muted) void playMenuSound('switch-click');
+    });
+
+    const missions = [
         MISSIONS['saint-cyr'],
         MISSIONS.luxeuil,
         MISSIONS.tehran,
         MISSIONS.paris
-    ]) {
+    ];
+    const pictures = part('.mission-scenes');
+    const cards = part('.mission-cards');
+    const fly = /** @type {HTMLButtonElement} */ (
+        screen.querySelector('#fly-button')
+    );
+    let selected = missions[0];
+    /** @param {number} index */
+    function select(index) {
+        selected = missions[index];
+        const destination = selected.title.split(' · ')[0];
+        part('h1').textContent = destination;
+        part('.mission-airfield').textContent = selected.airfield;
+        part('.mission-aircraft').textContent = selected.name;
+        fly.textContent =
+            'Play ' + (selected.id === 'paris' ? 'Paris' : destination);
+        Array.from(cards.children).forEach((el, i) =>
+            el.setAttribute('aria-pressed', String(i === index))
+        );
+        Array.from(pictures.children).forEach((el, i) =>
+            el.classList.toggle('selected', i === index)
+        );
+        prepareLaunchSound(selected.aircraft);
+    }
+    missions.forEach((mission, index) => {
+        const picture = document.createElement('picture');
+        const directory = `${base}previews/${mission.id}-loading/`;
+        if ('portraitPreview' in mission) {
+            const source = document.createElement('source');
+            source.media = '(max-width: 600px) and (orientation: portrait)';
+            source.srcset = directory + mission.portraitPreview + '.webp';
+            picture.append(source);
+        }
+        const image = new Image();
+        image.alt = '';
+        picture.append(image);
+        image.src = directory + mission.preview + '.webp';
+        pictures.append(picture);
         const button = document.createElement('button');
         button.className = 'mission-card';
         button.dataset.mission = mission.id;
-        button.setAttribute('aria-pressed', String(mission === selected));
-        const [destination, region] = mission.title.split(' · ');
-        button.innerHTML = `<span class="mission-photo"><img src="${import.meta.env.BASE_URL}previews/${mission.image}" alt=""/></span>
-            <span class="mission-copy"><span class="mission-icao">${mission.airfield.split(' · ')[1]}</span><h2>${destination}</h2><span class="mission-region">${region}</span><span class="mission-aircraft">${mission.name}</span></span>`;
-
-        const badge =
-            mission.id === 'luxeuil' || mission.id === 'paris'
-                ? {
-                      file: 'air-forces/french-air-force.svg',
-                      label: 'French Air and Space Force'
-                  }
-                : mission.id === 'tehran'
-                  ? {
-                        file: 'golden-crown/iiaf-emblem.svg',
-                        label: 'Imperial Iranian Air Force'
-                    }
-                  : null;
-        if (badge) {
-            const emblem = document.createElement('span');
+        button.setAttribute('aria-description', mission.description);
+        button.innerHTML = `<img class="mission-photo" src="${base}previews/${mission.image}" alt=""><span class="mission-copy"><small>${mission.airfield.split(' · ')[1]}</small><strong>${mission.title.split(' · ')[0]}</strong></span>`;
+        if (mission.id !== 'saint-cyr') {
+            const iran = mission.id === 'tehran';
+            const emblem = new Image();
             emblem.className = 'mission-badge';
-            emblem.setAttribute('role', 'img');
-            emblem.setAttribute('aria-label', badge.label);
-            emblem.style.backgroundImage = `url("${import.meta.env.BASE_URL}textures/${badge.file}")`;
-            button.querySelector('.mission-copy')?.append(emblem);
+            emblem.alt = iran
+                ? 'Imperial Iranian Air Force'
+                : 'French Air and Space Force';
+            emblem.src =
+                base +
+                'textures/' +
+                (iran
+                    ? 'golden-crown/iiaf-emblem.svg'
+                    : 'air-forces/french-air-force.svg');
+            button.append(emblem);
         }
-        button.onclick = () => {
-            selected = mission;
-            screen
-                .querySelectorAll('.mission-card')
-                .forEach((el) =>
-                    el.setAttribute('aria-pressed', String(el === button))
-                );
-            const label = document.getElementById('mission-selection');
-            if (label) label.textContent = mission.description;
-            const fly = document.getElementById('fly-button');
-            if (fly)
-                fly.textContent = `Fly ${mission.id === 'paris' ? 'Paris' : destination} →`;
+        button.onclick = () => select(index);
+        button.onkeydown = (e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const next =
+                (index + (e.key === 'ArrowRight' ? 1 : -1) + missions.length) %
+                missions.length;
+            select(next);
+            const card = cards.children[next];
+            if (card instanceof HTMLElement) card.focus();
         };
-        screen.querySelector('.mission-cards')?.append(button);
-        if (mission === selected) button.click();
-    }
+        cards.append(button);
+    });
+    select(0);
     return new Promise((resolve) => {
-        const fly = /** @type {HTMLButtonElement} */ (
-            document.getElementById('fly-button')
-        );
         fly.onclick = () => {
             fly.disabled = true;
+            void playMenuSound(launchCue(selected.aircraft), true);
             screen.remove();
             document.body.classList.remove('choosing-flight');
             query.set('mission', selected.id);

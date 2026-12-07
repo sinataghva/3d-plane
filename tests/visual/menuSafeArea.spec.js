@@ -53,11 +53,24 @@ test('iPhone menus respect safe insets across rotation and standalone-sized view
         ).toBe(true);
         await page.locator('[data-mission="paris"]').tap();
         await expect(page.locator('#fly-button')).toContainText('Paris');
+        const photo =
+            size.height > size.width
+                ? 'rafale-eiffel-portrait'
+                : 'rafale-eiffel';
+        await expect(
+            page.locator('.mission-scenes .selected img')
+        ).toHaveJSProperty(
+            'currentSrc',
+            new URL(`previews/paris-loading/${photo}.webp`, page.url()).href
+        );
         await page.screenshot({
             path: info.outputPath(`picker-${size.width}-${size.height}.png`)
         });
     }
     await page.locator('#fly-button').tap();
+    await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+        timeout: 45000
+    });
     await expect(page.locator('#settings-button')).toBeVisible();
     for (const size of cases) {
         await page.setViewportSize({ width: size.width, height: size.height });

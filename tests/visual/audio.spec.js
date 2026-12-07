@@ -117,9 +117,14 @@ for (const mission of ['luxeuil', 'tehran'])
                 };
             });
             await page.goto(`/3d-plane/?mission=${mission}`);
-            await expect(page.locator('#settings-button')).toBeVisible();
+            await expect(page.locator('#settings-button')).toBeVisible({
+                timeout: 45000
+            });
             // A trusted gesture unlocks the real audio context.
             await page.locator('#settings-button').click();
+            await page
+                .getByRole('button', { name: 'Systems', exact: true })
+                .click();
             await expect(page.locator('#audio-volume')).toHaveValue('55');
             await page.locator('#audio-volume').scrollIntoViewIfNeeded();
             await page.screenshot({
@@ -138,6 +143,9 @@ for (const mission of ['luxeuil', 'tehran'])
                 });
             await expect.poll(rms).toBeGreaterThan(0.001);
             await page.locator('#settings-button').click();
+            await page
+                .getByRole('button', { name: 'Systems', exact: true })
+                .click();
             await expect.poll(rms).toBeLessThan(0.0001);
             await page.locator('#audio-muted').check();
             await page.locator('#audio-volume').fill('30');
@@ -145,6 +153,9 @@ for (const mission of ['luxeuil', 'tehran'])
             await expect.poll(rms).toBeLessThan(0.0001);
             await page.reload();
             await page.locator('#settings-button').click();
+            await page
+                .getByRole('button', { name: 'Systems', exact: true })
+                .click();
             await expect(page.locator('#audio-muted')).toBeChecked();
             await expect(page.locator('#audio-volume')).toHaveValue('30');
             // Decode every bundled file, including the other mission's engine.

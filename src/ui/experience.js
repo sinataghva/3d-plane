@@ -1,3 +1,4 @@
+import { bindMenuSounds } from '../audio/menuAudio.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { isEditableTarget } from '../flight/input.js';
 import { jetWaypoints } from '../flight/jetNavigation.js';
@@ -67,11 +68,12 @@ export function describeTouchdown(before, after) {
 /**
  * @param {{planeState: import('../flight/physics.js').PlaneState,
  * cameraMode: import('../rendering/camera.js').CameraMode,
- * onRestart: () => void, onTakeControl: () => void}} options
+ * airfield: string, onRestart: () => void, onTakeControl: () => void}} options
  */
 export function createExperience({
     planeState,
     cameraMode,
+    airfield,
     onRestart,
     onTakeControl
 }) {
@@ -97,9 +99,32 @@ export function createExperience({
     const dialog = document.createElement('dialog');
     dialog.id = 'settings-dialog';
     dialog.setAttribute('aria-labelledby', 'settings-title');
-    dialog.innerHTML =
-        '<header><div><h2 id="settings-title">Flight settings</h2><p>Flight paused<span class="settings-key-hint"> · P or Esc to resume</span></p></div><button id="close-settings" aria-label="Close settings">×</button></header><div class="settings-grid"></div><div class="settings-actions"></div>';
-    const grid = dialog.querySelector('.settings-grid');
+    dialog.innerHTML = `<header class="deck-stamp"><span class="game-wordmark"><img src="${import.meta.env.BASE_URL}icons/icon-192.png" alt="">Open Skies</span><span>Ⅱ Flight paused</span></header>
+        <h2 id="settings-title">Flight deck</h2>
+        <div class="deck-tabs" role="group" aria-label="Settings categories"><button type="button" aria-controls="deck-flight" aria-pressed="true">Flight</button><button type="button" aria-controls="deck-systems" aria-pressed="false">Systems</button></div>
+        <div id="deck-flight"></div><div id="deck-systems" hidden></div>
+        <button id="close-settings" type="button" autofocus>Resume flight</button><div class="settings-actions"></div>`;
+    const caption = document.createElement('div');
+    caption.className = 'deck-airfield';
+    caption.textContent = airfield;
+    const tabs = dialog.querySelectorAll('.deck-tabs button');
+    /** @param {string | null} id */
+    function showPanel(id) {
+        for (const tab of tabs) {
+            const panel = tab.getAttribute('aria-controls');
+            const selected = panel === id;
+            tab.setAttribute('aria-pressed', String(selected));
+            dialog
+                .querySelector('#' + panel)
+                ?.toggleAttribute('hidden', !selected);
+        }
+    }
+    for (const tab of tabs)
+        tab.addEventListener('click', () =>
+            showPanel(tab.getAttribute('aria-controls'))
+        );
+    bindMenuSounds(menu);
+    bindMenuSounds(dialog);
     const camera = document.createElement('select');
     camera.id = 'camera-select';
     camera.innerHTML =
@@ -111,14 +136,37 @@ export function createExperience({
         ['Graphics', document.getElementById('graphics-quality')],
         ['Time of day', document.getElementById('time-of-day')]
     ]) {
-        if (!(element instanceof HTMLElement)) continue;
+        if (!(element instanceof HTMLSelectElement)) continue;
         const field = document.createElement('div');
         field.className = 'settings-field';
         const label = document.createElement('label');
         label.htmlFor = element.id;
         label.textContent = String(title);
-        field.append(label, element);
-        grid?.append(field);
+        const steps = document.createElement('div');
+        steps.className = 'deck-stepper';
+        steps.append(element);
+        for (const direction of [-1, 1]) {
+            const step = document.createElement('button');
+            step.textContent = direction < 0 ? '‹' : '›';
+            step.setAttribute(
+                'aria-label',
+                (direction < 0 ? 'Previous ' : 'Next ') + title
+            );
+            step.onclick = () => {
+                const count = element.options.length;
+                element.selectedIndex =
+                    (element.selectedIndex + direction + count) % count;
+                element.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+            if (direction < 0) steps.prepend(step);
+            else steps.append(step);
+        }
+        field.append(label, steps);
+        dialog
+            .querySelector(
+                title === 'Graphics' ? '#deck-systems' : '#deck-flight'
+            )
+            ?.append(field);
     }
     for (const id of ['restart-button', 'missions-button']) {
         const button = document.getElementById(id);
@@ -130,7 +178,7 @@ export function createExperience({
         '.time-settings'
     ])
         document.querySelector(selector)?.remove();
-    document.body.append(menu, dialog);
+    document.body.append(menu, dialog, caption);
     const throttle = /** @type {HTMLInputElement} */ (
         document.getElementById('touch-throttle')
     );
@@ -163,9 +211,19 @@ export function createExperience({
         paused = value;
         document.body.classList.toggle('settings-open', value);
         menu.setAttribute('aria-expanded', String(value));
-        if (value && !dialog.open) dialog.showModal();
-        if (!value && dialog.open) dialog.close();
-        if (!value) menu.blur();
+        if (value && !dialog.open) {
+            showPanel('deck-flight');
+            dialog.showModal();
+        }
+        if (!value && dialog.open) {
+            // Chromium can leave focus on Resume until the next paint after Esc.
+            // Release it immediately so the next flight shortcut reaches the game.
+            const focused = document.activeElement;
+            if (focused instanceof HTMLElement && dialog.contains(focused))
+                focused.blur();
+            dialog.close();
+            menu.blur();
+        }
     };
     menu.onclick = () => setPaused(!paused);
     dialog

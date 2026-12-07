@@ -34,6 +34,9 @@ for (const mission of ['saint-cyr', 'luxeuil'])
         await page.waitForTimeout(2500);
         await page.screenshot({ path: info.outputPath('high-flight.png') });
         await page.locator('#settings-button').click();
+        await page
+            .getByRole('button', { name: 'Systems', exact: true })
+            .click();
         await page.locator('#graphics-quality').selectOption('balanced');
         await page.waitForFunction(
             () =>

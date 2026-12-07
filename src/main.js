@@ -1,7 +1,7 @@
 import { createParisJet } from './aircraft/parisJets.js';
 import { regionalLandmarks } from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
-import { createSceneryLoading } from './ui/sceneryLoading.js';
+import { finishLaunchSound } from './audio/menuAudio.js';
 import { createGoldenCrownPlayable } from './display/goldenCrownPlayable.js';
 import { createRoadStructures } from './scenery/roadStructures.js';
 import { isJet } from './aircraft/capabilities.js';
@@ -197,8 +197,18 @@ function createCrashEffect(scene) {
     };
 }
 
-/** @param {ReturnType<import('./ui/missions.js').missionFor>} mission */
-export async function startApp(mission) {
+/** @param {ReturnType<import('./ui/missions.js').missionFor>} mission
+ * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading */
+export async function startApp(mission, sceneryLoading) {
+    let loadingFinished = false;
+    const finishLoading = () => {
+        if (loadingFinished) return;
+        loadingFinished = true;
+        sceneryLoading?.dispose();
+        finishLaunchSound();
+        clearLoading = () => {};
+    };
+    clearLoading = finishLoading;
     const container = document.getElementById('canvas-container');
     if (!(container instanceof HTMLElement)) {
         throw new Error('Missing #canvas-container element');
@@ -240,19 +250,6 @@ export async function startApp(mission) {
     }
     document.title = `${mission.title} · Open Skies`;
     updateFlightGuide(mission.aircraft);
-    const loading = document.getElementById('scenery-loading');
-    const sceneryLoading = loading
-        ? createSceneryLoading(loading, mission)
-        : null;
-    let loadingFinished = false;
-    const finishLoading = () => {
-        if (loadingFinished) return;
-        loadingFinished = true;
-        sceneryLoading?.dispose();
-        loading?.remove();
-        clearLoading = () => {};
-    };
-    clearLoading = finishLoading;
     const mapCaption = document.querySelector('#world-map p');
     if (mapCaption)
         mapCaption.textContent = `${mission.title} · north up · live position`;
@@ -510,6 +507,7 @@ export async function startApp(mission) {
     const experience = createExperience({
         planeState,
         cameraMode,
+        airfield: mission.airfield,
         onRestart: resetFlight,
         onTakeControl: () => {
             if (automation?.active) automation.release();
