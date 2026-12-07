@@ -97,8 +97,15 @@ def add(g, t, kind, ident):
     if kind=='road' and line:
         if t.get('tunnel')!='yes': roads.line(pixels(g.coords),fill=175,width=1)
         if t.get('highway') not in major and not any(abs(x-sx)*mx<1000 and abs(y-sy)*my<1000 for sx,sy in samples): return
-    if kind in ('field','urban','grass','forest') and area<2500: return
-    g=g.simplify((1 if kind in ('building','taxiway','runway') else 4)/my,preserve_topology=True)
+    # Small lawns define the radial forecourt at Les Invalides and the
+    # terraces below Sacré-Cœur. Keep their path edges at walking-map scale.
+    garden = kind == 'grass' and (
+        (2.3110 < x < 2.3145 and 48.8570 < y < 48.8585) or
+        (2.3410 < x < 2.3450 and 48.8838 < y < 48.8875)
+    )
+    if kind in ('field','urban','grass','forest') and area<2500 and not garden: return
+    tolerance = 0.4 if garden else 1 if kind in ('building','taxiway','runway') else 4
+    g=g.simplify(tolerance/my,preserve_topology=True)
     ring=g.coords if line else g.exterior.coords
     f=dict(id=ident,kind=kind,name='',points=[project(*p) for p in ring],holes=[],line=line)
     if not line: f['holes']=[[project(*p) for p in hole.coords] for hole in g.interiors]

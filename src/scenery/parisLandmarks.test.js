@@ -37,8 +37,12 @@ it('recognizes the regional runway surface spelling', () => {
 
 it('keeps the Invalides courtyard open beneath the dome skyline', () => {
     expect(parisContains('invalides', 0, 7, -25)).toBe(false);
-    expect(parisContains('invalides', 0, 15, -124)).toBe(true);
-    expect(parisContains('invalides', -2, 75, 112)).toBe(true);
+    // North façade, open Cour d’Honneur, and the rear kitchen courtyard.
+    expect(parisContains('invalides', 8, 15, -108)).toBe(true);
+    expect(parisContains('invalides', 4, 8, -49)).toBe(false);
+    expect(parisContains('invalides', -114, 8, 90)).toBe(false);
+    expect(parisContains('invalides', -120, 8, 68)).toBe(true);
+    expect(parisContains('invalides', -8, 75, 112)).toBe(true);
     expect(parisContains('invalides', 45, 70, 112)).toBe(false);
 });
 

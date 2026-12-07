@@ -243,24 +243,6 @@ function skin(c, alpha, duct) {
                     ],
                     chalk
                 );
-                c.fillStyle = '#d5ad50';
-                c.beginPath();
-                c.ellipse(2.82, 1.41, 0.17, 0.22, 0, 0, pi * 2);
-                c.fill();
-                c.strokeStyle = '#af853e';
-                c.lineWidth = 0.016;
-                c.stroke();
-                for (let rank = 0; rank < 4; rank++)
-                    for (let lateral = -rank; lateral <= rank; lateral += 2)
-                        fill(
-                            c,
-                            [
-                                [2.88 - rank * 0.04, 1.41 + lateral * 0.035],
-                                [2.83 - rank * 0.04, 1.39 + lateral * 0.035],
-                                [2.84 - rank * 0.04, 1.43 + lateral * 0.035]
-                            ],
-                            '#806f53'
-                        );
             } else {
                 // Both outward faces read left to right with the nose in either direction.
                 c.save();
@@ -470,6 +452,31 @@ function tail(c, alpha) {
         0.027
     );
 }
+/** Sample the insignia at its own resolution on the curved fuselage UVs.
+ * The sign of the wrap angle keeps the lettering upright on both flanks.
+ * @param {THREE.MeshStandardMaterial} material */
+function addPatrouilleBadge(material) {
+    const badge = new THREE.TextureLoader().load(
+        import.meta.env.BASE_URL + 'textures/paris/patrouille.png'
+    );
+    badge.colorSpace = THREE.SRGBColorSpace;
+    badge.anisotropy = 4;
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.patrouilleBadge = { value: badge };
+        shader.fragmentShader =
+            'uniform sampler2D patrouilleBadge;\n' +
+            shader.fragmentShader.replace(
+                '#include <map_fragment>',
+                `#include <map_fragment>
+            float angle=(vMapUv.y-.5)*6.2831853;
+            vec2 badgeUv=vec2(.5+sign(angle)*(vMapUv.x*16.-8.-2.82)/.40,
+                              .5+(1.68-abs(angle))/1.18);
+            vec4 ink=texture2D(patrouilleBadge,badgeUv);
+            diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a);`
+            );
+    };
+    material.customProgramCacheKey = () => 'alpha-jet-fuselage-badge';
+}
 /** @type {Map<string, THREE.MeshStandardMaterial>} */
 const paints = new Map();
 /** @param {boolean} alpha @param {'wing'|'belly'|'body'|'duct'|'fin'} panel */
@@ -499,6 +506,7 @@ export function parisPaint(alpha, panel) {
             mat.map = new THREE.CanvasTexture(canvas);
             mat.map.colorSpace = THREE.SRGBColorSpace;
             mat.map.anisotropy = 4;
+            if (alpha && panel === 'body') addPatrouilleBadge(mat);
         }
     }
     paints.set(key, mat);

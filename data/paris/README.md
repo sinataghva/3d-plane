@@ -13,9 +13,12 @@ python3 scripts/scenery/import-paris.py data/paris/cache/ile-de-france.osm.pbf -
 python3 scripts/scenery/import-elevation.py --paris
 python3 scripts/scenery/paris-detail.py
 python3 scripts/scenery/paris-quays.py
+python3 scripts/scenery/paris-streets.py
 ```
 
 The importer clips geometry to the playable rectangle and preserves polygon holes. A local ground image carries the fine road and roof pattern. The regional geometry represents major roads, rail, water, land cover and a subset of the building footprints. Buildings compete within spatial cells using footprint area and estimated height; denser areas have smaller cells. The palace source from the Saint-Cyr cache is available when the regional extract lacks its palace tag. The 8-, 16- and 32-column local cartographic pyramid in `public/paris-detail` carries mapped roofs, streets, footpaths and park edges. Compressed building packs preserve eligible footprints omitted from the regional skyline. The game loads nearby packs, builds small spatial batches and registers their collision footprints while resident. The navigation map reaches 1,600%. These derived cartographic and building layers use the same OpenStreetMap credits and ODbL license. Rendered geometry, building heights and collision envelopes are approximate.
+
+At low altitude, the game streams separate surfaces for mapped at-grade streets, service alleys and pedestrian paths across the region. The ODbL street mesh packs in `public/paris-detail/streets` come from the same cached OSM extract. The offline builder uses Node.js 24 and the project dependencies to fit ribbons to the terrain grid. Nearby packs fade to the regular ground image with distance.
 
 The 257 × 257 elevation grid uses cached zoom-11 Terrarium tiles. [Terrain source credits](../terrain-attribution.md) apply. Only processed assets for the selected flight are served during gameplay.
 

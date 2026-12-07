@@ -40,12 +40,12 @@ export const PARIS_LANDMARKS = [
     {
         id: 'invalides',
         name: 'Les Invalides',
-        lat: 48.85604,
-        lon: 2.31255,
+        lat: 48.85604647,
+        lon: 2.31264431,
         width: 282,
         depth: 280,
         height: 107,
-        yaw: -0.02,
+        yaw: -0.074,
         source: 'r1463538-0',
         annexes: ['w112452790-0', 'w64955027-0']
     },
@@ -146,6 +146,35 @@ const carrouselBays = [
     [-9.55, 6.1, 1.4, 4],
     [0, 13, 5.85, 4.25],
     [9.55, 6.1, 1.4, 4]
+];
+// Wing centre (x, z) and span (width, depth), in metres on the axes of
+// the Hôtel des Invalides. Fitted to the 15 courts of OSM relation 1463538.
+const invalidesWings = [
+    [0.5, -107.5, 194, 13],
+    [1, -115, 21, 7],
+    [-89.5, -50, 13, 110],
+    [90.5, -50, 13, 110],
+    [-37.5, -50, 13, 110],
+    [39.5, -50, 13, 110],
+    [-64, -49, 42, 13],
+    [65, -49, 41, 13],
+    [0, 9.5, 202, 13],
+    [-115, 15.5, 44, 9],
+    [114, 15.5, 42, 9],
+    [-132, 75.5, 12, 118],
+    [130.5, 75.5, 9, 118],
+    [-92.5, 74, 11, 113],
+    [89, 74, 9, 113],
+    [-38.5, 43, 13, 58],
+    [39.5, 43, 13, 58],
+    [-44, 103, 10, 65],
+    [47.5, 97, 13, 77],
+    [-88.5, 76, 99, 12],
+    [88, 59, 94, 10],
+    [88, 95.5, 94, 9],
+    [-88.5, 131.5, 99, 11],
+    [88, 132, 94, 10],
+    [0.5, 49, 25, 77]
 ];
 /** @param {(typeof PARIS_LANDMARKS)[number]} landmark */
 function geometry(landmark) {
@@ -709,9 +738,8 @@ function geometry(landmark) {
                         );
                 }
         };
-        for (const z of [-124, -57, 40]) wing(0, z, 266, 11);
-        for (const x of [-126, -74, -33, 33, 74, 126]) wing(x, -42, 10, 160);
-        wing(0, 74, 31, 63);
+        for (const [x, z, width, depth] of invalidesWings)
+            wing(x, z, width, depth);
         box(0, 0, domeZ, 57, 23, 55, stone);
         for (const side of [-1, 1])
             for (const x of [-19, -11, 11, 19])
@@ -977,13 +1005,13 @@ export function parisContains(id, dx, y, dz) {
             );
         if (y > 23) return radius < 22;
         if (Math.abs(localZ - 112) < 28 && x < 29) return true;
-        if (localZ > 40 && localZ < 106 && x < 15.5) return y < 20;
         return (
             y < 20.2 &&
-            ((x < 133 &&
-                [-124, -57, 40].some((z) => Math.abs(localZ - z) < 5.5)) ||
-                (Math.abs(localZ + 42) < 80 &&
-                    [33, 74, 126].some((v) => Math.abs(x - v) < 5)))
+            invalidesWings.some(
+                ([cx, cz, width, depth]) =>
+                    Math.abs(localX - cx) < width / 2 &&
+                    Math.abs(localZ - cz) < depth / 2
+            )
         );
     }
     if (id === 'defense') return x >= 32 || y >= 86 || y <= 7;

@@ -1,3 +1,4 @@
+import { createParisStreetStream } from './parisStreetStream.js';
 import { azadiLayout } from './azadiLayout.js';
 import { indexRibbon, ribbonStrips } from './groundRibbons.js';
 export { roadRibbon } from './groundRibbons.js';
@@ -230,6 +231,10 @@ function numberTexture(number) {
 export function createGroundDetail(world) {
     const group = new THREE.Group();
     group.name = 'nearby-ground-detail';
+    const streets = world.data.airfield?.includes('LFPB')
+        ? createParisStreetStream(world)
+        : null;
+    if (streets) group.add(streets.group);
     const height = createRenderedHeight(world);
     /** @type {Map<string,Tile>} */ const index = new Map();
     /** @param {number} ax @param {number} az @param {number} bx @param {number} bz @param {number} width @param {SurfaceKind} kind @param {number[]} [bridge] @param {number[][]} [corners] */
@@ -778,10 +783,12 @@ export function createGroundDetail(world) {
         update(position, quality, delta, animationDelta = 0) {
             if (disposed) return;
             waterEffects.update(animationDelta, quality);
+            streets?.update(position, quality, delta);
             clock += delta;
             scan -= delta;
             const lowRoads =
-                quality === 'low' && world.data.airfield?.includes('OIII');
+                quality === 'low' &&
+                (Boolean(streets) || world.data.airfield?.includes('OIII'));
             const settings = lowRoads
                 ? TEHRAN_LOW_ROADS
                 : (GROUND_DETAIL_PRESETS[
@@ -918,6 +925,9 @@ export function createGroundDetail(world) {
         stats() {
             return {
                 waterAnimationTime: waterEffects.uniforms.waterTime.value,
+                ...(streets && {
+                    parisStreetTiles: streets.group.children.length
+                }),
                 groundDetailTiles: cache.size,
                 groundDetailVisible: [...cache.values()].filter(
                     (t) => t.group.visible
@@ -935,6 +945,7 @@ export function createGroundDetail(world) {
             cache.clear();
             textures.forEach((t) => t.dispose());
             waterEffects.dispose();
+            streets?.dispose();
             index.clear();
         }
     };
