@@ -73,5 +73,5 @@ export function createAtlasDisplay(world) {
         }
     }
     update(0);
-    return { root, update };
+    return { root, engines: blades.map(({ mesh }) => mesh), update };
 }

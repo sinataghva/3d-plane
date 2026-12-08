@@ -220,7 +220,11 @@ export async function startApp(mission, sceneryLoading) {
     }
     const crashOverlayElement = crashOverlay;
 
-    const flightAudio = createFlightAudio();
+    const displayEngines =
+        mission.id === 'paris' ? ['alpha-jet', 'atlas-turboprop'] :
+        mission.id === 'tehran' ? ['f5'] : [];
+    const [formationEngine] = displayEngines;
+    const flightAudio = createFlightAudio(displayEngines);
 
     const capabilities = aircraftCapabilities(mission.aircraft);
     document.body.classList.toggle(
@@ -375,10 +379,9 @@ export async function startApp(mission, sceneryLoading) {
     scene.add(groundDetail.group);
     if (sceneryLoading) await sceneryLoading.paint();
 
-    const goldenCrown =
-        mission.id === 'paris' || mission.id === 'tehran'
-            ? createGoldenCrownDisplay(world, mission.id === 'paris')
-            : null;
+    const goldenCrown = formationEngine
+        ? createGoldenCrownDisplay(world, formationEngine === 'alpha-jet')
+        : null;
     if (goldenCrown) scene.add(goldenCrown.root);
     const developmentReview =
         import.meta.env.DEV &&
@@ -484,6 +487,7 @@ export async function startApp(mission, sceneryLoading) {
     };
     let crashElapsed = 0;
     let wasCrashed = false;
+    let crashSoundPending = false;
 
     const resetFlight = () => {
         goldenPlayable?.exit();
@@ -501,6 +505,7 @@ export async function startApp(mission, sceneryLoading) {
         resetPlaneState(planeState);
         crashElapsed = 0;
         wasCrashed = false;
+        crashSoundPending = false;
         crashOverlayElement.hidden = true;
         crashEffect.hide();
         machineGun?.clear();
@@ -547,6 +552,32 @@ export async function startApp(mission, sceneryLoading) {
                   }
               })
             : null;
+    const audioRight = new THREE.Vector3();
+    const audioCameraOrientation = new THREE.Quaternion();
+    if (goldenCrown && formationEngine) {
+        goldenCrown.jets.forEach(({ jet }, index) => {
+            flightAudio.trackAircraft({
+                object: jet,
+                engine: formationEngine,
+                audible: () => index !== 0 || !goldenPlayable?.active
+            });
+        });
+        flightAudio.trackAircraft({
+            object: airplane,
+            engine: 'jet',
+            audible: () =>
+                !!goldenPlayable?.active &&
+                planeState.isAirborne &&
+                !planeState.isCrashed
+        });
+    }
+    for (const engine of atlasDisplay?.engines ?? []) {
+        flightAudio.trackAircraft({
+            object: engine,
+            engine: 'atlas-turboprop',
+            audible: () => true
+        });
+    }
     if (import.meta.env.DEV && goldenCrown && goldenPlayable)
         Object.assign(window, {
             [mission.id === 'paris' ? 'patrouilleTest' : 'goldenCrownTest']: {
@@ -1152,6 +1183,7 @@ export async function startApp(mission, sceneryLoading) {
             if (!wasCrashed) {
                 crashElapsed = 0;
                 wasCrashed = true;
+                crashSoundPending = true;
                 crashOverlayElement.hidden = false;
                 const reason = document.getElementById('crash-reason');
                 if (reason)
@@ -1421,17 +1453,6 @@ export async function startApp(mission, sceneryLoading) {
             !goldenPlayable?.active && mode === 'cockpit'
         );
         machEffect?.render(mode === 'cockpit', planeState.isCrashed);
-        flightAudio.update(
-            goldenPlayable?.active ? goldenPlayable.flight : planeState,
-            keyboard,
-            experience.paused || !!goldenReview?.active || !document.hasFocus(),
-            mode === 'cockpit'
-        );
-        // Resolve this frame's pause/cockpit mix before playing the crossing cue.
-        if (machBoomPending) {
-            flightAudio.sonicBoom();
-            machBoomPending = false;
-        }
         const modeChanged = mode !== lastCameraMode;
         lastCameraMode = mode;
         if (modeChanged && goldenPlayable?.active && !photoMode.active) {
@@ -1482,6 +1503,20 @@ export async function startApp(mission, sceneryLoading) {
         const viewedState = goldenPlayable?.active
             ? goldenPlayable.flight
             : planeState;
+        camera.getWorldQuaternion(audioCameraOrientation);
+        audioRight.set(1, 0, 0).applyQuaternion(audioCameraOrientation);
+        flightAudio.update(
+            viewedState,
+            keyboard,
+            experience.paused || !!goldenReview?.active || !document.hasFocus(),
+            mode === 'cockpit',
+            { crash: crashSoundPending, right: audioRight }
+        );
+        crashSoundPending = false;
+        if (machBoomPending) {
+            flightAudio.sonicBoom();
+            machBoomPending = false;
+        }
         cockpitOverlay.update({ planeState: viewedState, cameraMode });
         if (modeChanged || timestamp - lastHudUpdate >= 100) {
             if (!goldenPlayable?.active) {

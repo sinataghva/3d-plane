@@ -7,6 +7,8 @@ import {
 } from './menuAudio.js';
 import { aircraftCapabilities, isJet } from '../aircraft/capabilities.js';
 import { synthesizeSonicBoom } from './sonicBoom.js';
+import { createNearbyAircraftAudio } from './nearbyAircraft.js';
+import { synthesizeCrash } from './crashSound.js';
 import { bombImpactGain } from './bombImpact.js';
 /** Audio mix derived from flight state; speed is metres per 60 Hz tick.
  * @param {import('../flight/physics.js').PlaneState} state */
@@ -30,8 +32,9 @@ export function flightMix(state, cockpit = false) {
     };
 }
 
-/** One persistent audio graph, with bounded loops and short event voices. */
-export function createFlightAudio() {
+/** One persistent audio graph, with bounded loops and short event voices.
+ * @param {string[]} displayEngines */
+export function createFlightAudio(displayEngines = []) {
     /** @type {AudioContext} */
     let context;
     /** @type {GainNode} */
@@ -50,10 +53,15 @@ export function createFlightAudio() {
     /** @type {AudioBuffer} */
     let boom;
     /** @type {AudioBuffer} */
+    let crashSound;
+    /** @type {AudioBuffer} */
     let shot;
     /** @type {AudioBuffer} */
     let impact;
     const loops = new Map();
+    const nearby = createNearbyAircraftAudio();
+    /** @type {Map<string, AudioBuffer>} */
+    const nearbyBuffers = new Map();
     const voices = new Set();
     const bombVoices = new Set();
     const abort = new AbortController();
@@ -112,6 +120,7 @@ export function createFlightAudio() {
                     continue;
                 }
                 loop(name, buffer, 12000);
+                nearbyBuffers.set(name, buffer);
             } catch (error) {
                 if (!disposed)
                     console.warn(
@@ -119,6 +128,16 @@ export function createFlightAudio() {
                         error
                     );
             }
+        }
+    }
+    /** @param {string} name */
+    async function loadDisplayEngine(name) {
+        try {
+            const buffer = await sample(name + '.wav');
+            if (!disposed) nearbyBuffers.set(name, buffer);
+        } catch (error) {
+            if (!disposed)
+                console.warn('Display engine could not load.', error);
         }
     }
     function unlock() {
@@ -138,6 +157,13 @@ export function createFlightAudio() {
                 .connect(master)
                 .connect(context.destination);
             impact = noise(0.35);
+            const crashData = synthesizeCrash(context.sampleRate);
+            crashSound = context.createBuffer(
+                1,
+                crashData.length,
+                context.sampleRate
+            );
+            crashSound.copyToChannel(crashData, 0);
             const boomData = synthesizeSonicBoom(context.sampleRate);
             boom = context.createBuffer(1, boomData.length, context.sampleRate);
             boom.copyToChannel(boomData, 0);
@@ -155,6 +181,7 @@ export function createFlightAudio() {
             loop('gear', motor, 1800);
             loop('fallback', noise(3), 500);
             void load();
+            for (const engine of displayEngines) void loadDisplayEngine(engine);
         }
         if (context.state !== 'running' && context.state !== 'closed')
             void context.resume().catch(() => {});
@@ -193,8 +220,7 @@ export function createFlightAudio() {
     );
     /** @param {AudioBuffer} buffer @param {number} gainValue @param {number} duration */
     function burst(buffer, gainValue, duration, rate = 1, hold = 0) {
-        if (!context || !active || preferences.muted || voices.size >= 16)
-            return;
+        if (!context || preferences.muted || voices.size >= 16) return;
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.playbackRate.value = rate;
@@ -217,6 +243,7 @@ export function createFlightAudio() {
         return source;
     }
     return {
+        trackAircraft: nearby.add,
         mount() {
             const panel = document.createElement('fieldset');
             panel.className = 'audio-settings';
@@ -241,12 +268,41 @@ export function createFlightAudio() {
                 saveAudioSettings();
             };
         },
-        /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit */
-        update(state, keyboard, paused, cockpit) {
+        /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit
+         * @param {{crash?:boolean, right?:import('three').Vector3}} options */
+        update(
+            state,
+            keyboard,
+            paused,
+            cockpit,
+            { crash = false, right } = {}
+        ) {
             if (!context) return;
-            const nextActive = !paused && !document.hidden && !state.isCrashed;
-            if ((active && !nextActive) || preferences.muted) stopVoices();
-            active = nextActive;
+            const audible =
+                !paused &&
+                !document.hidden &&
+                !preferences.muted &&
+                preferences.volume > 0;
+            if ((!audible && voices.size) || (active && state.isCrashed))
+                stopVoices();
+            active = audible && !state.isCrashed;
+            if (
+                crash &&
+                state.isCrashed &&
+                audible &&
+                context.state === 'running'
+            )
+                burst(crashSound, 1, crashSound.duration, 1, 0.65);
+            const ownEngineScale = right
+                ? nearby.update(
+                      state.position,
+                      right,
+                      active,
+                      context,
+                      filter,
+                      nearbyBuffers
+                  )
+                : 1;
             const mix = flightMix(state, cockpit);
             if (Math.abs((state.gearExtension ?? 1) - gear) > 0.00001)
                 gearSoundUntil = context.currentTime + 0.12;
@@ -267,27 +323,28 @@ export function createFlightAudio() {
                           : 1;
             ramp(
                 master.gain,
-                active && !preferences.muted
+                audible && (active || voices.size > 0)
                     ? preferences.volume * mix.cabin
                     : 0,
                 0.025
             );
             ramp(filter.frequency, mix.cutoff);
             const engine = isJet(state.aircraft) ? 'jet' : 'propeller';
+            const engineBackground = background * ownEngineScale;
             for (const [name, layer] of loops) {
                 const level =
                     name === engine
-                        ? mix.engine * background
+                        ? mix.engine * engineBackground
                         : name === 'wind'
                           ? mix.wind * background
                           : name === 'boost'
-                            ? mix.boost * background
+                            ? mix.boost * engineBackground
                             : name === 'fallback' && !loops.has(engine)
-                              ? mix.engine * background
+                              ? mix.engine * engineBackground
                               : name === 'gear' && gearMoving
                                 ? 0.5
                                 : 0;
-                ramp(layer.gain.gain, level);
+                ramp(layer.gain.gain, active ? level : 0);
                 if (name === engine)
                     ramp(layer.source.playbackRate, mix.rate, 0.25);
             }
@@ -350,7 +407,7 @@ export function createFlightAudio() {
         },
         /** @param {number} sink */
         touchdown(sink) {
-            if (context)
+            if (active)
                 burst(
                     impact,
                     Math.min(0.5, 0.15 + Math.abs(sink) * 0.04),
@@ -360,6 +417,7 @@ export function createFlightAudio() {
         dispose() {
             disposed = true;
             abort.abort();
+            nearby.dispose();
             for (const layer of loops.values()) layer.source.stop();
             for (const voice of voices) voice.stop();
             if (context) void context.close();
