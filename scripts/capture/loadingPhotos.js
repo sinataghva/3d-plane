@@ -7,15 +7,7 @@ import { Vector3 } from 'three';
  * @param {import('../../src/flight/physics.js').PlaneState} planeState
  */
 export function frameLoadingPhoto(name, camera, airplane, planeState) {
-    if (
-        [
-            'versailles-flyby',
-            'versailles-flyby-portrait',
-            'robin-card'
-        ].includes(name)
-    ) {
-        const portrait = name === 'versailles-flyby-portrait';
-        const card = name === 'robin-card';
+    if (name === 'robin-card') {
         const palace = airplane.position
             .clone()
             .add(new Vector3(80, -96, -100));
@@ -24,12 +16,12 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
         camera.fov = 49;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld(true);
-        const depth = portrait ? 18 : card ? 10.8 : 12.5;
+        const depth = 10.8;
         const height = 2 * depth * Math.tan((camera.fov * Math.PI) / 360);
         airplane.position.copy(
             camera.localToWorld(
                 new Vector3(
-                    (portrait ? 0.023 : 0.06) * height * camera.aspect,
+                    0.06 * height * camera.aspect,
                     0.09 * height,
                     -depth
                 )

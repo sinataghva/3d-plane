@@ -15,7 +15,10 @@ test('selection uses local rendered cards and switches between clean flight sess
     const backdrop = page.locator('.mission-scenes .selected img');
     await expect(backdrop).toHaveAttribute(
         'src',
-        /saint-cyr-loading\/versailles-flyby\.webp$/
+        /saint-cyr-loading\/sunset-approach\.webp$/
+    );
+    await expect(page.locator('[data-mission="saint-cyr"] .mission-photo')).toHaveAttribute(
+        'src', /previews\/saint-cyr\.png$/
     );
     await page.locator('[data-mission=paris]').click();
     await expect(backdrop).toHaveAttribute(

@@ -20,16 +20,9 @@ const SHOTS = {
             framing: 'robin-evening'
         },
         {
-            name: 'versailles-flyby',
-            visual: 'card',
-            time: 'day',
-            framing: 'versailles-flyby'
-        },
-        {
-            name: 'versailles-flyby-portrait',
-            visual: 'card',
-            time: 'day',
-            framing: 'versailles-flyby-portrait'
+            name: 'sunset-approach',
+            visual: 'robin-approach',
+            time: 'sunset'
         }
     ],
     luxeuil: [

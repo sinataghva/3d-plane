@@ -16,8 +16,7 @@ export const MISSIONS = {
         map: 'saint-cyr/map.json',
         elevation: 'saint-cyr/elevation.json',
         image: 'saint-cyr.png',
-        preview: 'versailles-flyby',
-        portraitPreview: 'versailles-flyby-portrait',
+        preview: 'sunset-approach',
         name: 'Robin DR400',
         description: 'A quiet departure, royal gardens, and room to wander.',
         traits: ['Relaxed pace', 'Gentle handling', 'Sightseeing']

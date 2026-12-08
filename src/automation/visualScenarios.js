@@ -110,6 +110,22 @@ const VISUAL_SCENARIOS = {
             isAirborne: false
         }
     },
+    'robin-approach': {
+        name: 'robin-approach',
+        cameraMode: 'cockpit',
+        plane: {
+            // Runway-relative coordinates, 420 m before the Saint-Cyr spawn.
+            position: { x: 0, y: 33.7, z: -540 },
+            yawAngle: -Math.PI / 2,
+            pitchAngle: -0.055,
+            rollAngle: -0.07,
+            speed: 1.45,
+            thrust: 0.42,
+            flapDeployment: 0.75,
+            propellerRotation: 0.38,
+            isAirborne: true
+        }
+    },
     cockpit: {
         name: 'cockpit',
         cameraMode: 'cockpit',
