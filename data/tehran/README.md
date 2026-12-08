@@ -92,7 +92,7 @@ Palace, the University of Tehran gate and Azadi Stadium. Gold full-map/minimap
 markers identify them. The Saadabad model represents the White Palace, not a
 detailed reconstruction of every building in the estate. An approximate distant
 Alborz skyline includes Damavand. The Tehran card shows the F-4 at Azadi Tower. Selecting it reveals the
-[stadium menu background](../../public/previews/tehran-loading/README.md). See [landmark references and modeling limits](LANDMARKS.md).
+stadium menu background. See the [flight preview images](../../public/previews/README.md) and [landmark references and modeling limits](LANDMARKS.md).
 
 The full map has four display levels: a 2,048-pixel-wide overview through **400%**,
 4,096-pixel-equivalent detail above **400–800%**, 8,192-pixel-equivalent detail

@@ -100,7 +100,7 @@ Run `npm run test:visual` for affected rendering, layout, or input changes. See 
 - [Regional scenery and reproduction guide](data/README.md) for [Saint-Cyr](data/saint-cyr/README.md), [Luxeuil](data/luxeuil/README.md), [Tehran](data/tehran/README.md), and [Paris](data/paris/README.md)
 - [Tehran landmarks](data/tehran/LANDMARKS.md) and [local map detail](data/tehran/MAP-DETAIL.md)
 - [Audio sources and listening checklist](public/audio/README.md)
-- Loading slideshow images and capture instructions for [Saint-Cyr](public/previews/saint-cyr-loading/README.md), [Luxeuil](public/previews/luxeuil-loading/README.md), [Tehran](public/previews/tehran-loading/README.md), and [Paris](public/previews/paris-loading/README.md)
+- [Flight preview images and capture instructions](public/previews/README.md)
 
 ## Map and terrain credits
 
