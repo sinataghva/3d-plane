@@ -53,6 +53,10 @@ export function createCockpitOverlay() {
         update({ planeState, cameraMode }) {
             const isCockpit = cameraMode.getMode() === 'cockpit';
             overlay.hidden = !isCockpit;
+            overlay.classList.toggle(
+                'has-robin-panel',
+                planeState.aircraft === 'cessna'
+            );
 
             if (!isCockpit) return;
 

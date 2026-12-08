@@ -3,9 +3,11 @@
 These WebP images are captures of the actual Saint-Cyr/Versailles game scene,
 with the HUD hidden:
 
-- `versailles.webp`: light aircraft above the palace and gardens in daylight.
-- `cockpit.webp`: a pilot's view over the airfield and surrounding town.
-- `evening.webp`: the light aircraft at Saint-Cyr at sunset.
+- `versailles.webp`: Robin DR400 above the palace and gardens in daylight.
+- `cockpit.webp`: the Robin’s left-seat view over the airfield and surrounding town.
+- `evening.webp`: the Robin at Saint-Cyr at sunset.
+
+The same capture command produces the wide and portrait menu backgrounds, `versailles-flyby.webp` and `versailles-flyby-portrait.webp`. Capture the separate mission card with `PREVIEW_ORIGIN=http://127.0.0.1:5173 node scripts/capture/capture-previews.mjs saint-cyr`.
 
 Start the development server on port 5173, install `cwebp` (libwebp), and run
 with Node.js 24:

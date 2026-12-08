@@ -1,6 +1,6 @@
 import { luxeuilBridgeProfiles } from './luxeuilBridges.js';
 import { applyBridgeClearance } from './bridgeClearance.js';
-import portalJunctions from '../../data/tehran/portal-junctions.json';
+import portalJunctions from '../../data/tehran/portal-junctions.json' with { type: 'json' };
 import { tehranLandmarks } from './tehranLandmarks.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { subtractConvex, offsetLine } from './scenerySurfaces.js';

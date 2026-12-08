@@ -4,7 +4,7 @@ For the one-click game link, basic controls, and local setup, start with the [ma
 
 An educational browser-based 3D airplane simulator built with Three.js and Vite.
 
-Choose a Cessna-style light aircraft at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, an IIAF-liveried F-4 Phantom at Tehran Mehrabad, or a Rafale C at the Paris Air Show. Explore cached, real-world-inspired scenery with arcade flight physics, three camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
+Choose a Robin DR400/140B Dauphin 4 at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, an IIAF-liveried F-4 Phantom at Tehran Mehrabad, or a Rafale C at the Paris Air Show. Explore cached, real-world-inspired scenery with arcade flight physics, three camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
 
 ## Choose your flight
 
@@ -12,7 +12,7 @@ The startup screen offers four visual cards captured from the game itself:
 
 | Experience             | Aircraft                    | Flying style                                             |
 | ---------------------- | --------------------------- | -------------------------------------------------------- |
-| Saint-Cyr · Versailles | Cessna-style light aircraft | Relaxed sightseeing, gardens and villages                |
+| Saint-Cyr · Versailles | Robin DR400/140B | Relaxed sightseeing, gardens and villages                |
 | Luxeuil · Haute-Saône  | Mirage 2000                 | Jet flight, banked turns and optional navigation circuit |
 | Tehran · Mehrabad | IIAF F-4 Phantom · Golden Crown F-5s | Jet flight, formation handoff and city/desert exploration |
 | Paris Air Show · Le Bourget | Rafale C · Patrouille de France Alpha Jets | Display flying, formation changes and sightseeing along the Seine |
@@ -272,7 +272,7 @@ This gameplay choice is not a claim that all real Phantom variants were gunless.
 The Mirage retains its cannon; the Saint-Cyr light aircraft uses blue aerobatic
 smoke.
 
-- Procedural Cessna-style light aircraft, Mirage 2000 and F-4 Phantom models
+- Procedural Robin DR400/140B, Mirage 2000 and F-4 Phantom models
 - Arcade flight physics with thrust, lift, gravity, stalls, banking, rudder, and landing behavior
 - Animated propeller and animated control surfaces for ailerons, elevator, rudder, and automatic flaps
 - Chase, cockpit, and orbit camera modes
@@ -322,7 +322,7 @@ The elevation import requires Python Pillow. The downloader fetches only missing
 source layers; preserve the cache to avoid repeated requests to public services.
 `node scripts/flight/plan-flight.mjs` generates a reproducible banked sightseeing flight
 using the actual flight physics, ending back on the runway. It saves controls to
-`tests/fixtures/flights/scenic-tour.json` for local automation testing.
+`tests/fixtures/flights/scenic-tour.json` for local automation testing. The full tour takes about five and a half minutes. When replaying it with `flyRoute`, pass the half-second stages in successive batches of at most 360.
 
 Buildings are simplified and heights are estimated where OSM has no height;
 the palace is a stylized footprint-based model. Real elevation is resampled onto
@@ -439,16 +439,17 @@ In orbit camera mode:
 ### Takeoff
 
 1. Increase thrust with **W**.
-2. Build enough runway speed.
+2. In the Saint-Cyr Robin, build to about 100 km/h.
 3. Pitch up gently with **Arrow Down**.
 4. Keep climb angle moderate so the plane does not lose too much speed.
 
 ### Flying
 
 - The plane follows its nose direction more naturally when climbing or diving.
-- Banking changes turn behavior, while rudder provides yaw control.
+- In the Robin, banking starts a turn. Pull back gently to hold altitude. At 160 km/h, a level 30° bank changes heading about 7° per second.
+- In level flight the Robin cruises near 200 km/h at 75% throttle and reaches about 220 km/h at full throttle. A full-power climb at 160 km/h gains about 4–5 m/s.
 - Gravity affects speed: climbing costs speed, diving can gain speed.
-- Low speed or high pitch can trigger stall behavior.
+- Low speed or high pitch can trigger a stall. Wings-level stall speeds for the Robin are about 100 km/h with flaps up and 90 km/h with full flaps. A steep bank raises the stall speed.
 
 ### Landing
 
@@ -632,7 +633,7 @@ flight.step({ seconds: 1 });
 flight.setControls({ pitch: 0.3 });
 flight.step({ seconds: 0.75 });
 flight.setControls({ pitch: 0 });
-flight.step({ seconds: 3 }); // airborne beyond the runway
+flight.step({ seconds: 8 }); // continue the climb
 flight.getState();
 // flight.reset();   // paused, zero throttle, back at the runway
 // flight.release(); // resume real time under keyboard/touch control

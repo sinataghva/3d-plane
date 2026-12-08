@@ -77,7 +77,7 @@ describe('flight automation', () => {
         api.setControls({ pitch: 0.3 });
         api.step({ seconds: 0.75 });
         api.setControls({ pitch: 0 });
-        const state = api.step({ seconds: 3 });
+        const state = api.step({ seconds: 8 });
         expect(state.plane.isAirborne).toBe(true);
         expect(state.plane.isCrashed).toBe(false);
         expect(state.plane.position.z).toBeGreaterThan(150);

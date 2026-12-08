@@ -5,7 +5,11 @@ import {
     updatePlanePhysics
 } from './physics.js';
 import { createInputController } from './input.js';
-import { getVerticalSpeed, getEffectiveStallSpeed } from './flightMetrics.js';
+import {
+    getVerticalSpeed,
+    getEffectiveStallSpeed,
+    STALL_SPEED
+} from './flightMetrics.js';
 import { formatHeading } from '../ui/hud.js';
 import { getActiveFlightWarning } from '../ui/warnings.js';
 
@@ -31,11 +35,11 @@ it('reports the actual altitude change, including the nose-directed flight path'
 });
 it('uses flap-adjusted stall speed consistently in warnings', () => {
     const state = createPlaneState();
-    Object.assign(state, { isAirborne: true, speed: 0.82, flapDeployment: 1 });
+    Object.assign(state, { isAirborne: true, speed: 1.14, flapDeployment: 1 });
     state.position.y = 100;
-    expect(getEffectiveStallSpeed(state)).toBeCloseTo(0.67);
+    expect(getEffectiveStallSpeed(state)).toBeCloseTo(1);
     expect(
-        getActiveFlightWarning({ planeState: state, stallSpeed: 0.85 })
+        getActiveFlightWarning({ planeState: state, stallSpeed: STALL_SPEED })
     ).toBeNull();
 });
 it('warns about terrain when pitch causes descent despite a positive lift component', () => {
@@ -48,7 +52,8 @@ it('warns about terrain when pitch causes descent despite a positive lift compon
     });
     state.position.y = 10;
     expect(
-        getActiveFlightWarning({ planeState: state, stallSpeed: 0.85 })?.label
+        getActiveFlightWarning({ planeState: state, stallSpeed: STALL_SPEED })
+            ?.label
     ).toBe('Terrain');
 });
 it('normalizes headings through multiple turns and north rounding', () => {

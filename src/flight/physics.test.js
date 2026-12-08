@@ -153,13 +153,13 @@ describe('plane physics', () => {
         const cleanState = createPlaneState();
         cleanState.position.y = 12;
         cleanState.isAirborne = true;
-        cleanState.speed = 0.75;
+        cleanState.speed = 95 / 90;
         cleanState.flapDeployment = 0;
 
         const flapState = createPlaneState();
         flapState.position.y = 12;
         flapState.isAirborne = true;
-        flapState.speed = 0.75;
+        flapState.speed = 95 / 90;
         flapState.flapDeployment = 1;
 
         update({ planeState: cleanState });
@@ -186,7 +186,7 @@ describe('plane physics', () => {
         planeState.isAirborne = true;
         planeState.speed = 1.2;
         planeState.thrust = 0.4;
-        planeState.verticalSpeed = -0.18;
+        planeState.verticalSpeed = -0.22;
 
         update({ planeState });
 
@@ -402,6 +402,8 @@ describe('plane physics', () => {
     it('can roll past the old artificial bank limit while input is held', () => {
         const planeState = createPlaneState();
         planeState.isAirborne = true;
+        planeState.position.y = 200;
+        planeState.thrust = 1;
         planeState.speed = createPlanePhysics().maxSpeed;
         planeState.pitchAngle = 0.3;
         const keyboard = createKeyboard({ arrowRight: true });

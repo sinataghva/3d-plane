@@ -30,3 +30,15 @@ test('blue smoke trails the aircraft, stops emitting when switched off, and expi
     effect.dispose();
     expect(scene.children).toHaveLength(0);
 });
+
+test('a banked Robin emits smoke from the rotating tail', () => {
+    const pivot = new THREE.Vector3(0, 0.5, 0);
+    const effect = createBlueSmoke(new THREE.Scene(), pivot);
+    const state = createPlaneState();
+    Object.assign(state, { smokeOn: true, yawAngle: 0, rollAngle: Math.PI / 2 });
+    effect.update(state, 1 / 60);
+    const tail = effect.puffs[0].position;
+    expect(tail.y - state.position.y).toBeCloseTo(pivot.y);
+    expect(tail.z - state.position.z).toBeCloseTo(0.57 - pivot.y);
+    effect.dispose();
+});

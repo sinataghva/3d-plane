@@ -405,7 +405,7 @@ export async function startApp(mission, sceneryLoading) {
     const machineGun =
         capabilities.weapon === 'gun' ? createMachineGun(scene) : null;
     const blueSmoke =
-        capabilities.weapon === 'smoke' ? createBlueSmoke(scene) : null;
+        capabilities.weapon === 'smoke' ? createBlueSmoke(scene, airplane.pivot) : null;
     const bombing =
         capabilities.weapon === 'bomb'
             ? createBombing(scene, airplane, world, (kind, distance) =>

@@ -1,6 +1,6 @@
 # Open Skies
 
-An arcade-style 3D flight simulator for your browser, built with Three.js and Vite. Fly a light aircraft at Saint-Cyr, a Mirage 2000 at Luxeuil, an IIAF F-4 or Golden Crown F-5 over Tehran, or a Rafale C or Patrouille de France Alpha Jet at the Paris Air Show.
+An arcade-style 3D flight simulator for your browser, built with Three.js and Vite. Fly a Robin DR400/140B at Saint-Cyr, a Mirage 2000 at Luxeuil, an IIAF F-4 or Golden Crown F-5 over Tehran, or a Rafale C or Patrouille de France Alpha Jet at the Paris Air Show.
 
 ## Play now
 
@@ -35,6 +35,12 @@ is rendered. Image sources and capture instructions:
 | Aircraft action | **Space** | Smoke, Fire, Drop bomb, or Maneuver button |
 
 The aircraft action toggles blue smoke at Saint-Cyr, fires the Mirage cannon while held, drops one bomb per press in the F-4, or commands formation maneuvers while leading Golden Crown or the Patrouille de France. See the [full flight guide](docs/full-reference.md#controls) for handling, landing, map, photo mode, and mobile details. The simulator uses stylized arcade physics and is not real-world flight guidance.
+
+## Saint-Cyr · Versailles
+
+Fly the Robin DR400/140B Dauphin 4 from the grass at Saint-Cyr. The outer wing panels rise from the flat inner wing. From chase or orbit, watch the ailerons, rudder, all-moving horizontal tail and automatic flaps respond in flight. The left-seat cockpit has live airspeed, altitude above terrain and attitude instruments. The ivory, blue and vermilion Open Skies paint scheme is original. The airframe draws on the [Saint-Cyr club aircraft](https://www.ac-courbevoie.com/la-flotte/f-bxrd-robin-dr400-140b-dauphin-4) and the [DR400/140B flight manual](https://aeroclubjeanbertin.fr/wp-content/uploads/2020/12/manuel-robin-dr400-140.pdf).
+
+![The original Saint-Cyr light aircraft and the Robin DR400 from the same camera angle](docs/images/robin-dr400-comparison.jpg)
 
 ## Paris Air Show
 

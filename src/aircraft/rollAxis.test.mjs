@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
 import { Vector3 } from 'three';
+import { createRobin } from './robin.js';
 import { createMirage } from './mirage.js';
 import { createPhantom } from './phantom.js';
 import { createGoldenCrown } from './goldenCrown.js';
 
 test.each([
+    ['Robin DR400', createRobin, 0.5],
     ['Mirage 2000', createMirage, 1.4],
     ['F-4E', createPhantom, 1.12],
     ['Golden Crown F-5E', createGoldenCrown, 1.64]

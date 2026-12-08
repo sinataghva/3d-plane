@@ -171,7 +171,7 @@ export function parkedGeometry(jet) {
             ? createStaticAircraft(jet)
             : jet
               ? createMirage(true)
-              : createAirplane();
+              : createAirplane(true);
     airplane.updateMatrixWorld(true);
     /** @type {THREE.BufferGeometry[]} */
     const parts = [];
@@ -181,7 +181,7 @@ export function parkedGeometry(jet) {
             ? o.geometry.toNonIndexed()
             : o.geometry.clone();
         geometry.applyMatrix4(o.matrixWorld);
-        const bakedColors = jet === true && geometry.getAttribute('color');
+        const bakedColors = typeof jet === 'boolean' && geometry.getAttribute('color');
         for (const name of Object.keys(geometry.attributes))
             if (!['position', 'normal'].includes(name))
                 geometry.deleteAttribute(name);
@@ -222,7 +222,7 @@ export function parkedGeometry(jet) {
     materials.forEach((m) => m.dispose());
     textures.forEach((t) => t.dispose());
     merged.computeBoundingBox();
-    merged.translate(0, -(merged.boundingBox?.min.y || 0) + 0.06, 0);
+    merged.translate(0, -(merged.boundingBox?.min.y || 0) + (jet === false ? 0 : 0.06), 0);
     return merged;
 }
 /** @param {import('./geography.js').Geography} world */
@@ -311,7 +311,7 @@ function createFleet(world, spots, jet) {
                     ? 'Parked Mirage 2000'
                     : 'Parked light aircraft';
         cell.forEach((p, i) => {
-            transform.position.set(p.x, height(p.x, p.z) + 0.08, p.z);
+            transform.position.set(p.x, height(p.x, p.z) + (jet === false ? 0.04 : 0.08), p.z);
             transform.rotation.set(0, p.yaw, 0);
             transform.updateMatrix();
             mesh.setMatrixAt(i, transform.matrix);

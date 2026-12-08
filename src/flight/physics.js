@@ -8,9 +8,12 @@ import {
 import * as THREE from 'three';
 import {
     GROUND_LEVEL,
+    INTERNAL_SPEED_TO_KMH,
+    ROBIN_METERS_PER_TICK,
     STALL_SPEED,
     FLAP_STALL_REDUCTION,
-    PITCH_PATH_FACTOR,
+    getRobinPitchPathSpeed,
+    getVerticalSpeed,
     getEffectiveStallSpeed
 } from './flightMetrics.js';
 
@@ -86,7 +89,6 @@ import {
  * @property {number} verticalDamping
  * @property {number} maxClimbRate
  * @property {number} maxSinkRate
- * @property {number} pitchPathFactor
  * @property {number} gravitySpeedFactor
  * @property {number} gravity
  * @property {number} minTakeoffSpeed
@@ -210,39 +212,38 @@ function moveTowards(current, target, maximumDelta) {
 export function createPlanePhysics() {
     return {
         acceleration: 0.05,
-        maxSpeed: 2,
+        maxSpeed: 220 / INTERNAL_SPEED_TO_KMH,
         thrustChangeRate: 0.01,
         minThrust: 0,
         maxThrust: 1,
         friction: 0.01,
-        airDrag: 0.012,
-        pitchDrag: 0.016,
+        airDrag: 0.00836,
+        pitchDrag: 0.006,
         rollDrag: 0.004,
         pitchSpeed: 0.012,
         liftFactor: 0.014,
-        neutralLiftFactor: 0.27,
-        liftPitchFactor: 2.2,
-        flapLiftFactor: 0.2,
+        neutralLiftFactor: 0.211,
+        liftPitchFactor: 1.7,
+        flapLiftFactor: 0.6,
         flapDrag: 0.001,
         flapDeploySpeed: 1.25,
         flapApproachAltitude: 35,
         flapApproachSpeed: 1.35,
         flapChangeRate: 0.035,
         flapStallReduction: FLAP_STALL_REDUCTION,
-        verticalDamping: 0.965,
+        verticalDamping: 0.9,
         maxClimbRate: 0.24,
         maxSinkRate: 0.26,
-        pitchPathFactor: PITCH_PATH_FACTOR,
-        gravitySpeedFactor: 0.095,
+        gravitySpeedFactor: 0.13,
         gravity: 0.018,
-        minTakeoffSpeed: 1.5,
+        minTakeoffSpeed: 100 / INTERNAL_SPEED_TO_KMH,
         takeoffThreshold: 0.1,
         stallSpeed: STALL_SPEED,
         stallPitchAngle: 0.44,
         controlAuthoritySpeed: 1.1,
         rotationSpeed: 0.02,
-        rollSpeed: 0.05,
-        rollRecoverySpeed: 0.018,
+        rollSpeed: 0.022,
+        rollRecoverySpeed: 0.009,
         pitchRecoverySpeed: 0.006,
         crashSinkSpeed: 0.18,
         crashPitchAngle: 0.85,
@@ -323,7 +324,9 @@ export function updatePlanePhysics({
         planeState.speed *
         planeState.speed;
     const rollingDrag = planeState.isAirborne ? 0 : planePhysics.friction;
-    const thrustAcceleration = planePhysics.acceleration * planeState.thrust;
+    const throttle = planeState.thrust;
+    const thrustAcceleration =
+        planePhysics.acceleration * throttle * (1 + 0.8 * (1 - throttle));
     planeState.speed = Math.max(
         0,
         planeState.speed +
@@ -409,33 +412,13 @@ export function updatePlanePhysics({
               0,
               1
           );
-    const rudderTurnRate =
-        rudderInput * planePhysics.rotationSpeed * yawAuthority * frameScale;
-    const bankTurnRate =
-        -planeState.rollAngle *
-        planePhysics.rotationSpeed *
-        0.9 *
-        airspeedAuthority *
-        frameScale;
-    planeState.yawAngle += rudderTurnRate + bankTurnRate;
-
-    const orientation = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(
-            planeState.rollAngle,
-            planeState.yawAngle,
-            planeState.pitchAngle,
-            'YZX'
-        )
-    );
-    const forwardVector = new THREE.Vector3(1, 0, 0).applyQuaternion(
-        orientation
-    );
-
     if (planeState.isAirborne) {
         planeState.speed = Math.max(
             0,
             planeState.speed -
-                forwardVector.y * planePhysics.gravitySpeedFactor * frameScale
+                Math.sin(planeState.pitchAngle) *
+                    planePhysics.gravitySpeedFactor *
+                    frameScale
         );
     }
 
@@ -448,6 +431,26 @@ export function updatePlanePhysics({
     );
     planeState.lift =
         liftSpeedFactor * planePhysics.liftFactor * pitchLiftFactor;
+    const bank = planeState.rollAngle;
+    const speedMs = (planeState.speed * INTERNAL_SPEED_TO_KMH) / 3.6;
+    // Horizontal lift curves the flight path. A gentle pull increases lift
+    // and offsets the loss of vertical support in a sustained bank.
+    const damping = planePhysics.verticalDamping;
+    const pitchLift =
+        (getRobinPitchPathSpeed(planeState) * (1 - damping)) / damping;
+    const loadFactor = THREE.MathUtils.clamp(
+        (planeState.lift + pitchLift) / planePhysics.gravity,
+        0,
+        2
+    );
+    const bankRate = planeState.isAirborne
+        ? (9.81 * Math.sin(bank) * loadFactor) / Math.max(20, speedMs)
+        : 0;
+    const rudderRate = planeState.isAirborne
+        ? 0.003
+        : planePhysics.rotationSpeed;
+    planeState.yawAngle +=
+        (rudderInput * rudderRate * yawAuthority - bankRate / 60) * frameScale;
     const effectiveStallSpeed = getEffectiveStallSpeed(
         planeState,
         planePhysics.stallSpeed,
@@ -470,9 +473,11 @@ export function updatePlanePhysics({
             ? planePhysics.gravity * 1.6
             : 0;
         planeState.verticalSpeed +=
-            (planeState.lift - planePhysics.gravity - stallPenalty) *
+            (planeState.lift * Math.cos(bank) -
+                planePhysics.gravity -
+                stallPenalty) *
             frameScale;
-        planeState.verticalSpeed *= planePhysics.verticalDamping;
+        planeState.verticalSpeed *= planePhysics.verticalDamping ** frameScale;
         planeState.verticalSpeed = THREE.MathUtils.clamp(
             planeState.verticalSpeed,
             -planePhysics.maxSinkRate,
@@ -484,20 +489,24 @@ export function updatePlanePhysics({
         planeState.isStalling = false;
     }
 
-    if (planeState.speed > 0) {
-        planeState.position.x +=
-            forwardVector.x * planeState.speed * frameScale;
-        planeState.position.z +=
-            forwardVector.z * planeState.speed * frameScale;
-    }
+    const totalVerticalSpeed = getVerticalSpeed(planeState);
+    const airspeed = planeState.speed * ROBIN_METERS_PER_TICK;
+    const horizontalDistance =
+        Math.sqrt(
+            Math.max(
+                0,
+                airspeed * airspeed - totalVerticalSpeed * totalVerticalSpeed
+            )
+        ) *
+        frameScale *
+        Math.sign(Math.cos(planeState.pitchAngle));
+    planeState.position.x += Math.cos(planeState.yawAngle) * horizontalDistance;
+    planeState.position.z -= Math.sin(planeState.yawAngle) * horizontalDistance;
 
     groundLevel = terrainGround(planeState.position.x, planeState.position.z);
     if (!planeState.isAirborne) planeState.position.y = groundLevel;
 
     if (planeState.isAirborne) {
-        const pathVerticalSpeed =
-            forwardVector.y * planeState.speed * planePhysics.pitchPathFactor;
-        const totalVerticalSpeed = planeState.verticalSpeed + pathVerticalSpeed;
         planeState.position.y += totalVerticalSpeed * frameScale;
 
         if (planeState.position.y <= groundLevel) {

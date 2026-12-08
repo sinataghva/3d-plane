@@ -374,7 +374,7 @@ export function createExperience({
                     ? 'Circuit complete. Keep exploring or select another guide.'
                     : isJet(planeState.aircraft)
                       ? 'Set full thrust; hold W for afterburner. At 260 km/h gently pitch up, then retract gear (G). Mobile: full slider + hold boost.'
-                      : 'Set full thrust, build speed to 135 km/h, then gently pitch up (↓ or pull the stick).';
+                      : 'Set full thrust, build speed to 100 km/h, then gently pitch up (↓ or pull the stick).';
             } else if (guide.value === 'takeoff') {
                 hint =
                     'You’re flying! Ease pitch as you climb. Bank to turn; release to level your wings. Explore as long as you like.';

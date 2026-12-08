@@ -7,6 +7,53 @@ import { Vector3 } from 'three';
  * @param {import('../../src/flight/physics.js').PlaneState} planeState
  */
 export function frameLoadingPhoto(name, camera, airplane, planeState) {
+    if (
+        [
+            'versailles-flyby',
+            'versailles-flyby-portrait',
+            'robin-card'
+        ].includes(name)
+    ) {
+        const portrait = name === 'versailles-flyby-portrait';
+        const card = name === 'robin-card';
+        const palace = airplane.position
+            .clone()
+            .add(new Vector3(80, -96, -100));
+        camera.position.copy(palace).add(new Vector3(-300, 83, 80));
+        camera.lookAt(palace);
+        camera.fov = 49;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        const depth = portrait ? 18 : card ? 10.8 : 12.5;
+        const height = 2 * depth * Math.tan((camera.fov * Math.PI) / 360);
+        airplane.position.copy(
+            camera.localToWorld(
+                new Vector3(
+                    (portrait ? 0.023 : 0.06) * height * camera.aspect,
+                    0.09 * height,
+                    -depth
+                )
+            )
+        );
+        airplane.quaternion.copy(camera.quaternion);
+        airplane.rotateZ(0.06);
+        airplane.rotateX(0.57);
+        airplane.rotateY(-0.65);
+        return;
+    }
+    if (name === 'robin-evening') {
+        const target = airplane.position.clone();
+        target.y += 0.5;
+        camera.position
+            .copy(target)
+            .add(
+                new Vector3(-8.2, 2.4, 8).applyQuaternion(airplane.quaternion)
+            );
+        camera.lookAt(target);
+        camera.fov = 38;
+        camera.updateProjectionMatrix();
+        return;
+    }
     if (name === 'phantom-azadi') {
         // Put the Phantom above the arch, inside the portrait crop.
         airplane.rotateX(0.58);

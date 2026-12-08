@@ -4,10 +4,12 @@ export const SMOKE_LIFETIME = 8;
 export const SMOKE_SOLID_TIME = 2;
 const EMISSION_INTERVAL = 1 / 60;
 const MAX_PUFFS = 512;
-const EMITTER_OFFSET = new THREE.Vector3(-3.2, 0.15, 0);
+const EMITTER_OFFSET = new THREE.Vector3(-3.54, 0.57, 0);
 
-/** @param {THREE.Scene} scene */
-export function createBlueSmoke(scene) {
+/** @param {THREE.Scene} scene @param {THREE.Vector3|null} [aircraftPivot] */
+export function createBlueSmoke(scene, aircraftPivot = null) {
+    const pivot = aircraftPivot ?? new THREE.Vector3();
+    const tailOffset = EMITTER_OFFSET.clone().sub(pivot);
     const positions = new Float32Array(MAX_PUFFS * 3);
     const colors = new Float32Array(MAX_PUFFS * 4);
     const geometry = new THREE.BufferGeometry();
@@ -79,8 +81,9 @@ export function createBlueSmoke(scene) {
                     );
                 }
                 emitter
-                    .copy(EMITTER_OFFSET)
+                    .copy(tailOffset)
                     .applyQuaternion(quaternion)
+                    .add(pivot)
                     .add(
                         new THREE.Vector3(
                             planeState.position.x,

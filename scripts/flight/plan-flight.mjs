@@ -24,15 +24,15 @@ const waypoints = [
     { x: world.spawn.x + fx * 1500, z: world.spawn.z + fz * 1500, y: 150 },
     { x: 2500, z: 400, y: 150 },
     { x: 3000, z: -1300, y: 150 },
-    { x: -2000, z: -1800, y: 45 },
-    { ...approach, y: 18 },
+    { x: -3900, z: -2450, y: 95 },
+    { ...approach, y: 60 },
     { x: world.spawn.x + fx * 250, z: world.spawn.z + fz * 250, y: 0 }
 ];
 let waypoint = 0,
     peak = 0,
     landed = false,
     minPalace = Infinity;
-for (let step = 0; step < 500; step++) {
+for (let step = 0; step < 1100; step++) {
     const time = step * 0.5,
         target = waypoints[waypoint];
     const distance = Math.hypot(
@@ -80,7 +80,7 @@ for (let step = 0; step < 500; step++) {
     const wanted = clamp((targetY - state.position.y) * 0.22, -4, 10);
     const pitchTarget = clamp(0.04 + (wanted - vs) * 0.018, -0.12, 0.25);
     let pitch = clamp((pitchTarget - state.pitchAngle) * 2, -0.5, 0.5);
-    let throttle = final ? 0.72 : 1;
+    let throttle = 1;
     if (time < 1) {
         pitch = 0;
         roll = 0;
@@ -90,17 +90,17 @@ for (let step = 0; step < 500; step++) {
         roll = 0;
     }
     if (final) {
-        throttle = 1;
+        throttle = 0.48;
         const desired = clamp((targetY - state.position.y) * 0.2, -4, 4);
-        const trim = -0.04;
+        const trim = 0.035;
         pitch = clamp(
             (trim + (desired - vs) * 0.012 - state.pitchAngle) * 2,
             -0.3,
             0.3
         );
-        if (getAltitude(state) < 8) {
-            throttle = 0.75;
-            pitch = clamp((0.12 - state.pitchAngle) * 2, -0.3, 0.3);
+        if (getAltitude(state) < 6) {
+            throttle = 0.5;
+            pitch = clamp((0.075 - state.pitchAngle) * 2, -0.3, 0.3);
         }
     }
     if (time > 10 && !state.isAirborne) {
@@ -156,4 +156,7 @@ console.log({
     state,
     seconds: stages.length * 0.5
 });
+if (state.isCrashed || !landed || state.speed > 0 ||
+    !world.onRunway(state.position.x, state.position.z) || minPalace >= 100)
+    throw new Error('Tour must pass the palace and stop on the departure runway.');
 fs.writeFileSync('tests/fixtures/flights/scenic-tour.json', JSON.stringify(stages));

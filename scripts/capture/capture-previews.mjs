@@ -14,7 +14,7 @@ try {
         ? [process.argv[2]]
         : ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
         await page.goto(
-            `${process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5174'}/3d-plane/?mission=${mission}&visual=card`
+            `${process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5174'}/3d-plane/?mission=${mission}&visual=card${mission === 'saint-cyr' ? '&loadingPhoto=robin-card' : ''}`
         );
         await page.waitForSelector('html[data-visual-ready=true]', {
             timeout: 60000,

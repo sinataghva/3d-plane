@@ -140,7 +140,7 @@ export function updateCamera({
                     (airplane.userData.jet ? 3.5 : 2.14),
                 airplane.userData.cockpitPosition?.[1] ??
                     (airplane.userData.jet ? 2.1 : 1.03),
-                0
+                airplane.userData.cockpitPosition?.[2] ?? 0
             )
             .applyQuaternion(airplane.quaternion);
         camera.position.copy(airplane.position).add(offset);
@@ -157,9 +157,10 @@ export function updateCamera({
         lookTarget
             .set(
                 airplane.userData.jet ? 20 : 12,
-                airplane.userData.cockpitPosition?.[1] ??
-                    (airplane.userData.jet ? 2.1 : 0.92),
-                0
+                (airplane.userData.cockpitPosition?.[1] ??
+                    (airplane.userData.jet ? 2.1 : 0.92)) -
+                    (airplane.userData.cockpitLookDown ?? 0),
+                airplane.userData.cockpitPosition?.[2] ?? 0
             )
             .applyQuaternion(airplane.quaternion)
             .add(airplane.position);

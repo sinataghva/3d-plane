@@ -103,6 +103,8 @@ test('takeoff bounce is not reported as a landing and cockpit guide clears gauge
     await page.locator('#close-settings').click();
     await expect(page.locator('#cockpit-overlay')).toBeVisible();
     const hint = await page.locator('#guide-card').boundingBox();
-    const gauges = await page.locator('.cockpit-instruments').boundingBox();
-    expect(hint.y + hint.height).toBeLessThan(gauges.y);
+    // The Robin’s analog panel occupies the lower part of the rendered cockpit.
+    await expect(page.locator('.cockpit-instruments')).toBeHidden();
+    await expect(page.locator('.cockpit-reticle')).toBeHidden();
+    expect(hint.y + hint.height).toBeLessThan(page.viewportSize().height * 0.65);
 });

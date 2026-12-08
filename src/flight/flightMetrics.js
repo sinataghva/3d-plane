@@ -3,9 +3,15 @@ import { groundLevel } from '../scenery/geography.js';
 export const GROUND_LEVEL = 0.5;
 export const INTERNAL_SPEED_TO_KMH = 90;
 export const INTERNAL_VERTICAL_SPEED_TO_MS = 60;
-export const STALL_SPEED = 0.85;
-export const FLAP_STALL_REDUCTION = 0.18;
-export const PITCH_PATH_FACTOR = 0.22;
+// Robin speed is stored in arcade units. World positions are in metres.
+export const ROBIN_METERS_PER_TICK = INTERNAL_SPEED_TO_KMH / 3.6 / 60;
+export const STALL_SPEED = 100 / INTERNAL_SPEED_TO_KMH;
+export const FLAP_STALL_REDUCTION = 10 / INTERNAL_SPEED_TO_KMH;
+/** Pitch-directed contribution to the Robin's flight path, in metres per tick.
+ * @param {import('./physics.js').PlaneState} state */
+export function getRobinPitchPathSpeed(state) {
+    return Math.sin(state.pitchAngle) * state.speed * 0.14;
+}
 
 /** @param {import('./physics.js').PlaneState} state */
 export function getVerticalSpeed(state) {
@@ -13,7 +19,7 @@ export function getVerticalSpeed(state) {
         return state.isAirborne && !state.isCrashed ? state.verticalSpeed : 0;
     return state.isAirborne && !state.isCrashed
         ? state.verticalSpeed +
-              Math.sin(state.pitchAngle) * state.speed * PITCH_PATH_FACTOR
+              getRobinPitchPathSpeed(state) * Math.cos(state.rollAngle)
         : 0;
 }
 
@@ -24,7 +30,13 @@ export function getEffectiveStallSpeed(
     flapReduction = FLAP_STALL_REDUCTION
 ) {
     if (isJet(state.aircraft)) return 0.92;
-    return stallSpeed - state.flapDeployment * flapReduction;
+    const wingsLevel = stallSpeed - state.flapDeployment * flapReduction;
+    // Coordinated-turn load raises stall speed. Limit it to 2 g for arcade rolls.
+    const verticalLiftFraction = Math.max(
+        0.5,
+        Math.abs(Math.cos(state.rollAngle))
+    );
+    return wingsLevel / Math.sqrt(verticalLiftFraction);
 }
 
 /** @param {import('./physics.js').PlaneState} state */

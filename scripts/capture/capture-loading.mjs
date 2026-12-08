@@ -13,7 +13,24 @@ const SHOTS = {
     'saint-cyr': [
         { name: 'versailles', visual: 'card', time: 'day' },
         { name: 'cockpit', visual: 'cockpit', time: 'day' },
-        { name: 'evening', visual: 'orbit', time: 'sunset' }
+        {
+            name: 'evening',
+            visual: 'orbit',
+            time: 'sunset',
+            framing: 'robin-evening'
+        },
+        {
+            name: 'versailles-flyby',
+            visual: 'card',
+            time: 'day',
+            framing: 'versailles-flyby'
+        },
+        {
+            name: 'versailles-flyby-portrait',
+            visual: 'card',
+            time: 'day',
+            framing: 'versailles-flyby-portrait'
+        }
     ],
     luxeuil: [
         { name: 'mirage-countryside', visual: 'card', time: 'day' },
@@ -54,10 +71,11 @@ try {
             const query = shot.visual
                 ? `visual=${shot.visual}&time=${shot.time}`
                 : 'goldenCrown=review';
-            const framing =
-                ['luxeuil', 'tehran'].includes(mission) && shot.visual
-                    ? '&loadingPhoto=' + shot.name
-                    : '';
+            const framing = shot.framing
+                ? '&loadingPhoto=' + shot.framing
+                : ['luxeuil', 'tehran'].includes(mission) && shot.visual
+                  ? '&loadingPhoto=' + shot.name
+                  : '';
             await page.goto(
                 `${origin}/3d-plane/?mission=${mission}&${query}${framing}`
             );

@@ -18,7 +18,7 @@ export const MISSIONS = {
         image: 'saint-cyr.png',
         preview: 'versailles-flyby',
         portraitPreview: 'versailles-flyby-portrait',
-        name: 'Light aircraft',
+        name: 'Robin DR400',
         description: 'A quiet departure, royal gardens, and room to wander.',
         traits: ['Relaxed pace', 'Gentle handling', 'Sightseeing']
     },

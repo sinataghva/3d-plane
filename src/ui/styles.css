@@ -401,6 +401,11 @@ kbd {
     pointer-events: none;
 }
 
+.cockpit-overlay.has-robin-panel .cockpit-instruments,
+.cockpit-overlay.has-robin-panel .cockpit-reticle {
+    display: none;
+}
+
 .cockpit-overlay[hidden] {
     display: none;
 }
