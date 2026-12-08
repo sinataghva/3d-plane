@@ -17,7 +17,7 @@ node scripts/capture/capture-loading.mjs saint-cyr
 ```
 
 `PREVIEW_ORIGIN` overrides the local server origin. Omit the scenario argument
-to capture all three destinations. Captures use a 1600 × 900 viewport and WebP
+to capture all four destinations. Captures use a 1600 × 900 viewport and WebP
 quality 82. No external artwork or geographic downloads are used.
 
 Map imagery derives from **© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)**,

@@ -78,7 +78,7 @@ air density, temperature and engine performance do not currently vary with altit
 - **Space** fires the visual-only rapid cannon (touch: Fire). Jet tracers and
   brief muzzle flashes use a bounded pool, with gunfire audio when sound is enabled.
 - **P** or the settings icon opens a paused menu for camera, graphics, guides,
-  restart and changing flight. Close with P, Esc or × to resume. **C** still
+  restart and changing flight. Close with P, Esc or × to resume. **V**
   cycles cameras directly. Desktop jet buttons are hidden; Mach, G and gear/
   brake/afterburner status appear in Flight Data.
 - Optional **Circuit challenge** adds four map waypoints and navigation hints.
@@ -363,6 +363,29 @@ At runtime, the browser loads processed map, elevation and POI assets from the
 game's own website, never from map providers. Higher-detail map and ground tiles
 are generated locally from those assets. Repository source caches are not a
 browser offline cache; the app does not provide offline caching.
+
+## Golden Crown model study
+
+Open the standalone [F-5E garage](https://sinataghva.github.io/3d-plane/golden-crown.html), or [preview it locally](http://127.0.0.1:5173/3d-plane/golden-crown.html) with the development server running. Drag to orbit, scroll to zoom, choose side, upper, or underside views, toggle the landing gear, or select aircraft 1–6 to inspect both English and Persian tail numbers. The procedural Three.js model lives in `src/aircraft/goldenCrown.js`; it is shared by the ambient show and playable leader flight inside the Mehrabad scenario. The garage is included in the production build at its own shareable URL; it is not linked from the game menu.
+
+The airframe is refined against [USAF F-5E photographs](<https://commons.wikimedia.org/wiki/File:Northrop_F-5E_(SN_72-01401)_061006-F-1234S-066.jpg>). The livery is an original interpretation informed by user-supplied Golden Crown plan and model images (using the HA3397 multi-view sheet for the distinct upper/lower paint and English/Persian side markings), [IIAF historical photographs](https://commons.wikimedia.org/wiki/File:6_Imperial_Iranian_Air_Force_F-5Es_in_an_arobatic_exhibit.jpg) and [Fred Shammas's Golden Crown F-5E model](https://www.arcair.com/Gal3/2301-2400/Gal2339-F-5-Shammas/00.shtm). Geometry and paint are procedural. The Pahlavi crown decal uses the supplied reference artwork; its source note is in the [crown artwork credits](../public/textures/golden-crown/README.md).
+
+## Fly Golden Crown at Mehrabad
+
+The Tehran F-4 mission includes six Golden Crown F-5Es with individual tail numbers and matching serials from the supplied decal reference: 1 → 3-7099, 2 → 3-7015, 3 → 3-7046, 4 → 3-7078, 5 → 3-7079, 6 → 3-7136. Serials use Latin digits on the English side and Persian digits on the Persian side. Their four-minute, continuously looping routine includes a formation arrival, coordinated turn, mirrored solo looping breaks with outward exits, opposed 360° rolls by two of the core four while the other two fly level, upright/inverted solo pair, rejoin, gear-down pass with lights, and departure. Smoke follows each aircraft's recent path as continuous, soft-edged trails that stay attached to the exhausts, widen, and fade with age. The default stylized smoke uses green on the left, white in the centre and red on the right (two jets per colour); choose **Smoke → White** in review for neutral smoke. The flag-colour smoke is an artistic addition, not a historical claim. Choreography is inspired by the [Manoto Golden Crown documentary](https://www.youtube.com/watch?v=1umNa1gHjb4&t=2214s) and supplied archival stills; timing, spacing and routes are authored for the game, not an exact historical reconstruction.
+
+Choose **Fly Golden Crown** in the Mehrabad flight to take control of leader **#1 at its current position and speed**. The same five wingmen follow you; solos already performing a maneuver finish it and then rejoin. There is no separate main-menu scenario or player-facing video timeline.
+
+- **Space** releases the two solos when the formation is settled, level, and at a suitable speed/altitude. While they are away, each fresh press commands one full outward opposed roll by two core wingmen (left counterclockwise, right clockwise when viewed from behind), about **2.5 seconds** per roll. Each roll follows a continuous shallow arc: the pair rise as they rotate, then descend through the second half and meet formation altitude as the rotation finishes. Another press queues another roll; holding Space does not repeat it. Mobile has a **Maneuver** button and a speed slider.
+- **W/S** changes the F-5's target speed; arrows and **A/D** retain pitch, bank, and rudder controls. **V** cycles chase, cockpit, and orbit views, with a temporary camera-view toast in F-5 mode (also shown when using the mobile camera button). Temporary toasts explain when to hold steady or adjust speed. Every rejected Space press or maneuver tap shows the current blocking reason again, even if its earlier toast has faded. Temporary prompts explain when to press **Space** for maneuvers; no permanent desktop maneuver button is shown. On mobile, the maneuver action replaces bomb/fire. A **Return to F-4** button beside the camera controls returns control to the Phantom. **Fly Golden Crown** uses the same position, and Photo mode remains available while flying the F-5. The radar and world map show all six Golden Crown aircraft in both F-4 and F-5 modes; the radar follows the controlled aircraft at the usual jet scale. The large yellow marker always represents the F-4, and the six small blue markers represent the F-5s. Radar and Flight Data keep the same positions in both modes. Smoke is always on for all six aircraft; Space never toggles it.
+- Solos automatically intercept your moving formation. Keep a reasonable speed and heading to help them return. New rolls are unavailable once solos start rejoining; accepted rolls finish before the solos close into their slots.
+- **Return to F-4** restores control of the F-4 wherever it has reached. An unattended airborne F-4 maintains its handoff speed and direction, with terrain/obstacle checks; a parked F-4 stays parked. The same F-5 team regroups and flies a connecting leg back into its scripted show, without teleporting. You can take control again during that return.
+
+The F-5 uses arcade aerobatic handling with bounded follower acceleration and catch-up speed. It is an airborne leader experience; coordinated takeoffs/landings, guidance gates, actual-flight replay, and video export are not included. Local terrain detail follows the controlled aircraft. Aircraft geometry/materials are shared and batched; smoke keeps a bounded history across control handoffs and has fewer samples on low graphics quality. Clouds and smoke share camera-depth layers. Settings/photo pause and a hidden tab pause the active simulation. Native phone performance still requires device testing.
+
+### Development / filming viewer
+
+With the development server running, [the dedicated display review URL](http://127.0.0.1:5173/3d-plane/?mission=tehran&goldenCrown=review) retains the scripted viewer: play/pause, seeking, one-second stepping, maneuver selection, aerial/solo/ground views, white or tricolour smoke, and collapsible controls. It starts paused and holds the F-4 while reviewing. This viewer has no entry in the normal game UI; its code is excluded from production, where the legacy query parameter does not enable it.
 
 ## Getting Started
 
@@ -890,8 +913,8 @@ Flight Data displays the full instrument panel; neither radar layout has heading
 
 ### Audio
 
-All three aircraft use locally bundled CC0 engine sounds: the light aircraft
-uses the propeller sample, while the Mirage and Phantom share the jet sample.
+All aircraft use locally bundled CC0 engine sounds. The Robin uses the propeller sample.
+The Mirage, Phantom, Rafale and both display teams share the jet sample.
 Only the Mirage has gunfire effects and audio. The Saint-Cyr aircraft emits
 blue smoke instead, while the Phantom drops bombs. Wind, touchdown,
 afterburner, and gear-motion sounds are also generated. Engine pitch and volume

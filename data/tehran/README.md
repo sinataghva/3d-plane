@@ -2,6 +2,9 @@
 
 Tehran · Mehrabad is a locally cached flight region with a playable IIAF-liveried
 F-4 Phantom, city and desert scenery, landmarks, parked aircraft and road traffic.
+During flight, **Fly Golden Crown** hands control to the leader of the six F-5Es.
+[Formation controls and display notes](../../docs/full-reference.md#fly-golden-crown-at-mehrabad)
+
 Gameplay loads bundled assets from the game's own website, without calls to
 external map or elevation APIs. Source caches are preserved in the repository;
 they are distinct from the player's browser cache. Network access is needed to
@@ -68,7 +71,7 @@ reloading, and disappears if the impact is off-screen or no intersection is foun
 impacts create large arcade fire-to-smoke effects lasting six simulation seconds;
 water impacts create splashes and lingering ripples, and
 neither causes damage or destruction. All motion, prediction and effects are
-local, with bounded work and resources. See [bomb controls and limits](../../README.md#f-4-phantom--iiaf).
+local, with bounded work and resources. See [bomb controls and limits](../../docs/full-reference.md#f-4e-phantom--iiaf).
 
 Eight static F-5 Tigers occupy mapped military apron way 28670023. Three generic
 Airbus-style airliners occupy civilian apron ways 1044518738 and 1044507318.
@@ -88,8 +91,8 @@ Milad Tower, Golestan Palace, Tabiat Bridge, Saadabad's White Palace, Niavaran
 Palace, the University of Tehran gate and Azadi Stadium. Gold full-map/minimap
 markers identify them. The Saadabad model represents the White Palace, not a
 detailed reconstruction of every building in the estate. An approximate distant
-Alborz skyline includes Damavand. The menu image is an actual F-4/Azadi scene
-capture. See [landmark references and modeling limits](LANDMARKS.md).
+Alborz skyline includes Damavand. The Tehran card shows the F-4 at Azadi Tower. Selecting it reveals the
+[stadium menu background](../../public/previews/tehran-loading/README.md). See [landmark references and modeling limits](LANDMARKS.md).
 
 The full map has four display levels: a 2,048-pixel-wide overview through **400%**,
 4,096-pixel-equivalent detail above **400–800%**, 8,192-pixel-equivalent detail
@@ -104,7 +107,7 @@ are no live map-service requests. See [map rendering and data notes](MAP-DETAIL.
 The 3D ground retains its 4,096-pixel-wide regional texture (about 12.4 m/pixel),
 with locally generated, label-free 8,192 intermediate detail (~6.2 m/pixel)
 and 16,384 close detail (~3.1 m/pixel) near the aircraft on Balanced and High.
-See the [three-level distance table](../../README.md#tehran-ground-detail-levels). Its altitude/distance transitions are
+See the [three-level distance table](../../docs/full-reference.md#tehran-ground-detail-levels). Its altitude/distance transitions are
 independent of map zoom. Low uses only the regional texture. Roads, waterways and
 land-cover boundaries become sharper; terrain geometry and source coverage do not change.
 
@@ -125,7 +128,7 @@ resident completed tiles. Preparation resumes across frames with a 2 ms target;
 individual steps can exceed it. Completed geometry and terrain cuts become
 visible together. Distant roads retain their original appearance. Geometry uses
 estimated heights and generic entrances; aircraft/bomb collision is unchanged.
-See [structure behavior and limits](../../README.md#tehran-bridges-and-tunnel-entrances).
+See [structure behavior and limits](../../docs/full-reference.md#tehran-bridges-and-tunnel-entrances).
 Birds are not enabled.
 
 ## Rendering and performance

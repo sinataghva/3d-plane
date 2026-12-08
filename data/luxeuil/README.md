@@ -3,7 +3,7 @@
 - `map.json`: projected and simplified OSM geometry, **© OpenStreetMap
   contributors**, [ODbL 1.0](https://www.openstreetmap.org/copyright).
 - `elevation.json`: 257 × 257 resampled Terrain Tiles heights. Source URLs are
-  embedded; provider credits and licenses are in `../terrain-attribution.md`.
+  embedded; provider credits and licenses are in the [elevation attribution](../terrain-attribution.md).
 - `cache/`: 21 original successful Overpass responses and nine original zoom-11
   Terrarium PNG tiles. The five building areas overlap only at their boundaries;
   import deduplicates OSM element identifiers. Dense queries were split to avoid
@@ -31,6 +31,8 @@ python3 scripts/scenery/import-elevation.py --luxeuil
 
 Pillow is needed for elevation import. The merged `cache/osm.json.gz` is an ignored,
 regenerable intermediate; all original source layers remain preserved.
+
+For the playable Mirage and its controls, see the [Luxeuil flight overview](../../README.md#luxeuil--haute-saône).
 
 ## Map and ground detail
 

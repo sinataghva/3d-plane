@@ -8,6 +8,17 @@ in the production build. Players load these bundled files from the game's own
 website. This is not a guarantee of browser caching or offline play: the app
 does not include an offline cache.
 
+## Regional data
+
+| Region | Cached map source | Reproduction |
+| --- | --- | --- |
+| Saint-Cyr · Versailles | Overpass layers | [Saint-Cyr cache and import commands](saint-cyr/README.md) |
+| Luxeuil · Haute-Saône | Overpass layers | [Luxeuil cache and import commands](luxeuil/README.md) |
+| Tehran · Mehrabad | Overpass layers and OSM API extracts | [Tehran sources and reproduction](tehran/README.md#sources-and-reproduction) |
+| Paris Air Show · Le Bourget | Geofabrik Île-de-France PBF | [Paris sources and offline reproduction](paris/README.md#sources-and-offline-reproduction) |
+
+## Saint-Cyr · Versailles
+
 - `saint-cyr/map.json`: simplified, projected OpenStreetMap-derived database.
   © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright).
 - `saint-cyr/elevation.json`: 129 × 129 regional elevation samples in meters ASL.

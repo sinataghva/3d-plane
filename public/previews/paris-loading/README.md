@@ -1,5 +1,20 @@
 # Paris Air Show loading photographs
 
-These images were captured from the game with the HUD hidden. The Rafale display view features the Rafale C near the Patrouille, the Athos photograph shows the eight Alpha Jets in formation, and the evening photograph follows the Seine through Paris.
+The three loading slides are in-game captures with the HUD hidden.
 
-With the local development server running and cwebp installed, regenerate the loading photographs with Node.js 24 and `node scripts/capture/capture-loading.mjs paris`. Use `node scripts/capture/capture-previews.mjs paris` for the selector photograph. Set `PREVIEW_ORIGIN` to the server origin for both commands. [Scenery and aircraft credits](../../../data/paris/README.md)
+| File | In-game view |
+| --- | --- |
+| `rafale-display.webp` | Rafale C flying alongside the Patrouille de France |
+| `athos.webp` | Eight Alpha Jets opening their tricolour smoke fan |
+| `seine.webp` | The Seine through Paris at sunset |
+
+The wide and portrait menu backgrounds are `rafale-eiffel.webp` and `rafale-eiffel-portrait.webp`. Both show the Rafale beside the Eiffel Tower. The separate [Paris card](../paris.png) appears in the destination picker.
+
+With the development server on port 5173, run these commands from the repository root using Node.js 24 and `cwebp` (libwebp).
+
+```sh
+node scripts/capture/capture-loading.mjs paris
+PREVIEW_ORIGIN=http://127.0.0.1:5173 node scripts/capture/capture-previews.mjs paris
+```
+
+The first command regenerates the three slideshow WebPs. The second regenerates the card PNG. The two Eiffel Tower backgrounds are separate assets. [Scenery and aircraft credits](../../../data/paris/README.md)
