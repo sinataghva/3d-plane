@@ -15,6 +15,7 @@ import { updateFlightGuide } from './ui/flightGuide.js';
 import { createRunwayLights } from './rendering/timeOfDay.js';
 import { createFpsCounter } from './ui/fps.js';
 import { createServiceVehicles } from './scenery/serviceVehicles.js';
+import { createAtlasDisplay } from './display/atlasDisplay.js';
 import { createParkedAircraft } from './scenery/parkedAircraft.js';
 import {
     createMachEffect,
@@ -354,6 +355,9 @@ export async function startApp(mission, sceneryLoading) {
     );
     scene.add(createTehranHorizon(world));
     scene.add(airbase);
+    const atlasDisplay =
+        mission.id === 'paris' ? createAtlasDisplay(world) : null;
+    if (atlasDisplay) scene.add(atlasDisplay.root);
     const parkedAircraft = createParkedAircraft(world);
     scene.add(parkedAircraft.group);
     airbase.userData.summary.parkedAircraft = parkedAircraft.spots.length;
@@ -1443,6 +1447,8 @@ export async function startApp(mission, sceneryLoading) {
             propeller,
             isCockpit: !goldenPlayable?.active && mode === 'cockpit'
         });
+        if (!experience.paused && !photoMode.active && !document.hidden)
+            atlasDisplay?.update(Math.min(timer.getDelta(), 0.1));
         goldenPlayable?.consumeCommands();
         goldenCrown?.update(
             timer.getDelta(),
@@ -1486,6 +1492,7 @@ export async function startApp(mission, sceneryLoading) {
             lastHudUpdate = timestamp;
         }
         if (timestamp - lastRadarUpdate >= 1000 / 15) {
+            /** @type {import("./map/geographicMap.js").AirContact[]} */
             const contacts = goldenCrown
                 ? goldenCrown.jets.map(({ jet }, i) => {
                       const position = goldenCrown.target(i);
@@ -1505,6 +1512,15 @@ export async function startApp(mission, sceneryLoading) {
                       };
                   })
                 : [];
+            if (atlasDisplay) {
+                // Atlas is modeled nose-forward along +Z. Map yaw starts at +X.
+                const { position, rotation } = atlasDisplay.root;
+                contacts.push({
+                    aircraft: 'atlas',
+                    position,
+                    yawAngle: rotation.y - Math.PI / 2
+                });
+            }
             miniMap.update({
                 planeState: viewedState,
                 contacts,

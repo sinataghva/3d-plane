@@ -256,7 +256,7 @@ export function createMiniMap() {
 
     return {
         /**
-         * @param {{ planeState: PlaneState, contacts?: import("./geographicMap.js").FormationContact[], primary?: PlaneState }} args
+         * @param {{ planeState: PlaneState, contacts?: import("./geographicMap.js").AirContact[], primary?: PlaneState }} args
          */
         update({ planeState, contacts = [], primary = planeState }) {
             const world = getGeography();

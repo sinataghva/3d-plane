@@ -8,6 +8,9 @@ const PARIS_OVERVIEW_TOWNS = new Set([
     'Boulogne-Billancourt'
 ]);
 /** @typedef {{position:{x:number,z:number},yawAngle:number,number:number,active?:boolean}} FormationContact */
+/** @typedef {{position:{x:number,z:number},yawAngle:number,aircraft:'atlas'}} AtlasContact */
+/** @typedef {FormationContact | AtlasContact} AirContact */
+const ATLAS_COLOR = '#67efac';
 import { isJet } from '../aircraft/capabilities.js';
 import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
 import {
@@ -67,7 +70,41 @@ export function drawAircraft(ctx, x, y, yaw, size = 1, color = '#ffd166') {
     ctx.stroke();
     ctx.restore();
 }
-/** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {FormationContact[]} [contacts] */
+// Nose-up planform from the Airbus three-view. Widen the propeller bars
+// slightly so all four can still be counted on the small radar canvas.
+/** @type {Path2D | undefined} */
+let atlasOutline;
+/** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y
+ * @param {number} yaw @param {number} scale */
+function drawAtlasContact(ctx, x, y, yaw, scale) {
+    atlasOutline ??= new Path2D(
+        'M 0 -22.5 Q 3 -21 3 -15 L 3 -9 L 21 -3 L 21 0 L 3 -1 ' +
+            'Q 3 10 1.3 14.5 L 9 20 L 9.5 22.5 L 0 19 L -9.5 22.5 L -9 20 ' +
+            'L -1.3 14.5 Q -3 10 -3 -1 L -21 0 L -21 -3 L -3 -9 L -3 -15 Q -3 -21 0 -22.5 Z'
+    );
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 2 - yaw);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = '#10242d';
+    ctx.fillStyle = ATLAS_COLOR;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.8;
+    ctx.stroke(atlasOutline);
+    ctx.fill(atlasOutline);
+    for (const side of [-1, 1]) {
+        for (const [span, nose] of [
+            [7, -12],
+            [13.5, -10]
+        ]) {
+            const hub = span * side;
+            ctx.fillRect(hub - 1.2, nose, 2.4, 7);
+            ctx.fillRect(hub - 2.8, nose - 0.6, 5.6, 1.6);
+        }
+    }
+    ctx.restore();
+}
+/** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] */
 export function drawOverview(
     ctx,
     width,
@@ -304,8 +341,20 @@ export function drawOverview(
         }
     }
     ctx.direction = 'ltr';
+    const formation = contacts.filter((c) => 'number' in c);
     for (const contact of contacts) {
         const p = project([contact.position.x, contact.position.z]);
+        if ('aircraft' in contact) {
+            drawAtlasContact(ctx, p[0], p[1], contact.yawAngle, 0.62);
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 11px system-ui';
+            ctx.strokeStyle = '#10242d';
+            ctx.lineWidth = 3;
+            ctx.strokeText('A400M Atlas', p[0] + 13, p[1] + 14);
+            ctx.fillStyle = ATLAS_COLOR;
+            ctx.fillText('A400M Atlas', p[0] + 13, p[1] + 14);
+            continue;
+        }
         drawAircraft(
             ctx,
             p[0],
@@ -330,8 +379,8 @@ export function drawOverview(
         z = Math.max(world.minZ, Math.min(world.maxZ, state.position.z));
     const p = project([x, z]);
     drawAircraft(ctx, p[0], p[1], state.yawAngle, height < 400 ? 0.75 : 1);
-    if (contacts.length && (!view || view.zoom < 32)) {
-        const centre = contacts.reduce(
+    if (formation.length && (!view || view.zoom < 32)) {
+        const centre = formation.reduce(
             (sum, contact) => [
                 sum[0] + contact.position.x,
                 sum[1] + contact.position.z
@@ -339,17 +388,17 @@ export function drawOverview(
             [0, 0]
         );
         const group = project([
-            centre[0] / contacts.length,
-            centre[1] / contacts.length
+            centre[0] / formation.length,
+            centre[1] / formation.length
         ]);
         ctx.font = 'bold 11px system-ui';
         ctx.textAlign = 'left';
         const label = world.data.airfield?.includes('LFPB')
             ? 'Patrouille de France · ' +
-              contacts.length +
+              formation.length +
               ' Alpha Jets' +
-              (contacts.some((c) => c.active) ? ' · You lead' : '')
-            : 'Golden Crown · ' + contacts.length + ' F-5s';
+              (formation.some((c) => c.active) ? ' · You lead' : '')
+            : 'Golden Crown · ' + formation.length + ' F-5s';
         const tx = Math.max(
             8,
             Math.min(width - ctx.measureText(label).width - 8, group[0] + 18)
@@ -406,7 +455,7 @@ export function drawOverview(
         const p = project([destination.x, destination.z]);
         drawDestinationPin(ctx, p[0], p[1]);
     }
-    const pilot = contacts.find((c) => c.active) ?? state;
+    const pilot = formation.find((c) => c.active) ?? state;
     const outside =
         pilot.position.x < world.minX ||
         pilot.position.x > world.maxX ||
@@ -414,9 +463,9 @@ export function drawOverview(
         pilot.position.z > world.maxZ;
     const east = (pilot.position.x - world.spawn.x) / 1000,
         north = (world.spawn.z - pilot.position.z) / 1000;
-    return `Heading ${formatHeading(pilot.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${contacts.length ? (world.data.airfield?.includes('LFPB') ? ' · Blue: Patrouille Alpha Jets · Gold: Rafale' : ' · Blue: Golden Crown F-5s · Gold: F-4') : ''}${outside ? ' · Outside detailed area' : ''}`;
+    return `Heading ${formatHeading(pilot.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${formation.length ? (world.data.airfield?.includes('LFPB') ? ' · Blue: Patrouille Alpha Jets · Gold: Rafale' : ' · Blue: Golden Crown F-5s · Gold: F-4') : ''}${contacts.length > formation.length ? ' · Green: A400M Atlas' : ''}${outside ? ' · Outside detailed area' : ''}`;
 }
-/** @param {CanvasRenderingContext2D} ctx @param {number} size @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {FormationContact[]} [contacts] @param {import("../flight/physics.js").PlaneState} [primary] */
+/** @param {CanvasRenderingContext2D} ctx @param {number} size @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {AirContact[]} [contacts] @param {import("../flight/physics.js").PlaneState} [primary] */
 export function drawRadar(
     ctx,
     size,
@@ -482,6 +531,7 @@ export function drawRadar(
         drawDestinationPin(ctx, size / 2 + x, size / 2 + y);
     }
     for (const contact of contacts) {
+        const atlas = 'aircraft' in contact;
         const dx = (contact.position.x - state.position.x) * scale;
         const dz = (contact.position.z - state.position.z) * scale;
         const angle = state.yawAngle - Math.PI / 2;
@@ -489,18 +539,47 @@ export function drawRadar(
         let y = dx * Math.sin(angle) + dz * Math.cos(angle);
         const factor = Math.min(
             1,
-            (size / 2 - 9) / Math.max(1, Math.hypot(x, y))
+            (size / 2 - (atlas ? 13 : 9)) / Math.max(1, Math.hypot(x, y))
         );
         x *= factor;
         y *= factor;
-        drawAircraft(
-            ctx,
-            size / 2 + x,
-            size / 2 + y,
-            contact.yawAngle - angle,
-            0.22,
-            '#69d2ff'
-        );
+        if (atlas) {
+            drawAtlasContact(
+                ctx,
+                size / 2 + x,
+                size / 2 + y,
+                contact.yawAngle - angle,
+                0.5
+            );
+            ctx.font = 'bold 10px system-ui';
+            ctx.textAlign = 'left';
+            const radius = size / 2 - 3;
+            const labelY = Math.max(23, Math.min(size - 16, size / 2 + y + 10));
+            // Keep the label away from the player marker and inside the circular bezel.
+            const dy = Math.max(
+                Math.abs(labelY - size / 2),
+                Math.abs(labelY - 9 - size / 2)
+            );
+            const room = Math.sqrt(Math.max(0, radius * radius - dy * dy));
+            const width = ctx.measureText('A400M').width;
+            const offset = x < 0 ? x - 12 - width : x + 12;
+            const labelX =
+                size / 2 + Math.max(-room, Math.min(room - width, offset));
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#10242d';
+            ctx.strokeText('A400M', labelX, labelY);
+            ctx.fillStyle = ATLAS_COLOR;
+            ctx.fillText('A400M', labelX, labelY);
+        } else {
+            drawAircraft(
+                ctx,
+                size / 2 + x,
+                size / 2 + y,
+                contact.yawAngle - angle,
+                0.22,
+                '#69d2ff'
+            );
+        }
     }
     const dx = (primary.position.x - state.position.x) * scale;
     const dz = (primary.position.z - state.position.z) * scale;

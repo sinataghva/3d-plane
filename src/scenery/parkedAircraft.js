@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createAirplane } from '../aircraft/airplane.js';
 import { createMirage } from '../aircraft/mirage.js';
+import { createBourgetExhibits } from './leBourgetExhibits.js';
 import { createStaticAircraft } from '../aircraft/staticAircraft.js';
 import {
     isMehrabad,
@@ -253,6 +254,24 @@ export function createParkedAircraft(world) {
             /** @param {THREE.Vector3} position @param {string} quality */
             update(position, quality) {
                 fleets.forEach((fleet) => fleet.update(position, quality));
+            }
+        };
+    }
+    if (world.data.airfield?.includes('LFPB')) {
+        const show = createBourgetExhibits(world);
+        const spots = planAircraftParking(world, false, {
+            occupied: show.spots
+        });
+        const fleet = createFleet(world, spots, false);
+        const group = new THREE.Group();
+        group.add(fleet.group, show.group);
+        return {
+            group,
+            spots: [...show.spots, ...spots],
+            /** @param {THREE.Vector3} position @param {string} quality */
+            update(position, quality) {
+                fleet.update(position, quality);
+                show.update(position);
             }
         };
     }

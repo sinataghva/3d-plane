@@ -31,7 +31,7 @@ export function mapProjection(width = 800, height = 600) {
 
 /** @param {import('../flight/physics.js').PlaneState} planeState */
 export function createWorldMap(planeState) {
-    /** @type {import("./geographicMap.js").FormationContact[]} */
+    /** @type {import("./geographicMap.js").AirContact[]} */
     let contacts = [];
     const dialog = /** @type {HTMLDialogElement} */ (
         document.getElementById('world-map')
@@ -41,7 +41,10 @@ export function createWorldMap(planeState) {
     );
     const geography = getGeography();
     if (geography?.data.airfield?.includes('LFPB')) {
-        canvas.setAttribute('aria-label','North-up Paris Air Show map with Le Bourget, Charles de Gaulle, Orly, central Paris, Versailles and your aircraft. The gold ring follows the Boulevard périphérique. The dashed outline marks the playable boundary.');
+        canvas.setAttribute(
+            'aria-label',
+            'North-up Paris Air Show map with Le Bourget, Charles de Gaulle, Orly, central Paris, Versailles and your aircraft. The gold ring follows the Boulevard périphérique. The dashed outline marks the playable boundary.'
+        );
     } else if (geography)
         canvas.setAttribute(
             'aria-label',
@@ -540,7 +543,7 @@ export function createWorldMap(planeState) {
         readout.textContent = `You · heading ${formatHeading(planeState.yawAngle)}° · ${Math.round(planeState.position.x)} m E / ${Math.round(-planeState.position.z)} m N${outside ? ' · Outside mapped terrain (marker at edge)' : ''}`;
     }
     return {
-        /** @param {import('../flight/physics.js').PlaneState} [state] @param {import("./geographicMap.js").FormationContact[]} [formation] */
+        /** @param {import('../flight/physics.js').PlaneState} [state] @param {import("./geographicMap.js").AirContact[]} [formation] */
         update(state = planeState, formation = contacts) {
             planeState = state;
             contacts = formation;

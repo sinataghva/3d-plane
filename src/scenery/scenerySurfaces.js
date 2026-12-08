@@ -189,6 +189,9 @@ export function indexScenerySurfaces(world, tileSize, emit) {
         ...features.filter((f) => f.kind !== 'water')
     ]) {
         if (!isSurfaceFeature(f) || isStructuredBridge(f)) continue;
+        // The Le Bourget exhibition apron has its own fitted concrete surface.
+        if (f.id === 'w219449394-0' && world.data.airfield?.includes('LFPB'))
+            continue;
         if (['water', 'taxiway'].includes(f.kind) && !f.line) {
             const outer = f.points.slice(0, -1),
                 holes = f.holes.map((h) => h.slice(0, -1));
