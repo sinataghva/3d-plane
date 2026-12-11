@@ -491,6 +491,7 @@ export async function startApp(mission, sceneryLoading) {
 
     const resetFlight = () => {
         goldenPlayable?.exit();
+        atlasDisplay?.pilot.reset();
         flightRecovery.clear();
         clearDestination();
         worldMap.resetView();
@@ -541,6 +542,7 @@ export async function startApp(mission, sceneryLoading) {
         goldenCrown && !goldenReview
             ? createGoldenCrownPlayable({
                   display: goldenCrown,
+                  atlas: atlasDisplay,
                   planeState,
                   world,
                   camera,
@@ -559,7 +561,7 @@ export async function startApp(mission, sceneryLoading) {
             flightAudio.trackAircraft({
                 object: jet,
                 engine: formationEngine,
-                audible: () => index !== 0 || !goldenPlayable?.active
+                audible: () => index !== 0 || !goldenPlayable?.leading
             });
         });
         flightAudio.trackAircraft({
@@ -575,6 +577,7 @@ export async function startApp(mission, sceneryLoading) {
         flightAudio.trackAircraft({
             object: engine,
             engine: 'atlas-turboprop',
+            power: () => atlasDisplay?.pilot.mode === 'player' ? (atlasDisplay.pilot.flight.enginePower ?? 0.4) : 1,
             audible: () => true
         });
     }
@@ -583,6 +586,7 @@ export async function startApp(mission, sceneryLoading) {
             [mission.id === 'paris' ? 'patrouilleTest' : 'goldenCrownTest']: {
                 display: goldenCrown,
                 playable: goldenPlayable,
+                atlas: atlasDisplay,
                 planeState,
                 snapshot: () => ({
                     ...goldenCrown.pilot.diagnostics,
@@ -1468,19 +1472,28 @@ export async function startApp(mission, sceneryLoading) {
             propeller,
             isCockpit: !goldenPlayable?.active && mode === 'cockpit'
         });
-        if (!experience.paused && !photoMode.active && !document.hidden)
-            atlasDisplay?.update(Math.min(timer.getDelta(), 0.1));
+        if (atlasDisplay && !experience.paused && !photoMode.active && !document.hidden) {
+            const pilot = atlasDisplay.pilot;
+            const crashed = pilot.flight.isCrashed;
+            atlasDisplay.update(timer.getDelta(), keyboard);
+            if (pilot.flight.isCrashed && !crashed) {
+                crashSoundPending = true;
+                goldenPlayable?.atlasCrash();
+            } else if (crashed && !pilot.flight.isCrashed) goldenPlayable?.atlasRespawn();
+        }
+        if (atlasDisplay)
+            atlasDisplay.root.visible = !(atlasDisplay.pilot.mode === 'player' && mode === 'cockpit');
         goldenPlayable?.consumeCommands();
         goldenCrown?.update(
             timer.getDelta(),
             !document.hidden && (goldenReview?.active || !experience.paused),
             scene.userData.quality,
-            goldenPlayable?.active ? keyboard : undefined
+            goldenPlayable?.leading ? keyboard : undefined
         );
         goldenPlayable?.refresh();
         if (goldenCrown)
             goldenCrown.jets[0].jet.visible = !(
-                goldenPlayable?.active && mode === 'cockpit'
+                goldenPlayable?.leading && mode === 'cockpit'
             );
         if (goldenReview?.active) goldenReview.update();
         else if (photoMode.active) photoMode.update();
@@ -1542,18 +1555,18 @@ export async function startApp(mission, sceneryLoading) {
                       return {
                           position,
                           yawAngle: Math.atan2(-forward.z, forward.x),
-                          active: Boolean(goldenPlayable?.active && i === 0),
+                          active: Boolean(goldenPlayable?.leading && i === 0),
                           number: i + 1
                       };
                   })
                 : [];
             if (atlasDisplay) {
-                // Atlas is modeled nose-forward along +Z. Map yaw starts at +X.
-                const { position, rotation } = atlasDisplay.root;
+                const { position, yawAngle } = atlasDisplay.pilot.flight;
                 contacts.push({
                     aircraft: 'atlas',
+                    active: atlasDisplay.pilot.mode === 'player',
                     position,
-                    yawAngle: rotation.y - Math.PI / 2
+                    yawAngle
                 });
             }
             miniMap.update({

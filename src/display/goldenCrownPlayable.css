@@ -84,3 +84,7 @@
 .touch-fire[hidden] {
     display: none !important;
 }
+
+.jet-flight.atlas-playing .touch-throttle::after {
+    content: 'IDLE ← POWER → FULL';
+}

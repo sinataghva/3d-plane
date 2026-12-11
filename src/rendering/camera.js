@@ -182,7 +182,7 @@ export function updateCamera({
             offset.set(-14, 0, 12).applyQuaternion(airplane.quaternion);
             offset.y = 0;
             if (offset.lengthSq() < 0.01) offset.set(-14, 0, 12);
-            offset.setLength(airplane.userData.jet ? 32 : 18);
+            offset.setLength(airplane.userData.orbitDistance ?? (airplane.userData.jet ? 32 : 18));
             offset.y = airplane.userData.jet ? 12 : 7;
             camera.position.copy(airplane.position).add(offset);
         }

@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { createUnattendedFlight } from '../flight/unattendedFlight.js';
 import { isEditableTarget } from '../flight/input.js';
 import './goldenCrownPlayable.css';
-/** @param {{display:ReturnType<import('./goldenCrownDisplay.js').createGoldenCrownDisplay>, planeState:import('../flight/physics.js').PlaneState, world:import('../scenery/geography.js').Geography, camera:THREE.PerspectiveCamera, keyboard:import('../flight/input.js').KeyboardState, paused:()=>boolean, onEnter:()=>void}} options */
+/** @param {{display:ReturnType<import('./goldenCrownDisplay.js').createGoldenCrownDisplay>, atlas:ReturnType<import('./atlasDisplay.js').createAtlasDisplay>|null, planeState:import('../flight/physics.js').PlaneState, world:import('../scenery/geography.js').Geography, camera:THREE.PerspectiveCamera, keyboard:import('../flight/input.js').KeyboardState, paused:()=>boolean, onEnter:()=>void}} options */
 export function createGoldenCrownPlayable({
     display,
+    atlas,
     planeState,
     world,
     camera,
@@ -34,7 +35,8 @@ export function createGoldenCrownPlayable({
     document.body.append(button);
     const returnButton = document.createElement('button');
     returnButton.id = 'golden-crown-return';
-    returnButton.textContent = back;
+    const destination = document.createTextNode(back);
+    returnButton.append(destination);
     const serviceEmblem = document.createElement('img');
     serviceEmblem.src =
         import.meta.env.BASE_URL +
@@ -83,10 +85,23 @@ export function createGoldenCrownPlayable({
     const throttleText = document.querySelector('.touch-throttle')?.firstChild;
     const oldThrottleText = throttleText?.textContent;
     const oldThrottleRange = [throttle?.min || '0', throttle?.max || '100'];
-    function changeThrottle(/** @type {Event} */ e) {
-        if (display.pilot.mode !== 'player' || !throttle) return;
+    const flyingAtlas = () => atlas?.pilot.mode === 'player';
+    const active = () => display.pilot.mode === 'player' || flyingAtlas();
+    function updateDestination() {
+        const label =
+            atlas && display.pilot.mode === 'player' ? 'Fly A400M Atlas' : back;
+        destination.data = label;
+        returnButton.setAttribute('aria-label', label);
+        returnButton.title = label + ' (F)';
+    }
+    /** @param {Event} e */
+    function changeThrottle(e) {
+        if (!active() || !throttle) return;
         e.stopImmediatePropagation();
-        if (!paused()) display.pilot.setThrottle(Number(throttle.value) / 100);
+        if (paused()) return;
+        const value = Number(throttle.value) / 100;
+        if (atlas && flyingAtlas()) atlas.pilot.flight.thrust = value;
+        else display.pilot.setThrottle(value);
     }
     throttle?.addEventListener('input', changeThrottle, true);
     const touchAction = document.querySelector('[data-key="space"]');
@@ -101,11 +116,12 @@ export function createGoldenCrownPlayable({
         camera.userData.flightMode = '';
     }
     function enter() {
-        if (paused() || display.pilot.mode === 'player') return;
+        if (paused() || active()) return;
         onEnter();
         hold = createUnattendedFlight(planeState, world);
         clear();
         display.takeControl();
+        updateDestination();
         if (paris) touchAction?.removeAttribute('hidden');
         returnButton.hidden = false;
         pendingStatus = shownStatus = '';
@@ -120,8 +136,10 @@ export function createGoldenCrownPlayable({
         refresh();
     }
     function exit() {
-        if (display.pilot.mode !== 'player') return;
-        display.release();
+        if (!active()) return;
+        if (flyingAtlas()) atlas?.pilot.release();
+        else display.release();
+        document.body.classList.remove('atlas-playing');
         display.jets[0].jet.visible = true;
         if (paris) touchAction?.setAttribute('hidden', '');
         returnButton.hidden = true;
@@ -142,30 +160,52 @@ export function createGoldenCrownPlayable({
         }
         clear();
     }
-    button.onclick = enter;
-    returnButton.onclick = exit;
+    function cycle() {
+        if (
+            paused() ||
+            document.querySelector('dialog[open], #scenery-loading')
+        )
+            return;
+        returnButton.blur();
+        if (!active()) return enter();
+        if (!atlas || flyingAtlas()) return exit();
+        display.release();
+        display.jets[0].jet.visible = true;
+        clear();
+        clearTimeout(toastTimer);
+        toast.hidden = true;
+        document.body.classList.add('atlas-playing');
+        touchAction?.setAttribute('hidden', '');
+        if (throttleText) throttleText.textContent = 'Power ';
+        throttle?.setAttribute('aria-label', 'Atlas power percent');
+        atlas.pilot.takeControl();
+        updateDestination();
+        refresh();
+    }
+    button.onclick = returnButton.onclick = cycle;
     // The shared aircraft action counter captures distinct presses and taps.
     // Gear shortcuts bound to the F-4 must not modify it during possession.
     function keys(/** @type {KeyboardEvent} */ e) {
         if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey)
             return;
-        if (
-            e.key.toLowerCase() === 'f' &&
-            !e.repeat &&
-            !paused() &&
-            !document.querySelector('dialog[open], #scenery-loading')
-        ) {
+        if (e.key.toLowerCase() === 'f' && !e.repeat) {
             e.preventDefault();
-            if (display.pilot.mode === 'player') exit();
-            else enter();
+            cycle();
         }
-        if (display.pilot.mode === 'player' && e.key.toLowerCase() === 'g') {
+        if (active() && e.key.toLowerCase() === 'g') {
             e.preventDefault();
             e.stopImmediatePropagation();
         }
     }
     window.addEventListener('keydown', keys, true);
+    const speedOutput = document.getElementById('touch-thrust-value');
     function refresh() {
+        if (atlas && flyingAtlas()) {
+            const power = Math.round(atlas.pilot.flight.thrust * 100);
+            if (throttle) throttle.value = String(power);
+            if (speedOutput) speedOutput.textContent = `${power}%`;
+            return;
+        }
         if (display.pilot.mode !== 'player') return;
         display.root.updateMatrixWorld(true);
         display.root.localToWorld(
@@ -189,7 +229,6 @@ export function createGoldenCrownPlayable({
             throttle.value = String(
                 ((display.pilot.diagnostics.speedTarget - 55) / 185) * 100
             );
-        const speedOutput = document.getElementById('touch-thrust-value');
         if (speedOutput)
             speedOutput.textContent = `${Math.round(display.pilot.diagnostics.speedTarget * 3.6)} km/h`;
         const label = display.pilot.status;
@@ -236,10 +275,25 @@ export function createGoldenCrownPlayable({
         enter,
         exit,
         refresh,
-        proxy,
-        flight,
+        get proxy() {
+            return atlas && flyingAtlas() ? atlas.proxy : proxy;
+        },
+        get flight() {
+            return atlas && flyingAtlas() ? atlas.pilot.flight : flight;
+        },
         get active() {
+            return active();
+        },
+        get leading() {
             return display.pilot.mode === 'player';
+        },
+        atlasCrash() {
+            clear();
+            notify('Atlas impact · Returning to flight');
+        },
+        atlasRespawn() {
+            clear();
+            toast.hidden = true;
         },
         /** @param {number} dt */
         advanceF4(dt) {

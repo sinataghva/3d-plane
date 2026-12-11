@@ -35,7 +35,7 @@ Start in the IIAF F-4 Phantom at Mehrabad. Fly over Azadi Tower and the city tow
 
 ## Paris Air Show · Le Bourget
 
-Start on runway 21 at Le Bourget in the Rafale C. Fly southwest past Montmartre and follow the Seine to the Eiffel Tower. Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or tap **Éclatement** to open the tricolour smoke fan. Call another break once the team rejoins. **Return to Rafale** hands control back at any time. [Paris scenery, aircraft and display credits](data/paris/README.md)
+Start on runway 21 at Le Bourget in the Rafale C. Fly southwest past Montmartre and follow the Seine to the Eiffel Tower. Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or tap **Éclatement** to open the tricolour smoke fan. Call another break once the team rejoins. Press **F** or use the top-right button to cycle through **Rafale → Patrouille → A400M Atlas → Rafale**. You take over the Atlas in flight. Roll in early and allow time to reverse the bank. You can roll through inverted. Steep banks cost altitude, and pulling harder costs airspeed. The Atlas flies with its gear stowed, respawns in the air after impact, and rejoins its circuit when you switch away. [Paris scenery, aircraft and display credits](data/paris/README.md)
 
 <p>
   <img src="public/previews/paris-loading/rafale-eiffel.webp" width="375" alt="The Rafale C banking beside the Eiffel Tower above the Seine">
@@ -54,7 +54,7 @@ Start on runway 21 at Le Bourget in the Rafale C. Fly southwest past Montmartre 
 | Rudder | **A / D** | Yaw ◀ / Yaw ▶ |
 | Switch view | **V** | Video-camera button |
 | Open or close photo mode | **C** | Photo button / Return to flying |
-| Fly or leave a display team | **F** | Fly team / Return button |
+| Switch aircraft in Paris or Tehran | **F** | Top-right aircraft button |
 | Map | Hold **M** or select the radar | Tap the radar ([map screenshot](docs/images/regional-map.webp)) |
 | Settings and pause | **P** | Settings button |
 | Jet landing gear | **G** | Gear button |

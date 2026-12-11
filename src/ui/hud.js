@@ -1,5 +1,5 @@
-import { isJet } from '../aircraft/capabilities.js';
 import {
+    usesMetricSpeed,
     getAltitude,
     INTERNAL_SPEED_TO_KMH,
     INTERNAL_VERTICAL_SPEED_TO_MS,
@@ -185,7 +185,7 @@ export function createHud() {
             setText(
                 speedValueElement,
                 formatSpeedKmh(
-                    planeState.speed * (isJet(planeState.aircraft) ? 2.4 : 1)
+                    planeState.speed * (usesMetricSpeed(planeState.aircraft) ? 2.4 : 1)
                 )
             );
             setText(altitudeValueElement, formatAltitudeMeters(altitude));

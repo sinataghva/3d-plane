@@ -20,12 +20,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
  * @param {number} dt
  */
 export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
-    if (s.attitude)
-        q.set(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w);
-    else
-        q.setFromEuler(
-            initial.set(s.rollAngle, s.yawAngle, s.pitchAngle, 'YZX')
-        );
+    loadAttitude(s);
     const speed = s.speed * 60;
     const authority = clamp(speed / 80, 0, 1);
     if (!s.isAirborne) {
@@ -60,21 +55,42 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
             -3,
             9
         );
-        const pitchRate = ((normalG - up.y) * 9.81) / Math.max(55, speed);
         const rudderRate =
             rudder * 0.18 * authority * Math.min(1, 180 / Math.max(1, speed));
-        const yawRate = (right.y * 9.81) / Math.max(55, speed) + rudderRate;
-        angular.set(rollRate, yawRate, pitchRate);
-        const rate = angular.length();
-        if (rate > 0)
-            q.multiply(
-                step.setFromAxisAngle(
-                    angular.multiplyScalar(1 / rate),
-                    rate * dt
-                )
-            ).normalize();
+        rotateAirborne(s, rollRate, rudderRate, normalG, dt);
         s.gForce = normalG;
     }
+    return readAttitude(s);
+}
+
+/** Integrate lift and gravity in body axes using the selected aircraft's control rates.
+ * @param {import('./physics.js').PlaneState} s @param {number} rollRate
+ * @param {number} rudderRate @param {number} normalG @param {number} dt */
+export function advanceAirborneAttitude(s, rollRate, rudderRate, normalG, dt) {
+    loadAttitude(s);
+    up.set(0, 1, 0).applyQuaternion(q);
+    right.set(0, 0, 1).applyQuaternion(q);
+    rotateAirborne(s, rollRate, rudderRate, normalG, dt);
+    s.gForce = normalG;
+    return readAttitude(s);
+}
+
+/** @param {import('./physics.js').PlaneState} s @param {number} rollRate
+ * @param {number} rudderRate @param {number} normalG @param {number} dt */
+function rotateAirborne(s, rollRate, rudderRate, normalG, dt) {
+    const speed = s.speed * 60;
+    const pitchRate = ((normalG - up.y) * 9.81) / Math.max(55, speed);
+    const yawRate = (right.y * 9.81) / Math.max(55, speed) + rudderRate;
+    angular.set(rollRate, yawRate, pitchRate);
+    const rate = angular.length();
+    if (rate > 0)
+        q.multiply(
+            step.setFromAxisAngle(angular.multiplyScalar(1 / rate), rate * dt)
+        ).normalize();
+}
+
+/** @param {import('./physics.js').PlaneState} s */
+function readAttitude(s) {
     forward.set(1, 0, 0).applyQuaternion(q);
     up.set(0, 1, 0).applyQuaternion(q);
     const horizontal = Math.hypot(forward.x, forward.z);
@@ -89,4 +105,14 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
     s.attitude = { x: q.x, y: q.y, z: q.z, w: q.w };
     // Detached vectors prevent one simulated aircraft from modifying another.
     return { x: forward.x, y: forward.y, z: forward.z };
+}
+
+/** @param {import('./physics.js').PlaneState} s */
+function loadAttitude(s) {
+    if (s.attitude)
+        q.set(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w);
+    else
+        q.setFromEuler(
+            initial.set(s.rollAngle, s.yawAngle, s.pitchAngle, 'YZX')
+        );
 }

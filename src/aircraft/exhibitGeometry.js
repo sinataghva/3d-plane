@@ -212,8 +212,9 @@ export function skinMarkings(root, stations, bounds, paint) {
 
 /** Windshield panels draped over the crown and taper of the actual nose.
  * @param {ReturnType<typeof exhibitBuilder>} b @param {number[][]} stations
- * @param {number} front @param {number} back @param {number} sweep */
-export function windscreen(b, stations, front, back, sweep) {
+ * @param {number} front @param {number} back @param {number} sweep
+ * @param {number} [rows] Subdivide panes along a curved nose. */
+export function windscreen(b, stations, front, back, sweep, rows = 1) {
     function point(/** @type {number} */ angle, /** @type {number} */ z) {
         const i = stations.findIndex((r, k) => k > 0 && z <= r[0]),
             a = stations[i - 1],
@@ -234,13 +235,14 @@ export function windscreen(b, stations, front, back, sweep) {
         for (let i = 0; i < 5; i++) {
             const angle = THREE.MathUtils.lerp(a, e, i / 4) * 1.76,
                 side = Math.abs(Math.sin(angle));
-            v.push(
-                ...point(angle, front - sweep * side * side),
-                ...point(angle, back - sweep * side * side)
-            );
-            if (i) {
-                const j = 2 * i;
-                idx.push(j - 2, j - 1, j + 1, j - 2, j + 1, j);
+            for (let row = 0; row <= rows; row++) {
+                const z = THREE.MathUtils.lerp(front, back, row / rows);
+                v.push(...point(angle, z - sweep * side * side));
+                if (i && row) {
+                    const j = v.length / 3 - 1;
+                    const prev = j - rows - 1;
+                    idx.push(prev - 1, prev, j, prev - 1, j, j - 1);
+                }
             }
         }
         const g = new THREE.BufferGeometry();

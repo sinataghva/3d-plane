@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
 /** @typedef {import('../flight/physics.js').PlanePosition} Position */
-/** @typedef {{object: import('three').Object3D, engine: string, audible: () => boolean}} AircraftContact */
+/** @typedef {{object: import('three').Object3D, engine: string, audible: () => boolean, power?: () => number}} AircraftContact */
 
 /** Use the player's aircraft as the listening position and the camera's right
  * axis for stereo. Sources keep their identity when a formation changes order. */
@@ -83,6 +83,11 @@ export function createNearbyAircraftAudio() {
                             (1 + pitchDrift * (spool + 0.39 * flutter)) *
                             343) /
                         (343 - closingSpeed);
+                }
+                if (contact.power) {
+                    const throttle = contact.power();
+                    contact.level *= 0.45 + 0.55 * throttle;
+                    contact.rate *= 0.94 + 0.1 * throttle;
                 }
                 power += contact.level ** 2;
             }

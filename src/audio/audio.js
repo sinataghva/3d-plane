@@ -46,6 +46,7 @@ export function createFlightAudio(displayEngines = []) {
     let active = false;
     const preferences = audioSettings();
     let gear = 1;
+    let previousAircraft = '';
     let gearSoundUntil = 0;
     let nextShot = 0;
     let boomUntil = 0;
@@ -304,6 +305,11 @@ export function createFlightAudio(displayEngines = []) {
                   )
                 : 1;
             const mix = flightMix(state, cockpit);
+            if (previousAircraft !== state.aircraft) {
+                gear = state.gearExtension ?? 1;
+                gearSoundUntil = 0;
+                previousAircraft = state.aircraft ?? '';
+            }
             if (Math.abs((state.gearExtension ?? 1) - gear) > 0.00001)
                 gearSoundUntil = context.currentTime + 0.12;
             const gearMoving = context.currentTime < gearSoundUntil;
@@ -330,7 +336,8 @@ export function createFlightAudio(displayEngines = []) {
             );
             ramp(filter.frequency, mix.cutoff);
             const engine = isJet(state.aircraft) ? 'jet' : 'propeller';
-            const engineBackground = background * ownEngineScale;
+            // The four spatial Atlas propellers already supply the player's engine sound.
+            const engineBackground = state.aircraft === 'atlas' ? 0 : background * ownEngineScale;
             for (const [name, layer] of loops) {
                 const level =
                     name === engine

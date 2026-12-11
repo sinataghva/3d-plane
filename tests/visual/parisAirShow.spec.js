@@ -85,7 +85,58 @@ test('Paris museum, static lineup and Atlas persist through handoff and photo mo
     await expect
         .poll(async () => (await snapshot()).angles)
         .not.toEqual(paused.angles);
-    await page.getByRole('button', { name: 'Return to Rafale' }).click();
+    const atlasButton = page.getByRole('button', { name: 'Fly A400M Atlas' });
+    await expect(atlasButton).toBeVisible();
+    await atlasButton.click();
+    const back = page.getByRole('button', { name: 'Return to Rafale' });
+    await expect(back).toBeVisible();
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const kmh =
+                    window.patrouilleTest.atlas.pilot.flight.speed * 216;
+                return Math.abs(
+                    Number(document.querySelector('#speed-value').textContent) -
+                        kmh
+                );
+            })
+        )
+        .toBeLessThan(2);
+    const active = () =>
+        page.evaluate(() => window.patrouilleTest.playable.flight.aircraft);
+    expect(await active()).toBe('atlas');
+    await page.keyboard.down('ArrowRight');
+    await expect
+        .poll(() =>
+            page.evaluate(() => window.patrouilleTest.playable.flight.rollAngle)
+        )
+        .toBeGreaterThan(0.45);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.press('g');
+    expect(
+        await page.evaluate(
+            () => window.patrouilleTest.atlas.pilot.flight.gearDown
+        )
+    ).toBe(false);
+    await page.keyboard.press('c');
+    await expect(page.locator('#photo-exit')).toBeVisible();
+    const frozen = await snapshot();
+    await page.keyboard.press('f');
+    await page.waitForTimeout(200);
+    expect(await snapshot()).toEqual(frozen);
+    await page.keyboard.press('c');
+    await back.click();
+    expect(
+        await page.evaluate(() => window.patrouilleTest.atlas.pilot.mode)
+    ).toBe('return');
+    await page.keyboard.down('f');
+    await page.keyboard.down('f');
+    await page.keyboard.up('f');
+    expect(await active()).toBe('alpha-jet');
+    await page.keyboard.press('f');
+    expect(await active()).toBe('atlas');
+    await page.keyboard.press('f');
+    await expect(page.locator('#golden-crown-fly')).toBeVisible();
     expect((await snapshot()).copies).toBe(1);
     await page.evaluate(() => {
         Object.defineProperty(document, 'hidden', {

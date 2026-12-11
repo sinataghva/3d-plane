@@ -173,6 +173,12 @@ for (const mission of ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
                     page.locator('#golden-crown-return')
                 ).toBeVisible();
                 await page.keyboard.press('f');
+                if (mission === 'paris') {
+                    await expect(
+                        page.getByRole('button', { name: 'Return to Rafale' })
+                    ).toBeVisible();
+                    await page.keyboard.press('f');
+                }
                 await expect(page.locator('#golden-crown-fly')).toBeVisible();
             }
         }

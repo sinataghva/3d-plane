@@ -90,6 +90,19 @@ for (const [region, teamSize] of [
             window.formationRoot = display.root;
             window.originalY = display.root.position.y;
         });
+        if (region === 'paris') {
+            await page.getByRole('button', { name: 'Fly A400M Atlas' }).click();
+            await expect
+                .poll(() =>
+                    page.evaluate(
+                        () =>
+                            window.atlasEngines.filter(
+                                ({ gain }) => gain.value > 0.06
+                            ).length
+                    )
+                )
+                .toBe(4);
+        }
         await page.locator('#golden-crown-return').click();
         await page.evaluate(() => {
             window.formationRoot.position.y += 10000;

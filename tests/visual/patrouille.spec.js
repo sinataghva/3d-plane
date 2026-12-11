@@ -21,6 +21,9 @@ for (const mobile of [false, true])
                 const enter = page.getByRole('button', {
                         name: 'Fly Patrouille de France'
                     }),
+                    atlas = page.getByRole('button', {
+                        name: 'Fly A400M Atlas'
+                    }),
                     back = page.getByRole('button', {
                         name: 'Return to Rafale'
                     });
@@ -31,7 +34,7 @@ for (const mobile of [false, true])
                     ...window.patrouilleTest.planeState.position
                 }));
                 await enter.click();
-                await expect(back).toBeVisible();
+                await expect(atlas).toBeVisible();
                 const ready = () =>
                     page.evaluate(
                         () => window.patrouilleTest.display.pilot.status
@@ -58,6 +61,21 @@ for (const mobile of [false, true])
                     .toBeGreaterThan(0.9);
                 await page.screenshot({
                     path: info.outputPath('eclatement.png')
+                });
+                if (mobile) await atlas.tap();
+                else await page.keyboard.press('f');
+                await expect(back).toBeVisible();
+                await expect(page.locator('#jet-controls')).toBeHidden();
+                await expect(page.locator('[data-key="space"]')).toBeHidden();
+                if (mobile) {
+                    const power = page.getByRole('slider', {
+                        name: 'Atlas power percent'
+                    });
+                    await power.fill('78');
+                    await expect(power).toHaveValue('78');
+                }
+                await page.screenshot({
+                    path: info.outputPath('atlas-chase.png')
                 });
                 await back.click();
                 expect(

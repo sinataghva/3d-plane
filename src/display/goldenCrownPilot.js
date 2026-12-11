@@ -200,7 +200,7 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
         if (mode !== 'player')
             return patrouille ? 'Fly Patrouille de France' : 'Fly Golden Crown';
         if (patrouille) {
-            if (flight.isCrashed) return 'Alpha Jet down · Return to Rafale';
+            if (flight.isCrashed) return 'Alpha Jet down · Fly A400M Atlas';
             const age = elapsed - morphStart;
             if (age < 12) return 'Éclatement';
             if (age < 26 || settled < 0.5) return 'Regrouping';

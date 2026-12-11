@@ -34,9 +34,11 @@ export function updateFlightGuide(aircraft) {
             : []),
         ['V', 'Switch camera view'],
         ['C', 'Open or close photo mode'],
-        ...(['rafale', 'phantom'].includes(aircraft)
-            ? [['F', 'Switch aircraft with the display team']]
-            : []),
+        ...(aircraft === 'rafale'
+            ? [['F', 'Cycle Rafale → Patrouille → A400M Atlas']]
+            : aircraft === 'phantom'
+              ? [['F', 'Switch aircraft with the display team']]
+              : []),
         ['P', 'Settings and pause'],
         ['Hold M', 'Full map']
     ];

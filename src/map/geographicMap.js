@@ -8,7 +8,7 @@ const PARIS_OVERVIEW_TOWNS = new Set([
     'Boulogne-Billancourt'
 ]);
 /** @typedef {{position:{x:number,z:number},yawAngle:number,number:number,active?:boolean}} FormationContact */
-/** @typedef {{position:{x:number,z:number},yawAngle:number,aircraft:'atlas'}} AtlasContact */
+/** @typedef {{position:{x:number,z:number},yawAngle:number,aircraft:'atlas',active?:boolean}} AtlasContact */
 /** @typedef {FormationContact | AtlasContact} AirContact */
 const ATLAS_COLOR = '#67efac';
 import { isJet } from '../aircraft/capabilities.js';
@@ -350,9 +350,10 @@ export function drawOverview(
             ctx.font = 'bold 11px system-ui';
             ctx.strokeStyle = '#10242d';
             ctx.lineWidth = 3;
-            ctx.strokeText('A400M Atlas', p[0] + 13, p[1] + 14);
+            const label = contact.active ? 'A400M Atlas · You' : 'A400M Atlas';
+            ctx.strokeText(label, p[0] + 13, p[1] + 14);
             ctx.fillStyle = ATLAS_COLOR;
-            ctx.fillText('A400M Atlas', p[0] + 13, p[1] + 14);
+            ctx.fillText(label, p[0] + 13, p[1] + 14);
             continue;
         }
         drawAircraft(
@@ -455,7 +456,7 @@ export function drawOverview(
         const p = project([destination.x, destination.z]);
         drawDestinationPin(ctx, p[0], p[1]);
     }
-    const pilot = formation.find((c) => c.active) ?? state;
+    const pilot = contacts.find((c) => c.active) ?? state;
     const outside =
         pilot.position.x < world.minX ||
         pilot.position.x > world.maxX ||

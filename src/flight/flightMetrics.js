@@ -1,5 +1,8 @@
 import { isJet } from '../aircraft/capabilities.js';
 import { groundLevel } from '../scenery/geography.js';
+/** @param {string|undefined} aircraft */
+export const usesMetricSpeed = (aircraft) =>
+    aircraft === 'atlas' || isJet(aircraft);
 export const GROUND_LEVEL = 0.5;
 export const INTERNAL_SPEED_TO_KMH = 90;
 export const INTERNAL_VERTICAL_SPEED_TO_MS = 60;
@@ -15,7 +18,7 @@ export function getRobinPitchPathSpeed(state) {
 
 /** @param {import('./physics.js').PlaneState} state */
 export function getVerticalSpeed(state) {
-    if (isJet(state.aircraft))
+    if (usesMetricSpeed(state.aircraft))
         return state.isAirborne && !state.isCrashed ? state.verticalSpeed : 0;
     return state.isAirborne && !state.isCrashed
         ? state.verticalSpeed +
@@ -29,7 +32,7 @@ export function getEffectiveStallSpeed(
     stallSpeed = STALL_SPEED,
     flapReduction = FLAP_STALL_REDUCTION
 ) {
-    if (isJet(state.aircraft)) return 0.92;
+    if (usesMetricSpeed(state.aircraft)) return 0.92;
     const wingsLevel = stallSpeed - state.flapDeployment * flapReduction;
     // Coordinated-turn load raises stall speed. Limit it to 2 g for arcade rolls.
     const verticalLiftFraction = Math.max(
