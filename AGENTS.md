@@ -35,6 +35,15 @@ Reuse cached geographic data; do not repeatedly download existing source layers.
 Gameplay should load local map assets without third-party map API calls.
 Respect the Vite `/3d-plane/` base path when referencing assets.
 
+## Aircraft reference sheets
+
+Before modeling a new aircraft, research the variant from several photographic
+angles and use ImageGen to make a multi-view reference sheet for the user to
+review. Use the approved sheet to build the model and verify its silhouette
+from the same angles in the game. For a refresh, capture matching in-game
+before-and-after pictures. The local workflow and saved sheets live in
+`note/aircraft-reference-sheets/`; start with its README when available.
+
 ## Changes and validation
 
 Preserve existing user changes. Keep mobile-only requests scoped to mobile;
