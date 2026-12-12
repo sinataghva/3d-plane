@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { createAtlas } from '../aircraft/atlas.js';
 import { createSimulationClock } from '../flight/simulationClock.js';
+import { createAtlasJumpers } from './atlasJumpers.js';
 import { createAtlasPilot } from './atlasPilot.js';
 
 /** @param {import('../scenery/geography.js').Geography} world */
 export function createAtlasDisplay(world) {
     const { root, blades } = createAtlas();
+    const jumpers = createAtlasJumpers(world);
     const clock = createSimulationClock();
     const pilot = createAtlasPilot(world);
     // The model faces +Z. Camera and instruments use the simulator's +X axis.
@@ -23,7 +25,11 @@ export function createAtlasDisplay(world) {
     };
     /** @param {number} delta @param {import('../flight/input.js').KeyboardState} [input] */
     function update(delta, input) {
-        clock.update(delta, (step) => pilot.update(step, input));
+        clock.update(delta, (step) => {
+            pilot.update(step, input);
+            jumpers.update(step);
+        });
+        proxy.userData.chaseDistance = jumpers.chaseDistance;
         const { flight } = pilot;
         root.position.copy(flight.position);
         proxy.position.copy(root.position);
@@ -49,6 +55,7 @@ export function createAtlasDisplay(world) {
         root,
         pilot,
         proxy,
+        jumpers,
         engines: blades.map(({ mesh }) => mesh),
         update
     };

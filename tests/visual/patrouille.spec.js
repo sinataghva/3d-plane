@@ -66,7 +66,30 @@ for (const mobile of [false, true])
                 else await page.keyboard.press('f');
                 await expect(back).toBeVisible();
                 await expect(page.locator('#jet-controls')).toBeHidden();
-                await expect(page.locator('[data-key="space"]')).toBeHidden();
+                const drop = page.getByRole('button', { name: 'Drop jumper' });
+                if (mobile) {
+                    await expect(drop).toBeVisible();
+                    await expect(
+                        page.getByText('Jumpers 30/30', { exact: true })
+                    ).toBeVisible();
+                    const setHeight = (y) =>
+                        page.evaluate((y) => {
+                            window.patrouilleTest.atlas.pilot.flight.position.y =
+                                y;
+                        }, y);
+                    const hint = page.locator('#golden-crown-toast');
+                    await setHeight(85);
+                    await drop.tap();
+                    await expect(hint).toHaveText(
+                        'Raise altitude to drop jumpers.'
+                    );
+                    await page.screenshot({
+                        path: info.outputPath('touch-too-low.png')
+                    });
+                    await setHeight(420);
+                    await drop.tap();
+                    await expect(hint).toHaveText('Jumper away');
+                } else await expect(drop).toBeHidden();
                 if (mobile) {
                     const power = page.getByRole('slider', {
                         name: 'Atlas power percent'

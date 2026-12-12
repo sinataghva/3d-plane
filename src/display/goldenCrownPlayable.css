@@ -51,7 +51,7 @@
 .golden-crown-playing #bomb-readout,
 .golden-crown-playing #guide-mode,
 .golden-crown-playing #crash-overlay,
-.golden-crown-playing #instructions-panel {
+.golden-crown-playing:not(.atlas-playing) #instructions-panel {
     display: none !important;
 }
 .visual-test-mode #golden-crown-fly,
@@ -87,4 +87,22 @@
 
 .jet-flight.atlas-playing .touch-throttle::after {
     content: 'IDLE ← POWER → FULL';
+}
+
+.atlas-playing .touch-fire {
+    background: #193e50ed;
+    border-color: #80acae;
+    color: #fff;
+}
+@media (orientation: landscape) and (pointer: coarse) {
+    .atlas-playing #golden-crown-toast {
+        top: auto;
+        bottom: calc(178px + var(--safe-bottom, 0px));
+        left: calc(14px + var(--safe-left, 0px));
+        transform: none;
+    }
+}
+
+.atlas-playing #instructions-panel [data-takeoff-guide] {
+    display: none;
 }

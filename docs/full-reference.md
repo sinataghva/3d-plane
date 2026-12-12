@@ -23,7 +23,7 @@ portrait and landscape; flying on phones uses landscape. All experiences default
 
 ### Paris Air Show
 
-The Rafale starts at Le Bourget while eight Alpha Jets fly a tricolour display nearby. **Fly Patrouille de France** places you in the existing lead aircraft. Bank and pitch with the normal flight controls. The throttle slider controls the team’s target speed. Press **Space** or tap **Éclatement** when the team is ready. Two white-smoke jets hold the center as three blue and three red jets peel away. Once every wingman has returned to your current position and settled into its slot, a fresh press calls the next break. **Return to Rafale** gives control back at its current position. A parked Rafale waits on the runway and an airborne Rafale continues moving while you lead the team.
+The Rafale starts at Le Bourget while eight Alpha Jets fly a tricolour display nearby. **Fly Patrouille de France** places you in the existing lead aircraft. Bank and pitch with the normal flight controls. The throttle slider controls the team’s target speed. Press **Space** or tap **Éclatement** when the team is ready. Two white-smoke jets hold the center as three blue and three red jets peel away. Once every wingman has returned to your current position and settled into its slot, a fresh press calls the next break. **Fly A400M Atlas** hands control to the airborne transport. Press **Space** or tap **Drop jumper** at least 150 m above local terrain to release one jumper. The figure falls for a second before the canopy opens. A low attempt shows **Raise altitude to drop jumpers.** Flight Data shows the remaining load of 30 and counts down the 30-second reload after the last drop. **Return to Rafale** gives control back at its current position. A parked Rafale waits on the runway and an airborne Rafale continues moving while you lead the team.
 
 The airport map includes Le Bourget, CDG and Orly. For a sightseeing route, fly southwest past Sacré-Cœur, follow the Seine past Notre-Dame and the Eiffel Tower, then continue toward Versailles. [Map bounds and credits](../data/paris/README.md)
 
@@ -439,14 +439,14 @@ http://127.0.0.1:4173/3d-plane/
 - **Arrow Up**: Pitch nose down
 - **Space**: Toggle blue smoke on the Saint-Cyr light aircraft (each puff lasts
   eight seconds, fading after two), hold for Mirage cannon fire, or release one
-  bomb per press on the F-4 (minimum 10 m above ground). Clicking game buttons
+  bomb per press on the F-4 (minimum 10 m above ground). In the Atlas, each press releases one jumper when the aft door is at least 150 m above terrain. Clicking game buttons
   does not keep keyboard focus; Space remains the aircraft action input during flight.
   Use Enter to activate a keyboard-focused minimap.
 - **G**: Toggle jet landing gear in flight
 - **P**: Open/close settings and pause/resume
 - **V** cycles between chase, cockpit and orbit.
 - **C** opens or closes photo mode. **Esc** also returns to flight.
-- **F** hands control to the display team or returns to the original aircraft in Paris and Tehran.
+- **F** cycles Rafale → Patrouille → A400M Atlas → Rafale in Paris. In Tehran it switches between the F-4 and the display team.
 - **Mobile video-camera button**: Cycle the same views directly beside the photo button
 - **Hold M**: Show the full regional map; release to close
 - **Click/tap radar**: Keep the map open; close with **×** or **Escape**

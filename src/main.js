@@ -361,7 +361,7 @@ export async function startApp(mission, sceneryLoading) {
     scene.add(airbase);
     const atlasDisplay =
         mission.id === 'paris' ? createAtlasDisplay(world) : null;
-    if (atlasDisplay) scene.add(atlasDisplay.root);
+    if (atlasDisplay) scene.add(atlasDisplay.root, atlasDisplay.jumpers.group);
     const parkedAircraft = createParkedAircraft(world);
     scene.add(parkedAircraft.group);
     airbase.userData.summary.parkedAircraft = parkedAircraft.spots.length;
@@ -440,6 +440,7 @@ export async function startApp(mission, sceneryLoading) {
     timer.connect(document);
     disposeFlight = () => {
         goldenPlayable?.dispose();
+        atlasDisplay?.jumpers.dispose();
         goldenReview?.dispose();
         photoMode.dispose();
         cameraShortcut.dispose();
@@ -492,6 +493,7 @@ export async function startApp(mission, sceneryLoading) {
     const resetFlight = () => {
         goldenPlayable?.exit();
         atlasDisplay?.pilot.reset();
+        atlasDisplay?.jumpers.reset();
         flightRecovery.clear();
         clearDestination();
         worldMap.resetView();

@@ -376,6 +376,15 @@ export function createAtlas() {
         ctx.fill();
         ctx.fillRect(door - 8, 128, 16, 3);
     });
+    // Mark the aft personnel door at the same station as the display jumper exit.
+    skinMarkings(root, stations, [-11.5, -9.7, -0.46, 0.41], (ctx) => {
+        ctx.fillStyle = '#303d46';
+        ctx.beginPath();
+        ctx.roundRect(110, 9, 804, 171, 13);
+        ctx.fill();
+        ctx.fillStyle = '#8d9ba0';
+        ctx.fillRect(117, 170, 790, 7);
+    });
     const blades = props.map((p) => {
         const mesh = atlasPropeller(p.hand);
         mesh.position.set(p.x, p.y, p.z);

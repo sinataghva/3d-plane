@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { createUnattendedFlight } from '../flight/unattendedFlight.js';
+import { dropFeedback, jumperLoad, minimumJumpHeight } from './atlasJumpers.js';
+import { updateFlightGuide } from '../ui/flightGuide.js';
 import { isEditableTarget } from '../flight/input.js';
 import './goldenCrownPlayable.css';
 /** @param {{display:ReturnType<import('./goldenCrownDisplay.js').createGoldenCrownDisplay>, atlas:ReturnType<import('./atlasDisplay.js').createAtlasDisplay>|null, planeState:import('../flight/physics.js').PlaneState, world:import('../scenery/geography.js').Geography, camera:THREE.PerspectiveCamera, keyboard:import('../flight/input.js').KeyboardState, paused:()=>boolean, onEnter:()=>void}} options */
@@ -52,6 +54,13 @@ export function createGoldenCrownPlayable({
     returnButton.setAttribute('aria-keyshortcuts', 'F');
     returnButton.hidden = true;
     document.body.append(returnButton);
+    const loadout = document.createElement('div');
+    if (atlas) {
+        loadout.id = 'atlas-jumper-readout';
+        loadout.className = 'bomb-readout';
+        loadout.hidden = true;
+        document.getElementById('flight-data')?.append(loadout);
+    }
     const toast = document.createElement('output');
     toast.id = 'golden-crown-toast';
     toast.setAttribute('role', 'status');
@@ -61,13 +70,14 @@ export function createGoldenCrownPlayable({
     let pendingStatus = '',
         shownStatus = '',
         statusSince = 0;
-    function notify(/** @type {string} */ text) {
+    function notify(/** @type {string} */ text, duration = 4000) {
         clearTimeout(toastTimer);
-        toast.textContent = text;
+        if (toast.hidden || toast.textContent !== text)
+            toast.textContent = text;
         toast.hidden = false;
         toastTimer = window.setTimeout(() => {
             toast.hidden = true;
-        }, 4000);
+        }, duration);
     }
     const proxy = new THREE.Group();
     proxy.pivot = display.jets[0].jet.pivot?.clone() ?? null;
@@ -137,8 +147,11 @@ export function createGoldenCrownPlayable({
     }
     function exit() {
         if (!active()) return;
-        if (flyingAtlas()) atlas?.pilot.release();
-        else display.release();
+        if (flyingAtlas()) {
+            atlas?.pilot.release();
+            loadout.hidden = true;
+            updateFlightGuide('rafale');
+        } else display.release();
         document.body.classList.remove('atlas-playing');
         display.jets[0].jet.visible = true;
         if (paris) touchAction?.setAttribute('hidden', '');
@@ -175,10 +188,18 @@ export function createGoldenCrownPlayable({
         clearTimeout(toastTimer);
         toast.hidden = true;
         document.body.classList.add('atlas-playing');
-        touchAction?.setAttribute('hidden', '');
+        if (touchAction instanceof HTMLButtonElement) {
+            touchAction.hidden = false;
+            touchAction.disabled = false;
+            touchAction.textContent = 'Drop jumper';
+            touchAction.setAttribute('aria-label', 'Drop jumper');
+            touchAction.title = 'Drop jumper (Space)';
+        }
+        notify(`Space · Drop jumper · ${minimumJumpHeight} m above ground`);
         if (throttleText) throttleText.textContent = 'Power ';
         throttle?.setAttribute('aria-label', 'Atlas power percent');
         atlas.pilot.takeControl();
+        updateFlightGuide('atlas');
         updateDestination();
         refresh();
     }
@@ -201,6 +222,24 @@ export function createGoldenCrownPlayable({
     const speedOutput = document.getElementById('touch-thrust-value');
     function refresh() {
         if (atlas && flyingAtlas()) {
+            const { remaining, reload } = atlas.jumpers;
+            const countdown =
+                reload > 0 ? ` · Reloading ${Math.ceil(reload - 1e-8)} s` : '';
+            const label = `Jumpers ${remaining}/${jumperLoad}${countdown}`;
+            if (loadout.textContent !== label) loadout.textContent = label;
+            loadout.hidden = false;
+            if (!toast.hidden && !atlas.pilot.flight.isCrashed) {
+                const text = toast.textContent;
+                const rejected =
+                    text === dropFeedback.low ||
+                    text === dropFeedback.reloading ||
+                    text === dropFeedback.unavailable;
+                if (
+                    paused() ||
+                    (rejected && atlas.jumpers.blocked(atlas.root) !== text)
+                )
+                    toast.hidden = true;
+            }
             const power = Math.round(atlas.pilot.flight.thrust * 100);
             if (throttle) throttle.value = String(power);
             if (speedOutput) speedOutput.textContent = `${power}%`;
@@ -300,11 +339,35 @@ export function createGoldenCrownPlayable({
             hold.update(dt);
         },
         consumeCommands() {
-            if (display.pilot.mode !== 'player') return;
+            if (!active()) {
+                if (paris) keyboard.formationPresses = 0;
+                return;
+            }
             const count =
                 (paris ? keyboard.formationPresses : keyboard.bombPresses) || 0;
             keyboard.formationPresses = 0;
             keyboard.bombPresses = 0;
+            if (atlas && flyingAtlas()) {
+                const flight = atlas.pilot.flight;
+                if (
+                    count &&
+                    !paused() &&
+                    !flight.isCrashed &&
+                    flight.isAirborne &&
+                    !document.querySelector('dialog[open], #scenery-loading')
+                ) {
+                    for (let i = 0; i < count; i++) {
+                        notify(
+                            atlas.jumpers.release(
+                                atlas.root,
+                                flight.speed * 60
+                            ),
+                            2000
+                        );
+                    }
+                }
+                return;
+            }
             if (!paused())
                 for (let i = 0; i < count; i++) {
                     if (!display.pilot.command()) {
@@ -332,6 +395,7 @@ export function createGoldenCrownPlayable({
             button.remove();
             returnButton.remove();
             toast.remove();
+            loadout.remove();
             clearTimeout(toastTimer);
             throttle?.removeEventListener('input', changeThrottle, true);
             window.removeEventListener('keydown', keys, true);

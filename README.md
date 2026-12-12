@@ -35,7 +35,7 @@ Start in the IIAF F-4 Phantom at Mehrabad. Fly over Azadi Tower and the city tow
 
 ## Paris Air Show · Le Bourget
 
-Start on runway 21 at Le Bourget in the Rafale C. Fly southwest past Montmartre and follow the Seine to the Eiffel Tower. Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or tap **Éclatement** to open the tricolour smoke fan. Call another break once the team rejoins. Press **F** or use the top-right button to cycle through **Rafale → Patrouille → A400M Atlas → Rafale**. You take over the Atlas in flight. Roll in early and allow time to reverse the bank. You can roll through inverted. Steep banks cost altitude, and pulling harder costs airspeed. The Atlas flies with its gear stowed, respawns in the air after impact, and rejoins its circuit when you switch away. [Paris scenery, aircraft and display credits](data/paris/README.md)
+Start on runway 21 at Le Bourget in the Rafale C. Fly southwest past Montmartre and follow the Seine to the Eiffel Tower. Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or tap **Éclatement** to open the tricolour smoke fan. Call another break once the team rejoins. Press **F** or use the top-right button to cycle through **Rafale → Patrouille → A400M Atlas → Rafale**. You take over the Atlas in flight. Roll in early and allow time to reverse the bank. You can roll through inverted. Steep banks cost altitude, and pulling harder costs airspeed. Press **Space** or tap **Drop jumper** to release one paratrooper when the aft door is at least 150 m above the local terrain. Watch for the packed freefall, then the unfolding canopy. Flight Data shows how many of the 30 jumpers are aboard. After the last drop, a 30-second countdown refills the load while deployed jumpers continue descending. The Atlas flies with its gear stowed, respawns in the air after impact, and rejoins its circuit when you switch away. [Paris scenery, aircraft and display credits](data/paris/README.md)
 
 <p>
   <img src="public/previews/paris-loading/rafale-eiffel.webp" width="375" alt="The Rafale C banking beside the Eiffel Tower above the Seine">
@@ -58,13 +58,13 @@ Start on runway 21 at Le Bourget in the Rafale C. Fly southwest past Montmartre 
 | Map | Hold **M** or select the radar | Tap the radar ([map screenshot](docs/images/regional-map.webp)) |
 | Settings and pause | **P** | Settings button |
 | Jet landing gear | **G** | Gear button |
-| Aircraft action | **Space** | Smoke, Fire, Drop bomb, Maneuver, or Éclatement |
+| Aircraft action | **Space** | Smoke, Fire, Drop bomb, Maneuver, Éclatement, or Drop jumper |
 
 In chase view on a phone, the throttle and aircraft action sit on the left. The flight stick and yaw pedals sit on the right, below the radar. Tap the video-camera button to cycle through chase, cockpit, and orbit views.
 
 ![Landscape touch controls in flight, with the throttle and smoke button on the left and the radar, stick and pedals on the right](docs/images/touch-flight.webp)
 
-**Space** toggles the Robin’s smoke, fires the Mirage cannon while held, drops one bomb per press in the F-4, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
+**Space** toggles the Robin’s smoke, fires the Mirage cannon while held, drops one bomb per press in the F-4, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
 
 ## Run locally
 

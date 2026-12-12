@@ -1,4 +1,5 @@
 import { aircraftCapabilities } from '../aircraft/capabilities.js';
+import { minimumJumpHeight } from '../display/atlasJumpers.js';
 import { BOMB_CONFIG } from '../flight/bombs.js';
 
 /** Concise controls for only the selected aircraft. @param {string} aircraft */
@@ -6,11 +7,20 @@ export function updateFlightGuide(aircraft) {
     const { jet, weapon } = aircraftCapabilities(aircraft);
     const list = document.querySelector('#instructions-panel ul');
     if (!list) return;
+    const atlas = aircraft === 'atlas';
     const rows = [
         ['W / S', 'Thrust up/down'],
         ['A / D', 'Rudder'],
         ['← / →', 'Bank & turn'],
         ['↓ / ↑', 'Pitch up/down'],
+        ...(atlas
+            ? [
+                  [
+                      'Space',
+                      `Drop jumper at ${minimumJumpHeight} m or more above terrain`
+                  ]
+              ]
+            : []),
         ...(weapon === 'none'
             ? []
             : [
@@ -34,7 +44,7 @@ export function updateFlightGuide(aircraft) {
             : []),
         ['V', 'Switch camera view'],
         ['C', 'Open or close photo mode'],
-        ...(aircraft === 'rafale'
+        ...(aircraft === 'rafale' || atlas
             ? [['F', 'Cycle Rafale → Patrouille → A400M Atlas']]
             : aircraft === 'phantom'
               ? [['F', 'Switch aircraft with the display team']]
@@ -67,5 +77,5 @@ export function updateFlightGuide(aircraft) {
     }
     const mobile = document.getElementById('mobile-guide');
     if (mobile)
-        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${jet ? ' · Boost for afterburner' : ''}${weapon === 'bomb' ? ' · Drop bomb to release' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
+        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${atlas ? ' · Drop jumper to release' : ''}${jet ? ' · Boost for afterburner' : ''}${weapon === 'bomb' ? ' · Drop bomb to release' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
 }

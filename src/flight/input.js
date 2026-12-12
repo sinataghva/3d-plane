@@ -78,7 +78,7 @@ export function createInputController(aircraft = 'cessna') {
         for (const key of new Set(Object.values(KEY_BINDINGS)))
             state[key] = keys.has(key) || [...pointers.values()].includes(key);
         if (aircraft === 'rafale' && state.space && !wasPressed)
-            state.formationPresses=Math.min(4,(state.formationPresses||0)+1);
+            state.formationPresses = (state.formationPresses || 0) + 1;
         if (aircraft === 'phantom' && state.space && !wasPressed)
             state.bombPresses = Math.min(6, (state.bombPresses || 0) + 1);
         if (aircraft === 'cessna' && state.space && !wasPressed)
@@ -254,7 +254,10 @@ export function createKeyboardState(aircraft = 'cessna') {
                     target.closest('button, [role="button"]')
                 )
                     target.blur();
-                if (!(aircraft === 'phantom' && event.repeat))
+                if (
+                    !event.repeat ||
+                    (aircraft !== 'phantom' && aircraft !== 'rafale')
+                )
                     input.key(' ', type === 'keydown');
                 refreshButtons();
             },
@@ -268,7 +271,9 @@ export function createKeyboardState(aircraft = 'cessna') {
             event.metaKey ||
             event.ctrlKey ||
             event.altKey ||
-            (aircraft === 'phantom' && event.code === 'Space' && event.repeat)
+            ((aircraft === 'phantom' || aircraft === 'rafale') &&
+                event.code === 'Space' &&
+                event.repeat)
         )
             return;
         if (input.key(event.code === 'Space' ? ' ' : event.key, true))
