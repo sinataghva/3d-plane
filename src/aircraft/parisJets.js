@@ -209,6 +209,7 @@ export function createParisJet(type, number = 1) {
         const pos = [],
             indices = [],
             uv = [],
+            bellyUv = [],
             n = 36,
             segments = openCockpit ? n + 1 : n;
         for (const [x, y, w, h] of stations) {
@@ -229,6 +230,11 @@ export function createParisJet(type, number = 1) {
                 else
                     pos.push(x, y + (cos > 0 ? upperHeight : h) * cos, w * sin);
                 uv.push((x + 8) / 16, t / (2 * Math.PI) + 0.5);
+                if (!alpha && color === grey)
+                    bellyUv.push(
+                        (pos[pos.length - 3] + 8) / 16,
+                        (pos[pos.length - 1] + z + 6) / 12
+                    );
             }
         }
         for (let j = 1; j < stations.length; j++)
@@ -243,6 +249,8 @@ export function createParisJet(type, number = 1) {
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(indices);
         g.computeVertexNormals();
+        if (bellyUv.length)
+            g.setAttribute('uv1', new THREE.Float32BufferAttribute(bellyUv, 2));
         const mesh = piece(g, color, [0, 0, z], parent);
         if (color === blue || color === grey)
             mesh.material = parisPaint(alpha, z ? 'duct' : 'body');
@@ -448,7 +456,7 @@ export function createParisJet(type, number = 1) {
                 [6.92, 1.32, 0.19, 0.19],
                 [7.64, 1.23, 0.01, 0.01]
             ],
-            0x474e51
+            0x777e81
         );
         for (const side of [-1, 1]) {
             loft(
@@ -507,7 +515,7 @@ export function createParisJet(type, number = 1) {
             pivot.position.set(1.38, 1.96, side * 0.73);
             airplane.add(pivot);
             brakes.push(pivot);
-            plate(
+            const canard = plate(
                 mirror([
                     [2.62, 0.67],
                     [2.41, 1.16],
@@ -522,6 +530,30 @@ export function createParisJet(type, number = 1) {
                 0,
                 pivot
             );
+            // Sample the canard artwork in its neutral position; the UVs then
+            // move with the hinged surface during flight.
+            const g = canard.geometry;
+            const { position, normal, uv } = g.attributes;
+            canard.material = [
+                parisPaint(false, 'wing'),
+                parisPaint(false, 'belly'),
+                canard.material
+            ];
+            g.clearGroups();
+            for (let i = 0; i < position.count; i++) {
+                uv.setXY(
+                    i,
+                    (position.getX(i) + pivot.position.x + 8) / 16,
+                    (position.getZ(i) + pivot.position.z + 6) / 12
+                );
+            }
+            for (let i = 0; i < normal.count; i += 3) {
+                const y = normal.getY(i);
+                const index = y > 0.9 ? 0 : y < -0.9 ? 1 : 2;
+                const prev = g.groups[g.groups.length - 1];
+                if (prev && prev.materialIndex === index) prev.count += 3;
+                else g.addGroup(i, 3, index);
+            }
             // The slender fixed refuelling probe follows the starboard canopy rail.
             if (side > 0) {
                 rod([4.94, 1.77, 0.48], [5.54, 2.19, 0.74], 0.073, 0x646e6d);
@@ -779,7 +811,7 @@ export function createParisJet(type, number = 1) {
             );
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         const face = piece(g, white, [0, 0, side * 0.061]);
-        face.material = parisPaint(alpha, 'fin');
+        face.material = parisPaint(alpha, 'fin', alpha ? 1 : side);
         if (!alpha) hinge(face, rudder, -0.54);
     }
     if (alpha) airplane.add(athosNumber(number));
