@@ -29,7 +29,8 @@ const rafaleGlazing = [
 const rafaleInlet = { x: 1.85, y: 1.09, width: 0.37, height: 0.32 };
 const alphaInlet = { x: 1.16, y: 1.35, width: 0.305, height: 0.295 };
 const alphaDuctOffset = 0.62;
-const alphaNozzle = { y: 1.29, radius: 0.255 };
+// Position the side outlets just behind the main wing, ahead of the tailplanes.
+const alphaNozzle = { x: -2.8, y: 1.25, offset: 0.5, radius: 0.21, cuff: 0.17 };
 /** @param {number} x @param {number} y @param {number} w @param {number} h
  * @param {number} angle @param {number} side */
 function alphaInletSection(x, y, w, h, angle, side) {
@@ -40,10 +41,15 @@ function alphaInletSection(x, y, w, h, angle, side) {
         Math.max(-0.4, outward),
         blend
     );
+    const offset = THREE.MathUtils.lerp(
+        alphaNozzle.offset,
+        alphaDuctOffset,
+        THREE.MathUtils.smoothstep(x, alphaNozzle.x + alphaNozzle.cuff, -0.5)
+    );
     return new THREE.Vector3(
         x - 0.06 * blend * outward,
         y + h * Math.cos(angle),
-        side * w * across
+        side * (w * across + offset - alphaDuctOffset)
     );
 }
 // Traced around one opening, clockwise from its sloping upper edge.
@@ -372,8 +378,9 @@ export function createParisJet(type, number = 1) {
         loft(
             [
                 [-5.98, 1.43, 0.04, 0.05],
-                [-4.8, 1.5, 0.42, 0.38],
-                [-3.7, 1.49, 0.51, 0.42],
+                [-4.8, 1.53, 0.36, 0.33],
+                [-3.7, 1.57, 0.4, 0.35],
+                [alphaNozzle.x, 1.6, 0.44, 0.39],
                 [-2.2, 1.46, 0.62, 0.59],
                 [-0.86, 1.5, 0.64, 0.76],
                 ...alphaGlazing.map(([x]) => [
@@ -395,13 +402,12 @@ export function createParisJet(type, number = 1) {
             loft(
                 [
                     [
-                        -3.72,
+                        alphaNozzle.x + alphaNozzle.cuff,
                         alphaNozzle.y,
                         alphaNozzle.radius,
                         alphaNozzle.radius
                     ],
-                    [-3.15, 1.3, 0.29, 0.28],
-                    [-2.4, 1.31, 0.325, 0.305],
+                    [-2.25, 1.28, 0.26, 0.25],
                     [-1.45, 1.325, 0.35, 0.33],
                     [-0.5, 1.34, 0.36, 0.34],
                     [0.28, 1.35, 0.35, 0.335],
@@ -499,7 +505,7 @@ export function createParisJet(type, number = 1) {
                 /** @type {number[]} */ b,
                 /** @type {number} */ t
             ) => a.map((v, i) => v + (b[i] - v) * t);
-            for (const [i, tint] of [0x098ad2, 0xf6f7ed, 0xe52343].entries())
+            for (const [i, tint] of [0x0c82c7, 0xf6f7ed, 0xe52343].entries())
                 plate(
                     mirror([
                         at(corners[0], corners[3], i / 3),
@@ -632,7 +638,7 @@ export function createParisJet(type, number = 1) {
                             ? 0xcf243a
                             : y < lipY - 0.15 * intake.height
                               ? white
-                              : 0x087ab9
+                              : 0x1169b4
                     ).toArray()
                 );
             }
@@ -645,50 +651,36 @@ export function createParisJet(type, number = 1) {
                 roughness: 0.46
             });
         }
-        const faceX = alpha ? -4.081 : nozzleFaceX,
+        const faceX = alpha ? alphaNozzle.x : nozzleFaceX,
             nozzleY = alpha ? alphaNozzle.y : 1.46,
-            nozzleZ = lipZ,
+            nozzleZ = alpha ? side * alphaNozzle.offset : lipZ,
+            cuff = alpha ? alphaNozzle.cuff : 0.5,
+            depth = cuff / 2,
             r = alpha ? alphaNozzle.radius : 0.5;
         const ring = piece(
-            new THREE.CylinderGeometry(
-                r * 0.87,
-                r,
-                alpha ? 0.38 : 0.5,
-                24,
-                1,
-                !alpha
-            ),
+            new THREE.CylinderGeometry(r * 0.87, r, cuff, 24, 1, true),
             metal,
-            [faceX + (alpha ? 0.201 : 0.25), nozzleY, nozzleZ]
+            [faceX + cuff / 2, nozzleY, nozzleZ]
         );
         ring.name = 'Exhaust rim';
         ring.rotation.z = Math.PI / 2;
-        if (!alpha) {
-            const lining = piece(
-                new THREE.CylinderGeometry(
-                    r * 0.86,
-                    r * 0.62,
-                    0.25,
-                    24,
-                    1,
-                    true
-                ),
-                0x403e3a,
-                [faceX + 0.125, nozzleY, nozzleZ]
-            );
-            lining.rotation.z = Math.PI / 2;
-        }
-        const bore = piece(
-            new THREE.CircleGeometry(r * (alpha ? 0.8 : 0.64), 24),
-            shadow,
-            [faceX + (alpha ? 0 : 0.25), nozzleY, nozzleZ]
+        const lining = piece(
+            new THREE.CylinderGeometry(r * 0.86, r * 0.62, depth, 24, 1, true),
+            0x403e3a,
+            [faceX + depth / 2, nozzleY, nozzleZ]
         );
+        lining.rotation.z = Math.PI / 2;
+        const bore = piece(new THREE.CircleGeometry(r * 0.64, 24), shadow, [
+            faceX + depth,
+            nozzleY,
+            nozzleZ
+        ]);
         bore.rotation.y = -Math.PI / 2;
         // A single mesh carries the alternating overlapping exhaust petals.
         const petals = new THREE.CylinderGeometry(
             r * 0.92,
             r * 1.04,
-            alpha ? 0.39 : 0.51,
+            cuff + 0.01,
             20,
             1,
             true
@@ -706,7 +698,7 @@ export function createParisJet(type, number = 1) {
             new THREE.Float32BufferAttribute(colours, 3)
         );
         const petalMesh = piece(petals, metal, [
-            faceX + (alpha ? 0.211 : 0.255),
+            faceX + (cuff + 0.01) / 2,
             nozzleY,
             nozzleZ
         ]);
@@ -922,7 +914,7 @@ export function createParisJet(type, number = 1) {
                 6,
                 false
             ),
-            0x445159,
+            alpha ? 0xf2f1e9 : 0x445159,
             [0, 0, 0],
             canopy
         );

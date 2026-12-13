@@ -61,6 +61,25 @@ it('fits the single-seat Rafale canopy and sets both exhausts forward of the swe
     }
 });
 
+it('keeps the Alpha Jet outlets inboard and forward of the tail with both bores visible from aft', () => {
+    const { airplane } = createParisJet('alpha-jet');
+    const exterior = new THREE.Box3().setFromObject(airplane, true);
+    const rims = airplane.getObjectsByProperty('name', 'Exhaust rim');
+    expect(rims).toHaveLength(2);
+    expect(Math.abs(rims[0].position.z - rims[1].position.z)).toBeCloseTo(1, 1);
+    for (const rim of rims) {
+        const faceX = new THREE.Box3().setFromObject(rim, true).min.x;
+        expect(faceX - exterior.min.x).toBeCloseTo(3.2, 1);
+        const sightline = new THREE.Raycaster(
+            new THREE.Vector3(-10, rim.position.y, rim.position.z),
+            new THREE.Vector3(1, 0, 0)
+        );
+        const [hit] = sightline.intersectObject(airplane);
+        expect(hit.point.x).toBeGreaterThan(faceX);
+        expect(hit.point.x - faceX).toBeLessThan(0.15);
+    }
+});
+
 it('rolls both Paris bodies around their own center and keeps the Rafale hinge lines fixed', () => {
     for (const type of /** @type {const} */ (['rafale', 'alpha-jet'])) {
         const { airplane } = createParisJet(type);

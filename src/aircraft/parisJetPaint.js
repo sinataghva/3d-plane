@@ -47,7 +47,7 @@ function label(c, x, y, text, size, flip, color) {
 }
 /** @param {Brush} c @param {boolean} alpha @param {boolean} underside */
 function wings(c, alpha, underside) {
-    c.fillStyle = alpha ? '#008ed1' : chalk;
+    c.fillStyle = alpha ? (underside ? '#184a91' : '#0c82c7') : chalk;
     c.fillRect(-8, -6, 16, 12);
     for (const side of [-1, 1]) {
         c.save();
@@ -55,25 +55,24 @@ function wings(c, alpha, underside) {
         if (alpha) {
             if (underside) {
                 c.save();
-                c.translate(-0.9, 2.4);
-                c.rotate(-1.05);
-                label(
-                    c,
-                    0,
-                    0,
-                    side < 0 ? 'ARMÉE' : 'DE L’AIR',
-                    0.39,
-                    side,
-                    chalk
-                );
+                // Read across both wings with the aircraft viewed nose-up from below.
+                c.translate(-0.78, 2.64);
+                c.rotate(-1.32);
+                c.font = 'bold 100px Arial';
+                const word = side > 0 ? 'ARMÉE' : 'DE L’AIR';
+                c.scale((side * 2.95) / c.measureText(word).width, -0.0065);
+                c.fillStyle = chalk;
+                c.textAlign = 'center';
+                c.textBaseline = 'middle';
+                c.fillText(word, 0, 0);
                 c.restore();
             } else {
                 // Three chordwise fields follow the sweep along the span.
                 fill(
                     c,
                     [
-                        [0.24, 0],
-                        [-1.28, 4.7],
+                        [0.71, 0],
+                        [-1.14, 4.7],
                         [-2.8, 4.7],
                         [-2.8, 0]
                     ],
@@ -82,8 +81,8 @@ function wings(c, alpha, underside) {
                 fill(
                     c,
                     [
-                        [-1.02, 0],
-                        [-1.55, 4.7],
+                        [-0.68, 0],
+                        [-1.44, 4.7],
                         [-2.8, 4.7],
                         [-2.8, 0]
                     ],
@@ -387,7 +386,7 @@ function bellyArrow(c) {
 /** @param {Brush} c @param {boolean} alpha @param {boolean} duct */
 function skin(c, alpha, duct) {
     const pi = Math.PI;
-    c.fillStyle = alpha ? '#087ab9' : chalk;
+    c.fillStyle = alpha ? '#1169b4' : chalk;
     c.fillRect(-8, -pi, 16, 2 * pi);
     for (const side of [-1, 1]) {
         c.save();
@@ -396,55 +395,73 @@ function skin(c, alpha, duct) {
             fill(
                 c,
                 [
-                    [-8, 2.1],
-                    [-2, 1.7],
-                    [1.6, 1.72],
-                    [1.43, 2.05],
-                    [6, 2.24],
-                    [8, 2.36],
-                    [8, 3.2],
-                    [-8, 3.2]
+                    [-2.85, 3.2],
+                    [-2.65, 1.68],
+                    [1.73, 1.7],
+                    [1.65, 2.07],
+                    [5.98, 2.13],
+                    [6.0, 3.2]
                 ],
                 chalk
             );
             fill(
                 c,
                 [
-                    [-8, 2.32],
-                    [-2, 1.92],
-                    [1.35, 1.91],
-                    [1.18, 2.22],
-                    [6, 2.46],
-                    [8, 2.47],
-                    [8, 3.2],
-                    [-8, 3.2]
+                    [-2.83, 3.2],
+                    [-2.65, 1.87],
+                    [1.49, 1.89],
+                    [1.42, 2.29],
+                    [5.98, 2.35],
+                    [6.0, 3.2]
                 ],
-                '#cd293a'
+                '#cc243d'
             );
             if (!duct) {
+                // The white spine follows the rear canopy into the fin root.
                 fill(
                     c,
                     [
-                        [-5, 0],
-                        [0.65, 0],
-                        [-0.3, 0.57],
-                        [-4.5, 0.3]
+                        [-4.9, 0],
+                        [-4.05, 0.46],
+                        [-1.1, 0.75],
+                        [-0.38, 0.67],
+                        [0.08, 0.25],
+                        [0.08, 0]
                     ],
                     chalk
                 );
+                // Seen from below, white follows the centreline between red housings.
+                fill(
+                    c,
+                    [
+                        [5.87, pi],
+                        [5.52, 2.73],
+                        [2.28, 2.42],
+                        [0.2, 2.22],
+                        [-1.95, 2.32],
+                        [-2.45, 2.58],
+                        [-2.76, 2.56],
+                        [-2.4, pi]
+                    ],
+                    chalk
+                );
+                fill(
+                    c,
+                    [
+                        [-5.98, 1.77],
+                        [-2.74, 2.45],
+                        [-2.4, pi],
+                        [-5.98, pi]
+                    ],
+                    '#1169b4'
+                );
+                c.fillStyle = '#7d858a';
+                c.fillRect(5.89, 0, 0.11, pi);
             } else {
                 // Both outward faces read left to right with the nose in either direction.
                 c.save();
                 c.scale(1, -1);
-                label(
-                    c,
-                    -1.32,
-                    -1.39,
-                    'PATROUILLE DE FRANCE',
-                    0.16,
-                    side,
-                    '#f4f4ef'
-                );
+                label(c, -2.1, -1.78, 'ARMÉE DE L’AIR', 0.105, side, '#243953');
                 c.restore();
             }
         } else {
@@ -695,7 +712,9 @@ function addPatrouilleBadge(material) {
             vec2 badgeUv=vec2(.5+sign(angle)*(vMapUv.x*16.-8.-2.82)/.40,
                               .5+(1.68-abs(angle))/1.18);
             vec4 ink=texture2D(patrouilleBadge,badgeUv);
-            diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a);`
+            diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a);
+            // The cockpit opening reveals the inner wall of the double-sided skin.
+            if (!gl_FrontFacing) diffuseColor.rgb = vec3(.027, .036, .043);`
             );
     };
     material.customProgramCacheKey = () => 'alpha-jet-fuselage-badge';
@@ -736,7 +755,11 @@ export function parisPaint(alpha, panel, side = 1) {
         color: 0xffffff,
         roughness: 0.48,
         metalness: 0.1,
-        side: THREE.DoubleSide
+        // Each wing face has its own paint. Cull the reverse at the thin trailing edge.
+        side:
+            alpha && (panel === 'wing' || panel === 'belly')
+                ? THREE.FrontSide
+                : THREE.DoubleSide
     });
     if (typeof document !== 'undefined') {
         const canvas = document.createElement('canvas');
