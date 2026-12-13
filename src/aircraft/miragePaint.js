@@ -3,7 +3,7 @@ import * as T from 'three';
 // Original artwork based on the 2017 Luxeuil 2-EC. Coordinates are local
 // metres except on the fuselage, where the second coordinate wraps in radians.
 const mist = 0xbdc7ce,
-    blue = 0x819daf,
+    blue = 0x91a8b7,
     belly = 0xc6cdd1,
     nose = 0xa7acae;
 const ink = '#243343',
@@ -14,13 +14,13 @@ const css = (color) => '#' + color.toString(16).padStart(6, '0');
 /** Common swept colour bands on the skin, wings and fin.
  * @param {number} y @param {number} z */
 function edges(y, z) {
-    const d = Math.abs(z),
-        wave = 0.3 * Math.sin(1.6 * d + (y - 1.4) * 1.8);
+    // Use signed span so the patches flow diagonally across the spine.
+    const flank = 0.21 * Math.sin(2 * (y - 1.4));
     return [
-        -5.36 + 0.44 * d + wave + 0.66 * Math.max(0, y - 2.5),
-        -2.98 + 0.43 * d + wave,
-        0.42 + 0.35 * Math.sin(2 * d + y) + 0.25 * d,
-        3.1 + wave
+        -5.24 - 0.23 * z + 0.54 * Math.sin(1.02 * z + 0.4) + flank,
+        -2.72 - 0.3 * z + 0.63 * Math.sin(1.12 * z - 0.7) + flank,
+        0.46 - 0.23 * z + 0.61 * Math.sin(1.17 * z + 0.85) - flank,
+        3.18 + 0.3 * Math.sin(1.5 * z - 0.45) - flank
     ];
 }
 /** Simplified colour sampling for parked aircraft.
@@ -79,6 +79,8 @@ function bands(c, low, high, boundaries) {
         const v = low + ((high - low) * i) / 128;
         return boundaries(v).map((x) => [x, v]);
     });
+    c.save();
+    c.filter = 'blur(2px)';
     for (const index of [0, 2])
         fill(
             c,
@@ -88,6 +90,7 @@ function bands(c, low, high, boundaries) {
             ],
             css(mist)
         );
+    c.restore();
 }
 /** @param {Ctx} c */
 function fuselage(c) {
@@ -115,6 +118,20 @@ function fuselage(c) {
         c.save();
         c.translate(0, side === 1 ? 0 : pi);
         c.scale(1, side);
+        // Each side reaches the belly UV seam at -pi/2.
+        stroke(
+            c,
+            [
+                [4.1, -pi / 2],
+                [4.1, -1.23],
+                [3.87, -1.06],
+                [2.77, -1.06],
+                [2.58, -1.28],
+                [2.58, -pi / 2]
+            ],
+            seam,
+            0.023
+        );
         for (const t of [0.61, 1.12, -0.57])
             stroke(c, [
                 [-5.52, t],
@@ -201,10 +218,10 @@ function fuselage(c) {
     }
 }
 /** The visible shoulders have their own chart so body stencils never repeat.
- * @param {Ctx} c */
-function ducts(c) {
+ * @param {Ctx} c @param {number} side */
+function ducts(c, side) {
     bands(c, -pi / 2, pi / 2, (t) =>
-        edges(1.26 + 0.52 * Math.sin(t), 0.58 + 0.59 * Math.cos(t))
+        edges(1.26 + 0.52 * Math.sin(t), side * (0.58 + 0.59 * Math.cos(t)))
     );
     c.fillStyle = css(belly);
     c.fillRect(-2, -pi / 2, 5.6, 0.96);
@@ -224,6 +241,20 @@ function ducts(c) {
         '#c34a39',
         0.018
     );
+    // Yellow rescue arrow on the shoulder below the rear of the canopy.
+    fill(
+        c,
+        [
+            [2.57, 1.07],
+            [3.05, 1.07],
+            [3.05, 1.17],
+            [3.21, 1.02],
+            [3.05, 0.88],
+            [3.05, 0.98],
+            [2.57, 0.98]
+        ],
+        '#d9ac42'
+    );
     stroke(c, [
         [0.08, 0.48],
         [1.86, 0.48]
@@ -233,9 +264,9 @@ function ducts(c) {
         [1.86, -0.34]
     ]);
 }
-/** @param {Ctx} c */
-function wings(c) {
-    bands(c, 0, 5, (z) => edges(1.07, z));
+/** @param {Ctx} c @param {number} side */
+function wings(c, side) {
+    bands(c, 0, 5, (z) => edges(1.07, side * z));
     c.fillStyle = css(belly);
     c.fillRect(-5, -5, 8, 5);
     for (const sign of [1, -1]) {
@@ -292,7 +323,7 @@ function wings(c) {
                 0.031
             );
         }
-        if (sign === 1)
+        if (sign === 1) {
             stroke(
                 c,
                 [
@@ -305,14 +336,62 @@ function wings(c) {
                 seam,
                 0.02
             );
-        else
-            stroke(c, [
-                [-2.33, 0.99],
-                [-0.94, 1.11],
-                [-0.49, 1.57],
-                [-2.21, 1.68],
-                [-2.33, 0.99]
-            ]);
+            // Faded red broken walkway border visible in the banking photograph.
+            c.save();
+            c.setLineDash([0.075, 0.054]);
+            stroke(
+                c,
+                [
+                    [1.5, 1.14],
+                    [0.64, 1.74],
+                    [0.46, 1.74],
+                    [0.46, 2.01],
+                    [0.12, 2.23],
+                    [-0.86, 2.23],
+                    [-1.03, 2.04],
+                    [-1.03, 1.13]
+                ],
+                'rgba(161,60,55,.75)',
+                0.022
+            );
+            stroke(
+                c,
+                [
+                    [-3.45, 1.1],
+                    [-3.45, 4.45]
+                ],
+                'rgba(161,60,55,.65)',
+                0.022
+            );
+            c.restore();
+        } else {
+            const door = [
+                [-2.32, 0.81],
+                [-2.23, 1.36],
+                [-1.97, 1.68],
+                [-1.36, 1.73],
+                [-0.84, 1.41],
+                [-0.55, 1.08],
+                [-0.64, 0.81],
+                [-2.32, 0.81]
+            ];
+            fill(c, door, '#c0c8cc');
+            stroke(c, door, 'rgba(54,65,68,.65)', 0.023);
+            for (const z of [1.38, 2.46, 2.8, 3.83]) {
+                // Outlines of the narrow hinge covers on the grey lower wings.
+                const cover = [
+                    [-3.34, z],
+                    [-3.48, z + 0.055],
+                    [-3.94, z + 0.045],
+                    [-4.06, z],
+                    [-3.88, z - 0.045],
+                    [-3.46, z - 0.055],
+                    [-3.34, z]
+                ];
+                fill(c, cover, '#b4bec3');
+                stroke(c, cover, seam, 0.015);
+            }
+        }
         for (const z of [2.15, 3.36, 4.32]) {
             const x = 3.78 - 1.51 * z;
             stroke(
@@ -523,8 +602,8 @@ export function miragePaint(parked = false) {
         });
         return {
             body: base,
-            wing: base,
-            duct: base,
+            wings: [base, base],
+            ducts: [base, base],
             fin: base,
             finLeft: base,
             glass
@@ -537,16 +616,25 @@ export function miragePaint(parked = false) {
         768,
         fuselage
     );
-    const wing = sheet('Delta panels', [-5, -5, 8, 10], 1024, 1024, wings);
-    const duct = sheet(
-        'Intake shoulders',
-        [-2, -pi / 2, 5.6, pi],
-        512,
-        256,
-        ducts
+    const wingPanels = [-1, 1].map((side) =>
+        sheet('Delta panels', [-5, -5, 8, 10], 1024, 1024, (c) =>
+            wings(c, side)
+        )
+    );
+    const shoulders = [-1, 1].map((side) =>
+        sheet('Intake shoulders', [-2, -pi / 2, 5.6, pi], 512, 256, (c) =>
+            ducts(c, side)
+        )
     );
     const sides = [1, -1].map((side) =>
         sheet('Cigognes fin', [-6, 1.9, 7, 3], 1024, 512, (c) => fin(c, side))
     );
-    return { body, duct, wing, fin: sides[0], finLeft: sides[1], glass };
+    return {
+        body,
+        ducts: shoulders,
+        wings: wingPanels,
+        fin: sides[0],
+        finLeft: sides[1],
+        glass
+    };
 }

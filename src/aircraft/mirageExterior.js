@@ -307,6 +307,8 @@ export function mirageExterior(airplane, feet, parked) {
     const elevons = [],
         brakes = [];
     for (const side of [-1, 1]) {
+        const sideIndex = side < 0 ? 0 : 1;
+        const wingPaint = paint.wings[sideIndex];
         // D-shaped intake with a dark recessed front and a rolled lip.
         const mouth = [3.52, 1.24, 0.62, 0.53, 0.51];
         /** @param {Point} row */
@@ -325,7 +327,7 @@ export function mirageExterior(airplane, feet, parked) {
             [2.76, 1.24, 0.59, 0.62, 0.55],
             mouth
         ];
-        add(surface(ducts.map(intake), side < 0), paint.duct);
+        add(surface(ducts.map(intake), side < 0), paint.ducts[sideIndex]);
         const lip = intake([3.53, 1.24, 0.62, 0.47, 0.46]);
         const back = intake([3.2, 1.24, 0.62, 0.47, 0.46]);
         add(surface([intake(mouth), lip]), slate);
@@ -402,7 +404,7 @@ export function mirageExterior(airplane, feet, parked) {
                 })
             );
             halves.forEach((r, i) =>
-                add(surface(r, (i === 0) === side < 0), paint.wing, parent)
+                add(surface(r, (i === 0) === side < 0), wingPaint, parent)
             );
             for (const end of [0, rows.length - 1])
                 add(surface(halves.map((r) => r[end])), slate, parent);
@@ -441,7 +443,7 @@ export function mirageExterior(airplane, feet, parked) {
                 ),
                 side < 0
             ),
-            paint.wing,
+            wingPaint,
             brake
         );
         if (!parked) {
