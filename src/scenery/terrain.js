@@ -20,7 +20,7 @@ import { createParisLocalBuildings } from './parisLocalBuildings.js';
 import { parisLandmarks, createParisLandmarks } from './parisLandmarks.js';
 import { createParisBuildingStream } from './parisBuildingStream.js';
 import { detailRegion } from '../map/detailMap.js';
-import { cutStadiumTerrain } from './stadiumTerrain.js';
+import { cutStadiumTerrain, cutTerrain } from './stadiumTerrain.js';
 import { STADIUM_BOUNDARIES } from './azadiStadium.js';
 import { buildingBase } from './buildingFoundation.js';
 import { tehranBuildingStyle } from './tehranBuildingStyle.js';
@@ -86,7 +86,9 @@ export function createTerrain(world) {
     addParisQuays(ground, world, quaysGroup);
     ground.computeVertexNormals();
     const terrain = new THREE.Mesh(
-        cutStadiumTerrain(ground, world.stadium),
+        world.trocadero
+            ? cutTerrain(ground, world.trocadero.mask)
+            : cutStadiumTerrain(ground, world.stadium),
         new THREE.MeshLambertMaterial({ map: texture })
     );
     terrain.receiveShadow = true;
@@ -423,9 +425,10 @@ export function createTerrain(world) {
         addRegionDistanceFade(material);
         addCloseBuildingDetail(material);
     }
-    group.add(
-        paris ? createParisLandmarks(world) : createTehranLandmarks(world)
-    );
+    const landmarks = paris
+        ? createParisLandmarks(world)
+        : createTehranLandmarks(world);
+    group.add(landmarks);
     /** @param {BuildingBatch} c */
     function buildingMesh(c) {
         const geometry = new THREE.BufferGeometry();
@@ -553,6 +556,7 @@ export function createTerrain(world) {
             stream.update(position, quality);
             local.update(position, range);
             roofDetails?.update(position, quality, now);
+            landmarks.userData.updateArchitecture(position, quality);
         };
         stream.update(world.spawn, 'balanced');
     }

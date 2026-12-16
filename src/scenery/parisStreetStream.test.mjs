@@ -63,3 +63,62 @@ it('loads local street packs on approach, evicts them on departure and reloads t
         vi.unstubAllGlobals();
     }
 });
+
+it('keeps baked footpaths off the replacement Trocadéro terraces', async () => {
+    const { createTrocadero } = await import('./trocadero.js');
+    const trocadero = createTrocadero({ x: -2708, z: 846, yaw: 0.806 }, 28.37);
+    const world = {
+        minX: -25261.909225,
+        minZ: -18924.4,
+        width: 50523.81845,
+        depth: 37848.8,
+        height: () => 0,
+        trocadero
+    };
+    vi.stubGlobal('fetch', async (url) =>
+        url.endsWith('index.json')
+            ? globalThis.Response.json(['14-16'])
+            : new globalThis.Response(
+                  await readFile(
+                      new URL(
+                          '../../public/paris-detail/streets/14-16.gz',
+                          import.meta.url
+                      )
+                  )
+              )
+    );
+    const stream = createParisStreetStream(world);
+    try {
+        await vi.waitFor(() => {
+            stream.update({ x: -2570, y: 95, z: 980 }, 'high', 0.2);
+            expect(stream.group.children.length).toBe(1);
+        });
+        let kept = 0,
+            removed = 0;
+        for (const cell of stream.group.children[0].children) {
+            const {
+                index,
+                attributes: { position: p }
+            } = cell.geometry;
+            for (let i = 0; i < index.count; i += 3) {
+                const a = index.getX(i),
+                    b = index.getX(i + 1),
+                    c = index.getX(i + 2);
+                if (a === b && b === c) {
+                    removed++;
+                    continue;
+                }
+                const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3,
+                    z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
+                if (trocadero.height(x, z) !== undefined)
+                    throw Error('Path crosses fountain');
+                kept++;
+            }
+        }
+        expect(kept).toBeGreaterThan(removed);
+        expect(removed).toBeGreaterThan(0);
+    } finally {
+        stream.dispose();
+        vi.unstubAllGlobals();
+    }
+});

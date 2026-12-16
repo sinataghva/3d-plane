@@ -8,8 +8,9 @@ const palette = [0x898987, 0xb5af9e].map((hex) => {
 
 /** Decode terrain-clipped indexed ribbons baked by pack-paris-streets.mjs.
  * @param {ArrayBuffer} bytes @param {number} ox @param {number} oz
- * @param {number} sx @param {number} sz @param {THREE.Material} material */
-function streetCells(bytes, ox, oz, sx, sz, material) {
+ * @param {number} sx @param {number} sz @param {THREE.Material} material
+ * @param {import('./geography.js').Geography['trocadero']} garden */
+function streetCells(bytes, ox, oz, sx, sz, material, garden) {
     const header = new Uint32Array(bytes, 0, 17),
         count = header[0];
     const packed = new Int16Array(bytes, header.byteLength, count * 4);
@@ -34,6 +35,29 @@ function streetCells(bytes, ox, oz, sx, sz, material) {
         count > 65535
             ? new Uint32Array(bytes, offset)
             : new Uint16Array(bytes, offset);
+    // The exported paths follow the old hillside. Drop only the triangles
+    // replaced by the formal garden, keeping the pack's cell offsets intact.
+    if (
+        garden &&
+        garden.mask.some(
+            ([x, z]) =>
+                x >= ox - 1 &&
+                x <= ox + sx + 1 &&
+                z >= oz - 1 &&
+                z <= oz + sz + 1
+        )
+    ) {
+        for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i] * 3,
+                b = indices[i + 1] * 3,
+                c = indices[i + 2] * 3;
+            const x = (positions[a] + positions[b] + positions[c]) / 3;
+            const z =
+                (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3;
+            if (garden.height(x, z) !== undefined)
+                indices[i + 1] = indices[i + 2] = indices[i];
+        }
+    }
     const position = new THREE.BufferAttribute(positions, 3);
     const normal = new THREE.BufferAttribute(normals, 3, true);
     const color = new THREE.BufferAttribute(colors, 3, true);
@@ -252,7 +276,8 @@ export function createParisStreetStream(world) {
                     Math.round(ready.z),
                     sx,
                     sz,
-                    material
+                    material,
+                    world.trocadero
                 );
                 ready.bytes = undefined;
 

@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+    architecture,
+    architectureContains,
+    createArchitecture
+} from './parisArchitecture.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The public frontage spans OSM ways 81191118 and 81190183. Its white roof
@@ -25,7 +30,8 @@ function lanternRoof(/** @type {number} */ x) {
 }
 
 // Original, simplified flight silhouettes. The source IDs identify the OSM
-// building that each model replaces. The palace retains its mapped geometry.
+// building that each model replaces. The palace wings retain the open courtyards.
+/** @type {Array<{id:string,name:string,lat:number,lon:number,width:number,depth:number,height:number,yaw:number,source:string,annexes?:string[]}>} */
 export const PARIS_LANDMARKS = [
     {
         id: 'eiffel',
@@ -138,8 +144,10 @@ export const PARIS_LANDMARKS = [
         yaw: entranceYaw,
         // Keep both mapped building shells for the darker apron wings and adjoining halls.
         source: ''
-    }
+    },
+    ...architecture
 ];
+const architecturalSites = new Set(architecture.map((site) => site.id));
 /** @param {import('./geography.js').GeoData} data */
 export function parisLandmarks(data) {
     if (!data.airfield?.includes('LFPB')) return [];
@@ -1066,7 +1074,15 @@ export function createParisLandmarks(world) {
         });
     const whiteStone = paint.clone();
     whiteStone.emissive.setHex(0x383632);
+    /** @type {ReturnType<typeof createArchitecture>['update'][]} */
+    const updates = [];
     for (const l of parisLandmarks(world.data)) {
+        if (architecturalSites.has(l.id)) {
+            const model = createArchitecture(l, world, paint);
+            group.add(model.group);
+            updates.push(model.update);
+            continue;
+        }
         const material = l.id === 'sacre' ? whiteStone : paint;
         const mesh = new THREE.Mesh(geometry(l, world), material);
         mesh.name = l.name;
@@ -1075,12 +1091,19 @@ export function createParisLandmarks(world) {
         mesh.castShadow = mesh.receiveShadow = true;
         group.add(mesh);
     }
+    /** @param {{x:number,y:number,z:number}} camera @param {string} quality */
+    group.userData.updateArchitecture = (camera, quality) => {
+        for (const update of updates) update(camera, quality);
+    };
     return group;
 }
 /** @param {string} id @param {number} dx @param {number} y @param {number} dz */
 export function parisContains(id, dx, y, dz) {
     const l = PARIS_LANDMARKS.find((l) => l.id === id);
-    if (!l || y < 0 || y > l.height) return false;
+    if (!l || y > l.height) return false;
+    // The palace foundations extend down the slope on the river side.
+    // These limits mirror the lowest stone courses in the model.
+    if (y < 0 && !architecturalSites.has(id)) return false;
     const localX = dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw);
     const localZ = dx * Math.sin(l.yaw) + dz * Math.cos(l.yaw);
     const x = Math.abs(localX),
@@ -1139,6 +1162,8 @@ export function parisContains(id, dx, y, dz) {
             )
         );
     }
+    if (architecturalSites.has(id))
+        return architectureContains(id, localX, y, localZ);
     if (id === 'defense') return x >= 32 || y >= 86 || y <= 7;
     if (id === 'carrousel') {
         if (y > 13.7) return x < 4.2 && z < 2 && y < 17.5;

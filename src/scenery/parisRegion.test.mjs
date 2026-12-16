@@ -2,7 +2,11 @@ import { URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { indexScenerySurfaces } from './scenerySurfaces.js';
 import { createGeography } from './geography.js';
+import { parisLandmarks } from './parisLandmarks.js';
+import { architecture, createArchitecture } from './parisArchitecture.js';
+import { DoubleSide, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { missionFor } from '../ui/missions.js';
 
 /** @param {string} name */
@@ -107,5 +111,148 @@ describe('Paris regional scenery', () => {
                 )
             ).toBe(true);
         expect(data.features.some((f) => f.palace)).toBe(true);
+    });
+
+    it('checks the Louvre wings and distinguishes covered courts from open ones', () => {
+        const l = parisLandmarks(world.data).find((l) => l.id === 'louvre');
+        const hit = (x, z, y = 14) =>
+            world.obstacle(
+                l.x + x * Math.cos(l.yaw) + z * Math.sin(l.yaw),
+                l.z - x * Math.sin(l.yaw) + z * Math.cos(l.yaw),
+                world.height(l.x, l.z) + y,
+                0
+            );
+        expect(hit(-305, 167)).toBe('building');
+        expect(hit(337, 35)).toBe('building');
+        for (const [x, z] of [
+            [15, 138],
+            [93, 138],
+            [15, -70],
+            [93, -66],
+            [148, -64],
+            [265, 33]
+        ]) {
+            expect(hit(x, z)).toBe('');
+            expect(hit(x, z, 21)).toBe(z < 0 ? 'building' : '');
+            expect(hit(x, z, 24)).toBe('');
+        }
+    });
+    it('replaces mapped shells and fades details without dropping silhouettes', () => {
+        const ids = new Set(
+            world.data.features
+                .filter((f) => f.kind === 'building')
+                .map((f) => f.id)
+        );
+        const paint = new MeshLambertMaterial();
+        for (const entry of architecture) {
+            const l = parisLandmarks(world.data).find((l) => l.id === entry.id);
+            for (const source of [l.source, ...l.annexes])
+                expect(ids.has(source), source).toBe(true);
+            const { group, update } = createArchitecture(l, world, paint);
+            const [shell, mid, near] = group.children;
+            expect(group.children).toHaveLength(3);
+            for (const mesh of group.children) {
+                mesh.geometry.computeBoundingSphere();
+                expect(
+                    Number.isFinite(mesh.geometry.boundingSphere.radius)
+                ).toBe(true);
+                expect(mesh.geometry.attributes.position.count).toBeGreaterThan(
+                    0
+                );
+            }
+            const move = (d, q = 'high') =>
+                update({ x: l.x + d, y: group.position.y, z: l.z }, q);
+            move(0);
+            expect(near.material.opacity).toBe(1);
+            move(0.82 * (1050 + Math.max(l.width, l.depth) / 2));
+            expect(near.material.opacity).toBeGreaterThan(0);
+            expect(near.material.opacity).toBeLessThan(1);
+            expect(mid.material.opacity).toBe(1);
+            move(1700, 'low');
+            expect(mid.visible).toBe(false);
+            move(3500);
+            expect(near.visible || mid.visible).toBe(false);
+            expect(shell.visible).toBe(true);
+        }
+    });
+
+    it('models both turns at Chaillot with individual treads and an open balcony underside', () => {
+        const site = parisLandmarks(world.data).find(
+            (l) => l.id === 'chaillot'
+        );
+        const { group } = createArchitecture(
+            site,
+            world,
+            new MeshLambertMaterial({ side: DoubleSide })
+        );
+        // Raycast the solid mesh in palace coordinates without the detail layers.
+        const shell = group.children[0];
+        const down = new Vector3(0, -1, 0);
+        const heightAt = (x, z) =>
+            new Raycaster(new Vector3(x, 30, z), down).intersectObject(
+                shell,
+                false
+            )[0].point.y;
+        for (const s of [-1, 1]) {
+            const first = Array.from({ length: 38 }, (_, i) =>
+                heightAt(s * 49, 62 + (15 * (i + 0.5)) / 38)
+            );
+            const second = Array.from({ length: 53 }, (_, i) =>
+                heightAt(s * (42.5 - (21 * (i + 0.5)) / 53), 83)
+            );
+            expect(
+                new Set([...first, ...second].map((h) => h.toFixed(2))).size
+            ).toBe(91);
+            expect(first.at(-1)).toBeCloseTo(heightAt(s * 49, 83));
+            expect(second.at(-1)).toBeCloseTo(heightAt(s * 18, 83));
+        }
+        const up = new Raycaster(new Vector3(4.6, 0, 76), new Vector3(0, 1, 0));
+        expect(up.intersectObject(shell, false)[0].point.y).toBeCloseTo(4.6);
+    });
+
+    it('keeps the Warsaw Fountain level and replaces only its own water polygons', () => {
+        const site = parisLandmarks(world.data).find(
+            (l) => l.id === 'chaillot'
+        );
+        const { group } = createArchitecture(
+            site,
+            world,
+            new MeshLambertMaterial({ side: DoubleSide })
+        );
+        const down = new Vector3(0, -1, 0);
+        const c = Math.cos(site.yaw),
+            s = Math.sin(site.yaw);
+        const level = world.height(site.x + s * 200, site.z + c * 200);
+        for (const [x, z] of [
+            [-8, 161],
+            [7, 184],
+            [0, 212],
+            [-9, 246],
+            [1, 257]
+        ]) {
+            const wx = site.x + c * x + s * z,
+                wz = site.z - s * x + c * z;
+            const ray = new Raycaster(new Vector3(x, 30, z), down);
+            const hit = ray.intersectObject(group.children[0], false)[0];
+            expect(hit.point.y + group.position.y).toBeCloseTo(level, 4);
+            expect(world.height(wx, wz)).toBeCloseTo(level, 4);
+            expect(world.obstacle(wx, wz, level)).toBe('water');
+        }
+        const patches = (ids) => {
+            const features = world.data.features.filter((f) => ids.has(f.id));
+            expect(features).toHaveLength(ids.size);
+            const water = [];
+            indexScenerySurfaces(
+                { ...world, data: { ...world.data, features } },
+                500,
+                (_x, _z, patch) => water.push(patch)
+            );
+            return water;
+        };
+        expect(patches(world.trocadero.pools)).toHaveLength(0);
+        expect(patches(new Set(['w79742835-0']))).not.toHaveLength(0);
+        expect(
+            world.trocadero.height(site.x + s * 300, site.z + c * 300)
+        ).toBeUndefined();
     });
 });

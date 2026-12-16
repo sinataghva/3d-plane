@@ -109,3 +109,74 @@ it('places both terminal wings and the glass hall along Rue de Rome and clears t
         expect(parisContains(hall.id, px - x, y, pz - z)).toBe(solid);
     }
 });
+
+it('keeps new landmark volumes aligned with their rotated sites', () => {
+    // Local east, height above centre, local south. Each site has both
+    // a solid probe and a clearance probe within the original bounding box.
+    for (const [id, solid, open] of /** @type {const} */ ([
+        ['chaillot', [48, 20, 8], [0, 10, 8]],
+        ['grand-palais', [38, 38, 0], [75, 35, 75]],
+        ['petit-palais', [-31, 31, 2], [0, 6, 2]],
+        ['louvre', [-302, 22, 167], [267, 10, 29]],
+        ['montparnasse', [0, 205, 0], [30, 110, 0]],
+        ['pantheon', [1, 68, 0], [30, 45, 0]],
+        ['stade-france', [100, 46, 0], [0, 46, 0]],
+        ['garnier', [0, 58, -26], [18, 55, 60]]
+    ])) {
+        const site = PARIS_LANDMARKS.find((l) => l.id === id);
+        if (!site) throw Error(id);
+        const c = Math.cos(site.yaw),
+            s = Math.sin(site.yaw);
+        for (const probe of [solid, open]) {
+            const [x, y, z] = probe;
+            expect(parisContains(id, x * c + z * s, y, z * c - x * s), id).toBe(
+                probe === solid
+            );
+        }
+        expect(parisContains(id, 0, site.height + 1, 0)).toBe(false);
+    }
+});
+
+it('follows both curved galleries at Chaillot and clears the gardens and terrace', () => {
+    const site = PARIS_LANDMARKS.find((l) => l.id === 'chaillot');
+    if (!site) throw Error('Missing Chaillot');
+    const c = Math.cos(site.yaw),
+        s = Math.sin(site.yaw);
+    for (const sign of [-1, 1]) {
+        for (const [x, y, z, solid] of /** @type {const} */ ([
+            [110, 13, 19, true],
+            [168, 12, 43, true],
+            [195, 20, 103, true],
+            [168, 12, 77, false],
+            [195, 22, 103, false],
+            [110, 12, 54, false],
+            [12, 1, 25, true],
+            [12, 4, 25, false],
+            [29, -1, 60, true],
+            [29, 5, 60, true],
+            [29, 6, 60, false],
+            [49, 3.6, 69.2, true],
+            [49, 4, 69.2, false],
+            [49, 1.7, 83, true],
+            [49, 2, 83, false],
+            [32, -1, 83, true],
+            [32, 0, 83, false],
+            [10, 6.4, 76.8, true],
+            [10, 6.8, 76.8, false],
+            [4.6, 1, 76, false],
+            [2.3, 1, 76, true],
+            [4.6, 4.8, 76, true],
+            [4.6, -3.6, 76, true]
+        ])) {
+            expect(
+                parisContains(
+                    site.id,
+                    x * sign * c + z * s,
+                    y,
+                    z * c - x * sign * s
+                ),
+                String([sign * x, y, z])
+            ).toBe(solid);
+        }
+    }
+});

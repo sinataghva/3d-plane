@@ -1,3 +1,4 @@
+import { createTrocadero } from './trocadero.js';
 import { BOAT_HEIGHT, boatLevel, isBoat } from './boats.js';
 import { createParisQuays } from './parisQuays.js';
 import { regionalLandmarks } from './regionalLandmarks.js';
@@ -177,7 +178,8 @@ export function createGeography(data, dem, departure) {
     const cells = new Map();
     const landmarks = regionalLandmarks(data);
     const replacedLandmarks = replacedLandmarkSources(data);
-    for (const l of parisLandmarks(data)) {
+    const parisSites = parisLandmarks(data);
+    for (const l of parisSites) {
         if (l.source) replacedLandmarks.add(l.source);
         for (const id of l.annexes || []) replacedLandmarks.add(id);
     }
@@ -295,6 +297,10 @@ export function createGeography(data, dem, departure) {
             ? sourceHeight(x, z)
             : terrainHeight(x, z);
     const quays = createParisQuays(data, baseElevation, groundHeight);
+    const chaillot = parisSites.find((l) => l.id === 'chaillot');
+    const trocadero = chaillot
+        ? createTrocadero(chaillot, groundHeight(chaillot.x, chaillot.z))
+        : null;
     const stadiumLandmark = landmarks.find((l) => l.id === 'stadium');
     const stadium = stadiumLandmark
         ? {
@@ -312,7 +318,8 @@ export function createGeography(data, dem, departure) {
      * the bowl while preserving the surrounding terrain triangles.
      * @param {number} x @param {number} z */
     const height = (x, z) =>
-        stadium && stadiumInside(x - stadium.x, z - stadium.z)
+        trocadero?.height(x, z) ??
+        (stadium && stadiumInside(x - stadium.x, z - stadium.z)
             ? stadium.base
             : stadium
               ? stadiumRampGroundHeight(
@@ -323,7 +330,14 @@ export function createGeography(data, dem, departure) {
                 )
               : quays
                 ? quays.height(x, z)
-                : groundHeight(x, z);
+                : groundHeight(x, z));
+    // A rotated palace wing can extend well beyond the old 160 m search box.
+    const landmarkBounds = landmarks.map((l) => ({
+        ...l,
+        radius: data.airfield?.includes('LFPB')
+            ? Math.max(160, Math.hypot(l.width, l.depth) / 2)
+            : 160
+    }));
     const landmarkBases = new Map(
         landmarks.map((l) => [
             l.id,
@@ -347,7 +361,7 @@ export function createGeography(data, dem, departure) {
         );
     /** @param {number} x @param {number} z @param {number} y @param {number} [clearance] */
     const obstacle = (x, z, y, clearance = 1) => {
-        for (const l of landmarks) {
+        for (const l of landmarkBounds) {
             if (
                 l.id === 'tabiat' &&
                 Math.abs(x - l.x) < 300 &&
@@ -363,8 +377,8 @@ export function createGeography(data, dem, departure) {
                 if (bank > ground + 0.2 && y <= bank + 0.12) return 'building';
             }
             if (
-                Math.abs(x - l.x) < 160 &&
-                Math.abs(z - l.z) < 160 &&
+                Math.abs(x - l.x) <= l.radius &&
+                Math.abs(z - l.z) <= l.radius &&
                 (data.airfield?.includes('LFPB')
                     ? parisContains
                     : landmarkContains)(
@@ -466,6 +480,7 @@ export function createGeography(data, dem, departure) {
         runway,
         height,
         terrainHeight: groundHeight,
+        trocadero,
         stadium,
         onRunway,
         obstacle,
