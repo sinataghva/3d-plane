@@ -1,4 +1,4 @@
-/** @type {Record<string, {image: string, caption: string, detail: string}[]>} */
+/** @type {Record<string, {image: string, portrait?: boolean, caption: string, detail: string}[]>} */
 const SLIDES = {
     'saint-cyr': [
         {
@@ -13,6 +13,7 @@ const SLIDES = {
         },
         {
             image: 'evening',
+            portrait: true,
             caption: 'An evening at Saint-Cyr',
             detail: 'A quiet airfield, with room to wander.'
         }
@@ -37,16 +38,19 @@ const SLIDES = {
     paris: [
         {
             image: 'rafale-display',
+            portrait: true,
             caption: 'Le Bourget',
             detail: 'Depart in the Rafale C during the Paris Air Show.'
         },
         {
             image: 'athos',
+            portrait: true,
             caption: 'Patrouille de France',
             detail: 'Take the lead and call the tricolour Éclatement.'
         },
         {
             image: 'seine',
+            portrait: true,
             caption: 'The Seine at sunset',
             detail: 'Follow the river through central Paris.'
         }
@@ -142,14 +146,25 @@ export function createSceneryLoading(element, mission) {
             image.alt = '';
             image.decoding = 'async';
             image.fetchPriority = ready.length ? 'low' : 'high';
-            image.src = `${import.meta.env.BASE_URL}previews/${mission.id}-loading/${slide.image}.webp`;
+            const path = `${import.meta.env.BASE_URL}previews/${mission.id}-loading/${slide.image}`;
+            if (slide.portrait) {
+                const picture = document.createElement('picture');
+                const source = document.createElement('source');
+                source.media = '(orientation: portrait)';
+                source.srcset = path + '-portrait.webp';
+                picture.append(source, image);
+                frame.append(picture);
+            } else frame.append(image);
+            if (slide.image === 'golden-crown')
+                image.style.objectPosition = 'center';
+            image.src = path + '.webp';
             const caption = document.createElement('figcaption');
             const title = document.createElement('h2');
             title.textContent = slide.caption;
             const detail = document.createElement('p');
             detail.textContent = slide.detail;
             caption.append(title, detail);
-            frame.append(image, caption);
+            frame.append(caption);
             slides.append(frame);
             try {
                 await image.decode();

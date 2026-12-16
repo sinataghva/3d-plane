@@ -7,6 +7,52 @@ import { Vector3 } from 'three';
  * @param {import('../../src/flight/physics.js').PlaneState} planeState
  */
 export function frameLoadingPhoto(name, camera, airplane, planeState) {
+    if (
+        name.startsWith('rafale-eiffel') ||
+        name.startsWith('phantom-stadium')
+    ) {
+        const portrait = name.endsWith('-portrait');
+        const paris = name.startsWith('rafale-eiffel');
+        if (paris) {
+            camera.rotateY(portrait ? -0.108 : -0.28);
+            camera.rotateX(0.048);
+            camera.fov = 45;
+        } else {
+            // Recover the centre from the landmark fixture's 275 m stadium view.
+            const centre = camera.position
+                .clone()
+                .sub(new Vector3(0.7, 0.65, 1).multiplyScalar(275));
+            camera.position.copy(centre).add(new Vector3(-142, 90, 64));
+            camera.lookAt(centre.add(new Vector3(-37.35, 52.5, -128.3)));
+            camera.rotateY(portrait ? -0.222 : -0.19);
+            camera.rotateX(portrait ? -0.094 : -0.116);
+            camera.near = 2;
+            camera.lookAt(
+                camera.getWorldDirection(centre).add(camera.position)
+            );
+            camera.fov = portrait ? 62 : 58;
+        }
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        // Position the aircraft in the clear area above the destination cards.
+        const depth = portrait ? (paris ? 36.72 : 39) : 24;
+        const height = 2 * depth * Math.tan((camera.fov * Math.PI) / 360);
+        const x = paris ? (portrait ? 0.023 : 0.06) : portrait ? 0.12 : 0.17;
+        const y = paris ? 0.09 : portrait ? 0.055 : 0.05;
+        airplane.position.copy(
+            camera.localToWorld(
+                new Vector3(x * height * camera.aspect, y * height, -depth)
+            )
+        );
+        airplane.quaternion.copy(camera.quaternion);
+        airplane.rotateZ(paris ? -0.11 : -0.07);
+        airplane.rotateX(paris ? 0.71 : 0.33);
+        airplane.rotateY(paris ? -2.63 : 2.7);
+        airplane.visible = true;
+        planeState.gearDown = false;
+        planeState.gearExtension = 0;
+        return;
+    }
     if (name === 'robin-card') {
         const palace = airplane.position
             .clone()
@@ -33,13 +79,25 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
         airplane.rotateY(-0.65);
         return;
     }
-    if (name === 'robin-evening') {
+    if (name === 'rafale-display-portrait') {
+        // Leave the formation at its original scale and move the Rafale into frame.
+        airplane.position.copy(camera.localToWorld(new Vector3(0, -2.35, -27)));
+        return;
+    }
+    if (name === 'athos-portrait' || name === 'seine-portrait') {
+        camera.fov = name === 'athos-portrait' ? 77 : 78;
+        camera.updateProjectionMatrix();
+        return;
+    }
+    if (name === 'robin-evening' || name === 'robin-evening-portrait') {
         const target = airplane.position.clone();
         target.y += 0.5;
         camera.position
             .copy(target)
             .add(
-                new Vector3(-8.2, 2.4, 8).applyQuaternion(airplane.quaternion)
+                new Vector3(-8.2, 2.4, 8)
+                    .multiplyScalar(name === 'robin-evening' ? 1 : 2.65)
+                    .applyQuaternion(airplane.quaternion)
             );
         camera.lookAt(target);
         camera.fov = 38;
@@ -65,6 +123,7 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
     // Offset from the jet in metres, followed by horizontal field in metres.
     /** @type {Record<string, number[]>} */
     const views = {
+        'mirage-card': [-35, 4, -21, 43],
         'mirage-countryside': [22, 13, 31, 73],
         'mirage-afterburner': [-30, 6, 12, 57],
         'mirage-evening': [-35, -2, -21, 77],
@@ -76,7 +135,11 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
     const offset = new Vector3(x, y, z);
     if (name === 'mirage-afterburner')
         offset.applyQuaternion(airplane.quaternion);
-    if (name === 'phantom-mountains' || name === 'mirage-evening')
+    if (
+        name === 'phantom-mountains' ||
+        name === 'mirage-evening' ||
+        name === 'mirage-card'
+    )
         planeState.afterburner = true;
     const target = airplane.position.clone();
     target.y += 1;

@@ -21,8 +21,8 @@ node scripts/capture/capture-previews.mjs saint-cyr
 
 Replace `saint-cyr` with `luxeuil`, `tehran`, or `paris`. Omit the destination to capture all four.
 
-- [capture-loading.mjs](../../scripts/capture/capture-loading.mjs) writes the slideshow WebPs at 1600 × 900 and quality 82. It also writes the Saint-Cyr menu background. Luxeuil reuses its sunset slide as the background. The Tehran and Paris menu backgrounds are maintained separately. The Golden Crown slide uses the development-only display viewer.
-- [capture-previews.mjs](../../scripts/capture/capture-previews.mjs) writes the destination’s PNG menu card.
+- [capture-loading.mjs](../../scripts/capture/capture-loading.mjs) writes the slideshow WebPs at 1600 × 900 and quality 82. All three Paris slides and the Saint-Cyr evening slide also have 900 × 1600 portrait versions, selected automatically when the screen is taller than it is wide. The script also captures the Saint-Cyr menu background and the wide and portrait compositions for Tehran and Paris. Luxeuil reuses its sunset slide as the background. The [capture camera settings](../../scripts/capture/loadingPhotos.js) keep the aircraft in view as the menu crops each background. The Golden Crown slide uses the development-only display viewer.
+- [capture-previews.mjs](../../scripts/capture/capture-previews.mjs) renders each destination card at double resolution and saves a 900 × 510 PNG. Both scripts default to port 5173.
 
 ## Credits
 

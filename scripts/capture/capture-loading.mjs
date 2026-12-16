@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const origin = process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5173';
+const portrait = { width: 900, height: 1600 };
 const SHOTS = {
     'saint-cyr': [
         { name: 'versailles', visual: 'card', time: 'day' },
@@ -18,6 +19,13 @@ const SHOTS = {
             visual: 'orbit',
             time: 'sunset',
             framing: 'robin-evening'
+        },
+        {
+            name: 'evening-portrait',
+            visual: 'orbit',
+            time: 'sunset',
+            viewport: portrait,
+            framing: 'robin-evening-portrait'
         },
         {
             name: 'sunset-approach',
@@ -33,12 +41,51 @@ const SHOTS = {
     paris: [
         { name: 'rafale-display', visual: 'card', time: 'day' },
         { name: 'athos', visual: 'paris-patrouille', time: 'day' },
-        { name: 'seine', visual: 'paris-seine', time: 'sunset' }
+        { name: 'seine', visual: 'paris-seine', time: 'sunset' },
+        {
+            name: 'rafale-display-portrait',
+            visual: 'card',
+            time: 'day',
+            viewport: portrait,
+            framing: 'rafale-display-portrait'
+        },
+        {
+            name: 'athos-portrait',
+            visual: 'paris-patrouille',
+            time: 'day',
+            viewport: portrait,
+            framing: 'athos-portrait'
+        },
+        {
+            name: 'seine-portrait',
+            visual: 'paris-seine',
+            time: 'sunset',
+            viewport: portrait,
+            framing: 'seine-portrait'
+        },
+        { name: 'rafale-eiffel', visual: 'landmark-eiffel', time: 'day' },
+        {
+            name: 'rafale-eiffel-portrait',
+            visual: 'landmark-eiffel',
+            time: 'day'
+        }
     ],
     tehran: [
         { name: 'phantom-azadi', visual: 'card', time: 'day' },
         { name: 'phantom-mountains', visual: 'tehran-north', time: 'sunset' },
-        { name: 'golden-crown', time: 'day' }
+        { name: 'golden-crown', time: 'day' },
+        {
+            name: 'phantom-stadium',
+            visual: 'landmark-stadium',
+            time: 'day',
+            viewport: { width: 2560, height: 1440 }
+        },
+        {
+            name: 'phantom-stadium-portrait',
+            visual: 'landmark-stadium',
+            time: 'day',
+            viewport: { width: 1080, height: 1440 }
+        }
     ]
 };
 const temporary = await mkdtemp(join(tmpdir(), 'flight-loading-'));
@@ -54,7 +101,7 @@ try {
         await mkdir(output, { recursive: true });
         for (const shot of SHOTS[mission]) {
             const page = await browser.newPage({
-                viewport: { width: 1600, height: 900 },
+                viewport: shot.viewport ?? { width: 1600, height: 900 },
                 deviceScaleFactor: 1
             });
             await page.addInitScript((time) => {
@@ -64,9 +111,11 @@ try {
             const query = shot.visual
                 ? `visual=${shot.visual}&time=${shot.time}`
                 : 'goldenCrown=review';
+            const backdrop = shot.visual?.startsWith('landmark-');
             const framing = shot.framing
                 ? '&loadingPhoto=' + shot.framing
-                : ['luxeuil', 'tehran'].includes(mission) && shot.visual
+                : backdrop ||
+                    (['luxeuil', 'tehran'].includes(mission) && shot.visual)
                   ? '&loadingPhoto=' + shot.name
                   : '';
             await page.goto(
@@ -105,7 +154,7 @@ try {
             execFileSync('cwebp', [
                 '-quiet',
                 '-q',
-                '82',
+                backdrop ? '89' : '82',
                 png,
                 '-o',
                 `${output}/${shot.name}.webp`

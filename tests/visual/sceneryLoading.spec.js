@@ -158,6 +158,25 @@ for (const mission of Object.values(MISSIONS)) {
                 ['portrait', { width: 390, height: 844 }]
             ]) {
                 await page.setViewportSize(viewport);
+                if (region === 'paris') {
+                    const image = page.locator(
+                        '.flight-loading-slide.is-first img'
+                    );
+                    const file =
+                        name === 'portrait'
+                            ? 'rafale-display-portrait.webp'
+                            : 'rafale-display.webp';
+                    await expect
+                        .poll(() =>
+                            image.evaluate(
+                                img =>
+                                    img.complete &&
+                                    img.naturalWidth > 0 &&
+                                    img.currentSrc.split('/').pop()
+                            )
+                        )
+                        .toBe(file);
+                }
                 for (const selector of [
                     '.flight-loading-heading',
                     '.flight-loading-slide.is-first figcaption',
