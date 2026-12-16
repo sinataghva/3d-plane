@@ -1,3 +1,4 @@
+import { BOAT_HEIGHT, boatLevel } from './parisBoats.js';
 import { createParisQuays } from './parisQuays.js';
 import { regionalLandmarks } from './regionalLandmarks.js';
 import { parisLandmarks, parisContains } from './parisLandmarks.js';
@@ -376,6 +377,7 @@ export function createGeography(data, dem, departure) {
                 return 'building';
         }
         if (x < minX || x > maxX || z < minZ || z > maxZ) return '';
+        if (quays?.bridges.contains(x, z, y, clearance)) return 'building';
         for (const f of cells.get(
             `${Math.floor(x / 250)},${Math.floor(z / 250)}`
         ) || []) {
@@ -395,6 +397,16 @@ export function createGeography(data, dem, departure) {
             if (!inFeature(x, z, f)) continue;
             if (f.kind === 'water' && y <= height(x, z) + 0.7) return 'water';
             if (f.kind === 'building') {
+                if (quays?.boats.has(f.id)) {
+                    if (
+                        y <
+                        boatLevel(f.points, quays.water) +
+                            BOAT_HEIGHT +
+                            clearance
+                    )
+                        return 'building';
+                    continue;
+                }
                 if (
                     y <
                     buildingBase(f, foundationGround) +

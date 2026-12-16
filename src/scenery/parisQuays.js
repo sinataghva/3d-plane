@@ -1,13 +1,34 @@
 import * as THREE from 'three';
-import { inFeature, segmentDistance } from './geography.js';
-/** @typedef {{id:string,cut:[number,number[][][][]][]}} SeineCut */
+import { segmentDistance } from './geography.js';
+import { createSeineBridges } from './seineBridges.js';
+
+/** @typedef {{id:string,cut:[number,number[][][][]][],rings?:number[][][],ids?:string[],boats?:string[],spans?:import('./seineBridges.js').Span[],replaced?:string[]}} SeineCut */
+
+/** @param {number[][][]} rings */
+function triangles(rings) {
+    const vs = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z)));
+    const ids = THREE.ShapeUtils.triangulateShape(vs[0], vs.slice(1));
+    const pts = vs.flat();
+    return ids.flatMap(([a, b, c]) => [
+        pts[c].toArray(),
+        pts[b].toArray(),
+        pts[a].toArray()
+    ]);
+}
+
 /** @param {import('./geography.js').GeoData} data @param {number} base
  * @param {(x:number,z:number)=>number} upper */
 export function createParisQuays(data, base, upper) {
     const cut = data.centralSeine;
     const source = cut && data.features.find((f) => f.id === cut.id);
     if (!source || !cut) return null;
-    const rings = [source.points, ...source.holes];
+    const rings = cut.rings?.map((r) => [...r, r[0]]) ?? [
+        source.points,
+        ...source.holes
+    ];
+    const boats = new Set(cut.boats);
+    const replaced = new Set(cut.replaced);
+    const channels = new Set(cut.ids ?? [source.id]);
     /** @type {Map<string,number[][][]>} */ const edges = new Map();
     for (const ring of rings)
         for (let i = 1; i < ring.length; i++) {
@@ -29,52 +50,82 @@ export function createParisQuays(data, base, upper) {
                     edges.set(k, list);
                 }
         }
-    const xs = source.points.map((p) => p[0]),
-        zs = source.points.map((p) => p[1]);
-    const bounds = [
-        Math.min(...xs),
-        Math.min(...zs),
-        Math.max(...xs),
-        Math.max(...zs)
-    ];
-    /** Blend back to regional terrain at each end of the modeled reach. */
-    const blend = (/** @type {number} */ x, /** @type {number} */ z) =>
-        Math.min(
-            THREE.MathUtils.smoothstep(x, bounds[0] + 100, bounds[0] + 900),
-            1 - THREE.MathUtils.smoothstep(x, bounds[2] - 600, bounds[2]),
-            1 - THREE.MathUtils.smoothstep(z, bounds[3] - 550, bounds[3])
+    // Sample exactly the rendered surface, even where an earcut triangle
+    // spans multiple DEM cells. Use the same height for boats and contact.
+    const surface = triangles(rings.map((r) => r.slice(0, -1))).map(
+        ([x, z]) =>
+            new THREE.Vector3(x, Math.min(upper(x, z) - 2.4, 27.92 - base), z)
+    );
+    /** @type {Map<number,THREE.Triangle[]>} */
+    const cells = new Map();
+    const key = (/** @type {number} */ x, /** @type {number} */ z) =>
+        x * 1024 + z;
+    for (let i = 0; i < surface.length; i += 3) {
+        const t = new THREE.Triangle(
+            surface[i],
+            surface[i + 1],
+            surface[i + 2]
         );
-    const water = (/** @type {number} */ x, /** @type {number} */ z) => {
-        const h = upper(x, z);
-        return THREE.MathUtils.lerp(
-            h,
-            Math.min(h - 1.6, 27.92 - base),
-            blend(x, z)
-        );
-    };
+        const { a, b, c } = t;
+        for (
+            let x = Math.floor(Math.min(a.x, b.x, c.x) / 200);
+            x <= Math.floor(Math.max(a.x, b.x, c.x) / 200);
+            x++
+        )
+            for (
+                let z = Math.floor(Math.min(a.z, b.z, c.z) / 200);
+                z <= Math.floor(Math.max(a.z, b.z, c.z) / 200);
+                z++
+            ) {
+                const k = key(x, z),
+                    list = cells.get(k) || [];
+                list.push(t);
+                cells.set(k, list);
+            }
+    }
+    /** @param {number} x @param {number} z */
+    function level(x, z) {
+        const tris = cells.get(key(Math.floor(x / 200), Math.floor(z / 200)));
+        if (!tris) return undefined;
+        for (const { a, b, c } of tris) {
+            const dx = b.x - a.x,
+                dz = b.z - a.z,
+                ex = c.x - a.x,
+                ez = c.z - a.z;
+            const det = dx * ez - dz * ex;
+            if (Math.abs(det) < 1e-8) continue;
+            const u = ((x - a.x) * ez - (z - a.z) * ex) / det,
+                v = (dx * (z - a.z) - dz * (x - a.x)) / det;
+            if (u >= -1e-7 && v >= -1e-7 && u + v <= 1.0000001)
+                return a.y + u * (b.y - a.y) + v * (c.y - a.y);
+        }
+        return undefined;
+    }
+    /** @param {number} x @param {number} z */
+    const water = (x, z) =>
+        level(x, z) ?? Math.min(upper(x, z) - 2.4, 27.92 - base);
+    const bridges = createSeineBridges(cut.spans ?? [], upper, level);
     return {
         cut,
         rings,
         water,
         upper,
-        blend,
+        level,
+        boats,
+        replaced,
+        channels,
+        surface,
+        bridges,
         /** @param {number} x @param {number} z */
         height(x, z) {
-            if (
-                x < bounds[0] ||
-                x > bounds[2] ||
-                z < bounds[1] ||
-                z > bounds[3] ||
-                !inFeature(x, z, source)
-            )
-                return upper(x, z);
-            const level = water(x, z);
+            const h = level(x, z);
+            if (h === undefined) return upper(x, z);
             for (const [a, b] of edges.get(
                 Math.floor(x / 100) + ',' + Math.floor(z / 100)
             ) || [])
                 if (segmentDistance(x, z, a, b) < 3.5)
-                    return Math.min(upper(x, z), level + 1.35 * blend(x, z));
-            return level;
+                    return Math.min(upper(x, z), h + 1.35);
+            return h;
         }
     };
 }
@@ -88,13 +139,6 @@ export function addParisQuays(terrain, world, group) {
     if (!index) return;
     const cuts = new Map(q.cut.cut),
         indices = [];
-    /** @param {number[][][]} rings */
-    function triangles(rings) {
-        const vs = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z)));
-        const ids = THREE.ShapeUtils.triangulateShape(vs[0], vs.slice(1));
-        const pts = rings.flat();
-        return ids.flatMap(([a, b, c]) => [pts[c], pts[b], pts[a]]);
-    }
     for (let i = 0; i < index.count; i += 3) {
         const polygons = cuts.get(i / 3);
         if (!polygons) {
@@ -118,8 +162,7 @@ export function addParisQuays(terrain, world, group) {
     /** @type {number[]} */ const water = [];
     /** @type {number[]} */ const walls = [];
     /** @type {number[]} */ const paving = [];
-    for (const [x, z] of triangles(q.rings.map((r) => r.slice(0, -1))))
-        water.push(x, q.water(x, z), z);
+    for (const point of q.surface) water.push(point.x, point.y, point.z);
     for (const ring of q.rings) {
         const verts = ring.slice(0, -1);
         // All the offset points lie on the water side, including around islands.
@@ -144,12 +187,12 @@ export function addParisQuays(terrain, world, group) {
                     [u, v] = inset[k],
                     h = q.upper(x, z),
                     w = q.water(x, z);
-                const quay = Math.min(h, w + 1.35 * q.blend(x, z));
+                const quay = Math.min(h, w + 1.35);
                 return [
                     [x, h, z],
                     [x, quay, z],
                     [u, quay, v],
-                    [u, q.water(u, v) - 0.25, v]
+                    [u, Math.min(w, q.water(u, v)) - 0.6, v]
                 ];
             };
             const a = section(i),
@@ -165,78 +208,7 @@ export function addParisQuays(terrain, world, group) {
                 );
         }
     }
-    // Mapped bridge decks keep the street elevation while the channel passes below.
-    const decks = [],
-        parapets = [];
-    for (const f of world.data.features) {
-        if (
-            !f.line ||
-            !f.bridge ||
-            f.bridge === 'no' ||
-            !['road', 'rail'].includes(f.kind)
-        )
-            continue;
-        if (
-            !f.points.some(
-                ([x, z], i) =>
-                    i &&
-                    q.height(
-                        (x + f.points[i - 1][0]) / 2,
-                        (z + f.points[i - 1][1]) / 2
-                    ) <
-                        q.upper(
-                            (x + f.points[i - 1][0]) / 2,
-                            (z + f.points[i - 1][1]) / 2
-                        ) -
-                            1
-            )
-        )
-            continue;
-        for (let i = 1; i < f.points.length; i++) {
-            const [x, z] = f.points[i - 1],
-                [u, v] = f.points[i],
-                len = Math.hypot(u - x, v - z) || 1;
-            const width = (f.width || 9) / 2,
-                nx = (-(v - z) / len) * width,
-                nz = ((u - x) / len) * width;
-            const a = q.upper(x, z) + 0.15,
-                b = q.upper(u, v) + 0.15;
-            const c = [
-                [x + nx, a, z + nz],
-                [u + nx, b, v + nz],
-                [u - nx, b, v - nz],
-                [x - nx, a, z - nz]
-            ];
-            decks.push(...c[0], ...c[1], ...c[2], ...c[0], ...c[2], ...c[3]);
-            for (const [m, n] of [
-                [0, 1],
-                [3, 2]
-            ]) {
-                const [sx, sy, sz] = c[m],
-                    [ex, ey, ez] = c[n];
-                parapets.push(
-                    sx,
-                    sy - 1.1,
-                    sz,
-                    ex,
-                    ey - 1.1,
-                    ez,
-                    ex,
-                    ey + 0.65,
-                    ez,
-                    sx,
-                    sy - 1.1,
-                    sz,
-                    ex,
-                    ey + 0.65,
-                    ez,
-                    sx,
-                    sy + 0.65,
-                    sz
-                );
-            }
-        }
-    }
+    if (q.bridges.mesh) group.add(q.bridges.mesh);
     for (const [
         name,
         positions,
@@ -244,16 +216,20 @@ export function addParisQuays(terrain, world, group) {
     ] of /** @type {[string,number[],number][]} */ ([
         ['Seine', water, 0x526966],
         ['Quay walls', walls, 0xa69883],
-        ['Lower quays', paving, 0xb6aca0],
-        ['Seine bridge decks', decks, 0x93918c],
-        ['Bridge parapets', parapets, 0xb6afa4]
+        ['Lower quays', paving, 0xb6aca0]
     ])) {
         const g = new THREE.BufferGeometry();
         g.setAttribute(
             'position',
             new THREE.Float32BufferAttribute(positions, 3)
         );
-        g.computeVertexNormals();
+        if (name === 'Seine') {
+            // River gradients are approximate. Faceted DEM normals would
+            // produce false colour boundaries between adjacent triangles.
+            const normals = new Float32Array(positions.length);
+            for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+            g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        } else g.computeVertexNormals();
         const material =
             name === 'Seine'
                 ? new THREE.MeshStandardMaterial({
@@ -274,6 +250,7 @@ export function addParisQuays(terrain, world, group) {
             );
         const mesh = new THREE.Mesh(g, material);
         mesh.name = name;
+        mesh.receiveShadow = true;
         group.add(mesh);
     }
 }

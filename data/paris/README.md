@@ -15,6 +15,7 @@ python3 scripts/scenery/import-paris.py data/paris/cache/ile-de-france.osm.pbf -
 python3 scripts/scenery/import-elevation.py --paris
 python3 scripts/scenery/paris-detail.py
 python3 scripts/scenery/paris-quays.py
+python3 scripts/scenery/paris-river.py
 python3 scripts/scenery/paris-streets.py
 ```
 
@@ -26,7 +27,9 @@ At low altitude, the game streams separate surfaces for mapped at-grade streets,
 
 The 257 × 257 elevation grid uses cached zoom-11 Terrarium tiles. [Terrain source credits](../terrain-attribution.md) apply. Only processed assets for the selected flight are served during gameplay.
 
-The central Seine follows its mapped banks and islands. The game uses a nominal 27.92 m water datum in central Paris and an approximate lower promenade. The [Vigicrues Austerlitz gauge reference](https://www.vigicrues.gouv.fr/uploads/RIC/RIC_SPC_SMYL.pdf#page=69) and the [City of Paris river guidance](https://www.paris.fr/pages/travaux-trafic-fermetures-41/) provide the reference. The esplanade tree positions come from the same cached OpenStreetMap extract.
+The regional `seine.json` layer joins the mapped Seine reaches into a single terrain cut with island holes. It uses the same Geofabrik extract and ODbL attribution as the map. The offline builder samples mapped bridge outlines across their long axis and falls back to tagged road and rail lines for missing spans. Deck clearance, pier spacing, arch profiles and boat silhouettes are approximate. Vessel IDs preserve the original OSM building tags for moored boats in both the regional and local building layers. Other waterfront structures retain their mapped footprints.
+
+The Seine follows its mapped banks and islands. The game uses a nominal 27.92 m water datum in central Paris and an approximate lower promenade. The [Vigicrues Austerlitz gauge reference](https://www.vigicrues.gouv.fr/uploads/RIC/RIC_SPC_SMYL.pdf#page=69) and the [City of Paris river guidance](https://www.paris.fr/pages/travaux-trafic-fermetures-41/) provide the reference. The esplanade tree positions come from the same cached OpenStreetMap extract.
 
 ## Landmarks and airport scenery
 

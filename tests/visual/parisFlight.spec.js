@@ -33,3 +33,25 @@ test('Paris starts on the Le Bourget runway and opens its locally rendered regio
     expect(errors).toEqual([]);
     expect(otherScenery).toEqual([]);
 });
+
+test('Paris loads the Seine layer for the Saint-Cloud bridge and moorings', async ({
+    page
+}, info) => {
+    test.setTimeout(90000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const river = page.waitForResponse('**/data/paris/seine.json');
+    await page.goto(
+        '/3d-plane/?mission=paris&visual=paris-saint-cloud&time=day'
+    );
+    expect((await river).ok()).toBe(true);
+    await expect(page.locator('html')).toHaveAttribute(
+        'data-visual-ready',
+        'true',
+        {
+            timeout: 80000
+        }
+    );
+    await page.screenshot({ path: info.outputPath('paris-saint-cloud.png') });
+    expect(errors).toEqual([]);
+});

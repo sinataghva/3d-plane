@@ -310,6 +310,7 @@ export function createGroundDetail(world) {
         if (
             !isSurfaceFeature(f) ||
             isStructuredBridge(f) ||
+            world.quays?.replaced.has(f.id) ||
             azadiPaths.has(f) ||
             !f.line ||
             !['road', 'runway', 'taxiway'].includes(f.kind)
@@ -692,6 +693,11 @@ export function createGroundDetail(world) {
                     new THREE.Float32BufferAttribute(b.water, 1)
                 );
             geometry.computeVertexNormals();
+            if (streets && kind === 'water') {
+                const normal = geometry.attributes.normal;
+                for (let i = 0; i < normal.count; i++)
+                    normal.setXYZ(i, 0, 1, 0);
+            }
             geometry.computeBoundingSphere();
             const paint =
                     kind === 'taxiPaint' ||
@@ -706,7 +712,7 @@ export function createGroundDetail(world) {
                           ? 0xe9c650
                           : kind === 'water'
                             ? streets
-                                ? 0x557578
+                                ? 0x526966
                                 : 0x4b8d9b
                             : kind === 'bank'
                               ? 0x797a58

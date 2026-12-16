@@ -9,6 +9,7 @@ import {
     parisBuildingStyle,
     parisRoofCoordinates
 } from './parisMaterials.js';
+import { appendParisBoat } from './parisBoats.js';
 import { addParisQuays } from './parisQuays.js';
 import { createParisLocalBuildings } from './parisLocalBuildings.js';
 import { parisLandmarks, createParisLandmarks } from './parisLandmarks.js';
@@ -159,6 +160,10 @@ export function createTerrain(world) {
     }
     /** @param {import('./geography.js').GeoFeature} f @param {BuildingBatch} chunk */
     function appendBuilding(f, chunk) {
+        if (world.quays?.boats.has(f.id)) {
+            appendParisBoat(f, chunk, world.quays.water);
+            return;
+        }
         const ring = f.points.slice(0, -1);
         const x = ring.reduce((s, p) => s + p[0], 0) / ring.length;
         const z = ring.reduce((s, p) => s + p[1], 0) / ring.length;

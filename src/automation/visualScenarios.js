@@ -223,6 +223,7 @@ export function getVisualScenario() {
             'traffic-detail',
             'paris-seine',
             'paris-roofs',
+            'paris-saint-cloud',
             'paris-patrouille',
             'paris-cdg',
             'paris-orly',
@@ -347,6 +348,25 @@ export function applyVisualScenario({
         Object.assign(planeState, {
             position: { x, y: world.height(x, z) + (roofs ? 49 : 360), z },
             yawAngle: Math.PI + (roofs ? 0.52 : 0),
+            pitchAngle: 0,
+            rollAngle: 0,
+            speed: 2,
+            thrust: 0.65,
+            gearDown: false,
+            gearExtension: 0,
+            isAirborne: true
+        });
+    }
+    if (
+        world?.data.airfield?.includes('LFPB') &&
+        visualScenario.name === 'paris-saint-cloud'
+    ) {
+        // Follow the moorings toward the road bridge and the A13 viaduct.
+        const x = -7450,
+            z = 3360;
+        Object.assign(planeState, {
+            position: { x, y: world.height(x, z) + 89, z },
+            yawAngle: Math.PI / 2 + 0.05,
             pitchAngle: 0,
             rollAngle: 0,
             speed: 2,

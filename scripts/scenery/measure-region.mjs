@@ -82,7 +82,11 @@ try {
                 ]);
                 const start = performance.now();
                 const contents = await Promise.all(
-                    ['map', 'elevation'].map(async (name) => {
+                    [
+                        'map',
+                        'elevation',
+                        ...(region === 'paris' ? ['seine'] : [])
+                    ].map(async (name) => {
                         const response = await fetch(
                             `/3d-plane/data/${region}/${name}.json`
                         );
@@ -93,9 +97,10 @@ try {
                 );
                 const fetchMs = performance.now() - start;
                 const parseStart = performance.now();
-                const [data, dem] = contents.map((s) => JSON.parse(s));
+                const [data, dem, seine] = contents.map((s) => JSON.parse(s));
                 const parseMs = performance.now() - parseStart;
                 if (region === 'paris') {
+                    data.centralSeine = seine;
                     const image = new window.Image();
                     image.src = '/3d-plane/data/paris/fabric.png';
                     await image.decode();

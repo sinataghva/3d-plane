@@ -188,7 +188,12 @@ export function indexScenerySurfaces(world, tileSize, emit) {
         ...features.filter((f) => f.kind === 'water'),
         ...features.filter((f) => f.kind !== 'water')
     ]) {
-        if (!isSurfaceFeature(f) || isStructuredBridge(f)) continue;
+        if (
+            !isSurfaceFeature(f) ||
+            isStructuredBridge(f) ||
+            world.quays?.replaced.has(f.id)
+        )
+            continue;
         // The Le Bourget exhibition apron has its own fitted concrete surface.
         if (f.id === 'w219449394-0' && world.data.airfield?.includes('LFPB'))
             continue;
@@ -236,7 +241,8 @@ export function indexScenerySurfaces(world, tileSize, emit) {
                                     ? waterCharacter(f)
                                     : undefined
                         },
-                        f.id === world.data.centralSeine?.id
+                        world.quays?.channels.has(f.id) ??
+                            f.id === world.data.centralSeine?.id
                     );
             }
             continue;

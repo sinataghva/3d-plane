@@ -289,7 +289,7 @@ export async function startApp(mission, sceneryLoading) {
         if (!response.ok) throw new Error(`Unable to load scenery: ${name}`);
         return response.json();
     };
-    const [geoData, elevationData, fabric] = await Promise.all([
+    const [geoData, elevationData, fabric, seine] = await Promise.all([
         loadData(mission.map),
         loadData(mission.elevation),
         mission.id === 'paris'
@@ -299,13 +299,15 @@ export async function startApp(mission, sceneryLoading) {
                   await image.decode();
                   return image;
               })()
-            : null
+            : null,
+        mission.id === 'paris' ? loadData('paris/seine.json') : null
     ]);
     if (closed) return;
     if (sceneryLoading)
         await sceneryLoading.paint('Preparing terrain and aircraft…');
     geoData.airfield = mission.airfield;
     if (fabric) geoData.fabric = fabric;
+    if (seine) geoData.centralSeine = seine;
     const world = createGeography(
         geoData,
         elevationData,
