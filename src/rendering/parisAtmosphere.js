@@ -25,9 +25,34 @@ const LIGHT = {
     }
 };
 
+// Three uses forward depth for fog, so looking away from a landmark clears
+// the haze. Interpolate view coordinates, then square per pixel so even large
+// ground triangles get the right distance. Only Paris uses exponential fog.
+function installRadialFog() {
+    const chunks = THREE.ShaderChunk;
+    if (chunks.fog_vertex.includes('vFogPosition')) return;
+    const varying = `
+        #if defined(USE_FOG) && defined(FOG_EXP2)
+            varying vec3 vFogPosition;
+        #endif
+    `;
+    chunks.fog_pars_vertex += varying;
+    chunks.fog_pars_fragment += varying;
+    chunks.fog_vertex += `
+        #if defined(USE_FOG) && defined(FOG_EXP2)
+            vFogPosition = mvPosition.xyz;
+        #endif
+    `;
+    chunks.fog_fragment = chunks.fog_fragment.replace(
+        'vFogDepth * vFogDepth',
+        'dot(vFogPosition, vFogPosition)'
+    );
+}
+
 // The horizon must follow the world, even in a steep bank. Project a box
 // with camera rotation only and share its horizon colour with distant terrain.
 export function createParisAtmosphere() {
+    installRadialFog();
     const fog = new THREE.FogExp2(LIGHT.day.horizon, LIGHT.day.density);
     const uniforms = {
         horizon: { value: fog.color },

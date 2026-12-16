@@ -26,6 +26,9 @@ export function frameParisShow(view, camera, rafale, display) {
         rafale.visible = false;
         return;
     }
+    // The selector photograph has its own framing, independent of chase FOV.
+    camera.fov = 75;
+    camera.updateProjectionMatrix();
     const centre = display
         .target()
         .add(new THREE.Vector3(-40, 0, 0).applyQuaternion(rotation));

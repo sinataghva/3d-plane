@@ -100,7 +100,7 @@ export function updateCamera({
     camera.userData.flightPosition.copy(airplane.position);
 
     if (activeMode === 'chase') {
-        setCameraFov(camera, 75);
+        setCameraFov(camera, airplane.userData.chaseFov ?? 75);
 
         // Follow horizontal heading, retaining the last bearing at vertical flight.
         lookTarget.set(1, 0, 0).applyQuaternion(airplane.quaternion);
