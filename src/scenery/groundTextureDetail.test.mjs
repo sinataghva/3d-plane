@@ -204,7 +204,16 @@ test('bounded terrain atlas reuses tiles, evicts across travel, falls back at al
                 other
             );
             noDetail.update({ x: 4000, y: 100, z: 4000 }, 'high', 0.1);
-            expect(other.onBeforeCompile).toBe(original);
+            if (airfield === 'LFPZ') {
+                // Saint-Cyr varies the base texture without loading an atlas.
+                const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
+                other.onBeforeCompile(shader, {});
+                expect(shader.vertexShader).toContain('vFineGroundXZ =');
+                expect(shader.fragmentShader).toContain(
+                    'smoothstep(350.0,1700.0'
+                );
+                expect(shader.fragmentShader).not.toContain('fineGroundAtlas');
+            } else expect(other.onBeforeCompile).toBe(original);
             expect(noDetail.stats().groundTextureResolution).toBe(0);
             expect(noDetail.stats().groundTextureBytes).toBe(0);
         }

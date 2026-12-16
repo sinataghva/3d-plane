@@ -73,8 +73,6 @@ export function updateRegionDetail(terrain, position, quality, time) {
                 child
             );
         const uniform = mesh.material.userData.regionDetailRange;
-        if (!uniform) continue;
-        uniform.value = range;
         const close = mesh.material.userData.closeBuildingRange;
         if (close)
             close.value =
@@ -83,6 +81,8 @@ export function updateRegionDetail(terrain, position, quality, time) {
                     : CLOSE_BUILDING_RANGES[
                           quality === 'balanced' ? 'balanced' : 'high'
                       ];
+        if (!uniform) continue;
+        uniform.value = range;
         const sphere = mesh.geometry.boundingSphere;
         if (!sphere) continue;
         const distance = sphere.center.distanceTo(position) - sphere.radius;

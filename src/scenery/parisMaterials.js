@@ -170,8 +170,9 @@ export function addParisBuildingDetail(material) {
 
 // Both ground atlases have already blended at color_fragment. Use metres
 // rather than tile UVs, keeping the variation fixed as the atlas scrolls.
-/** @param {import('three').MeshLambertMaterial} material */
-export function addParisGroundDetail(material) {
+/** @param {import('three').MeshLambertMaterial} material
+ * @param {'paris'|'luxeuil'|'saint-cyr'|'tehran'} region */
+export function addGroundFinish(material, region) {
     const previous = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {
@@ -180,6 +181,17 @@ export function addParisGroundDetail(material) {
             '#include <lights_fragment_begin>',
             sunlight
         );
+        // Saint-Cyr only has the base texture, so it needs its own world coordinates.
+        if (region === 'saint-cyr') {
+            shader.vertexShader =
+                'varying vec2 vFineGroundXZ;\n' +
+                shader.vertexShader.replace(
+                    '#include <begin_vertex>',
+                    '#include <begin_vertex>\nvFineGroundXZ = (modelMatrix * vec4(position, 1.0)).xz;'
+                );
+            shader.fragmentShader =
+                'varying vec2 vFineGroundXZ;\n' + shader.fragmentShader;
+        }
         shader.fragmentShader =
             `
             float parisHash(vec2 p) {
@@ -202,16 +214,22 @@ export function addParisGroundDetail(material) {
             float grass = smoothstep(0.01,0.06,soil.g-soil.r);
             float water = smoothstep(0.08,0.18,soil.b-soil.r);
             float grey = dot(soil,vec3(0.3,0.55,0.15));
-            soil = mix(soil,vec3(grey),0.32)*mix(vec3(0.72,0.75,0.78),vec3(0.81,0.76,0.67),grass);
+            ${
+                region === 'paris'
+                    ? 'soil = mix(soil,vec3(grey),0.32)*mix(vec3(0.72,0.75,0.78),vec3(0.81,0.76,0.67),grass);'
+                    : region === 'tehran'
+                      ? 'soil = mix(soil,vec3(grey),0.10)*vec3(0.96,0.935,0.905);'
+                      : 'soil = mix(soil,vec3(grey),0.29)*mix(vec3(0.78,0.79,0.79),vec3(0.88,0.80,0.75),grass);'
+            }
             float variation = 0.53*parisNoise(vFineGroundXZ/82.0);
             float nearGround = 1.0-smoothstep(350.0,1700.0,length(vViewPosition));
             if (nearGround>0.0) {
                 variation += nearGround*(0.30*parisNoise(vFineGroundXZ/21.0)+0.17*parisNoise(vFineGroundXZ/5.5));
             }
             soil *= 1.0 + variation*(0.21+grass*0.39);
-            diffuseColor.rgb = mix(soil,vec3(0.085,0.14,0.13),water);
+            ${region === 'tehran' ? 'diffuseColor.rgb = mix(soil,diffuseColor.rgb,water);' : 'diffuseColor.rgb = mix(soil,vec3(0.085,0.14,0.13),water);'}
         `
             );
     };
-    material.customProgramCacheKey = () => key + '-paris-ground-v1';
+    material.customProgramCacheKey = () => key + '-' + region + '-ground-v1';
 }

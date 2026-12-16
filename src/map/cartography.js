@@ -22,6 +22,26 @@ export const LAND_COLORS = {
     taxiway: '#a2ac79',
     building: '#ddd1b5'
 };
+// Reuse the same parcel colour at every terrain resolution. Keep navigation
+// map strokes separate so the map remains legible at small scales.
+const fields = [
+    '#9d9b6c',
+    '#b2a778',
+    '#8c9863',
+    '#a19e70',
+    '#b8a47a',
+    '#989663'
+];
+/** @param {string} id */
+export function fieldColor(id) {
+    let hash = 0;
+    for (const c of id) hash = (Math.imul(31, hash) + c.charCodeAt(0)) >>> 0;
+    return fields[hash % fields.length];
+}
+/** @param {import('../scenery/geography.js').GeoFeature} f */
+export function frenchRoadColor(f) {
+    return (f.width || 4) >= 5 ? '#767773' : '#a69f8e';
+}
 /** Shared geographic surface for the 3D terrain and overview map.
  * @param {Geography} world @param {number} size @param {boolean} [map] @param {HTMLCanvasElement} [reliefCanvas]
  */
@@ -38,6 +58,7 @@ export function createGeographicCanvas(
     if (!ctx) throw new Error('Map drawing unavailable');
     const sx = canvas.width / world.width,
         sy = canvas.height / world.depth;
+    const frenchGround = !map && /LFPZ|LFSX/.test(world.data.airfield || '');
     const tehranGround = !map && world.data.airfield?.includes('OIII');
     ctx.fillStyle = tehranGround
         ? TEHRAN_SOIL
@@ -111,6 +132,8 @@ export function createGeographicCanvas(
                                   world.data.airfield?.includes('OIII')
                                 ? '#60676a'
                                 : '#c3baa4';
+                if (frenchGround && kind === 'road')
+                    ctx.strokeStyle = frenchRoadColor(f);
                 if (tehranGround) paintRoadVerge(ctx, f, sx);
                 ctx.stroke();
                 if (map && f.aeroway === 'helipad') {
@@ -143,6 +166,8 @@ export function createGeographicCanvas(
                     ] || '#879469';
                 if (tehranGround)
                     ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
+                if (frenchGround && kind === 'field')
+                    ctx.fillStyle = fieldColor(f.id);
                 if (f.palace) ctx.fillStyle = '#edc979';
                 ctx.fill('evenodd');
             }

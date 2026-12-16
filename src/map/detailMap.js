@@ -7,7 +7,12 @@ import {
 import { isStructuredBridge } from '../scenery/roadStructures.js';
 import { structureSurfaceReady } from '../scenery/roadStructureStream.js';
 import { paintCloseFeature } from './closeMapStyle.js';
-import { LAND_COLORS, TEMPERATE_SOIL } from './cartography.js';
+import {
+    LAND_COLORS,
+    TEMPERATE_SOIL,
+    fieldColor,
+    frenchRoadColor
+} from './cartography.js';
 import {
     isSurfaceFeature,
     pavedAirfieldSurface
@@ -235,6 +240,8 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
         ctx.fillStyle =
             LAND_COLORS[/** @type {keyof typeof LAND_COLORS} */ (f.kind)] ||
             '#899e67';
+        if (ground === LUXEUIL && f.kind === 'field')
+            ctx.fillStyle = fieldColor(f.id);
         if (ground === TEHRAN)
             ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
         ctx.fill('evenodd');
@@ -277,6 +284,8 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
                       ? '#60676a'
                       : '#c3baa4';
     }
+    if (ground === LUXEUIL && f.kind === 'road')
+        ctx.strokeStyle = frenchRoadColor(f);
     if (f.tunnel === 'yes') {
         ctx.setLineDash([4, 3]);
         ctx.strokeStyle = '#8b8981';

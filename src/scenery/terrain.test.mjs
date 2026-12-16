@@ -307,3 +307,82 @@ test('terrain and edge aprons follow an off-center geographic rectangle', () => 
         }
     });
 });
+
+test('a gable reaches the mapped collision top and leaves the adjacent courtyard open', () => {
+    const house = {
+        id: 'gable',
+        kind: 'building',
+        roof: 'gabled',
+        height: 8,
+        points: [
+            [0, 0],
+            [16, 0],
+            [16, 8],
+            [0, 8],
+            [0, 0]
+        ],
+        holes: [],
+        line: false
+    };
+    const court = {
+        ...house,
+        id: 'court',
+        points: [
+            [20, 0],
+            [36, 0],
+            [36, 12],
+            [20, 12],
+            [20, 0]
+        ],
+        holes: [
+            [
+                [24, 3],
+                [32, 3],
+                [32, 9],
+                [24, 9],
+                [24, 3]
+            ]
+        ]
+    };
+    const world = createGeography(
+        {
+            airfield: 'LFPZ',
+            origin: [48.81, 2.085],
+            bounds: [48.8, 2.07, 48.82, 2.1],
+            places: [],
+            timestamp: '',
+            features: [
+                house,
+                court,
+                {
+                    id: 'runway',
+                    kind: 'runway',
+                    points: [
+                        [-500, 200],
+                        [500, 200]
+                    ],
+                    holes: [],
+                    line: true,
+                    width: 30
+                }
+            ]
+        },
+        { size: 2, values: [100, 100, 100, 100] }
+    );
+    const terrain = createTerrain(world);
+    const buildings = terrain.children.filter(
+        (c) => c.name === 'Buildings · spatial batch'
+    );
+    expect(buildings).toHaveLength(1);
+    const probe = (x, z) =>
+        new Raycaster(
+            new Vector3(x, 30, z),
+            new Vector3(0, -1, 0)
+        ).intersectObjects(buildings)[0]?.point.y;
+    expect(probe(8, 4)).toBeCloseTo(8);
+    expect(probe(8, 1)).toBeLessThan(7);
+    expect(world.obstacle(8, 4, 7.99, 0)).toBe('building');
+    expect(world.obstacle(8, 4, 8.01, 0)).toBe('');
+    expect(probe(28, 6)).toBeUndefined();
+    expect(world.obstacle(28, 6, 2, 0)).toBe('');
+});

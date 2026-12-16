@@ -1,4 +1,9 @@
 import {
+    regionalBuildingStyle,
+    planRidge,
+    appendRidge
+} from './regionalRoofs.js';
+import {
     appendMansard,
     createParisRoofDetails,
     parisMansardCandidate,
@@ -143,6 +148,7 @@ export function createTerrain(world) {
     const chunks = new Map();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
     const luxeuil = Boolean(world.data.airfield?.includes('LFSX'));
+    const regional = luxeuil || Boolean(world.data.airfield?.includes('LFPZ'));
     const militaryAprons = isMehrabad(world.data)
         ? world.data.features.filter((f) =>
               MEHRABAD_MILITARY_APRONS.includes(f.id)
@@ -213,8 +219,17 @@ export function createTerrain(world) {
             ) / 2;
         const parisStyle =
             paris && !f.palace ? parisBuildingStyle(f, x, z, area) : null;
+        const local =
+            regional && !f.palace
+                ? regionalBuildingStyle(f, x, z, area, luxeuil)
+                : null;
+        const finish = parisStyle ?? local;
+        const ridge = local?.pitch
+            ? planRidge(ring, local.pitch, f.height || 8)
+            : null;
         const mansard =
-            parisStyle?.pitched && parisMansardCandidate(f, x, z, area)
+            local?.mansard ||
+            (parisStyle?.pitched && parisMansardCandidate(f, x, z, area))
                 ? planMansard(
                       all,
                       [ring.length, ...holes.map((h) => h.length)],
@@ -227,7 +242,7 @@ export function createTerrain(world) {
                 : null;
         const facadeSeed =
             lightSeed ||
-            (parisStyle?.windows ||
+            (finish?.windows ||
             (!stadiumBoundary &&
                 closeBuildings &&
                 !f.palace &&
@@ -243,24 +258,24 @@ export function createTerrain(world) {
                 ? unlitFacadeSeed(f.id)
                 : 0);
         const base = buildingBase(f, world),
-            top = base + (f.height || 8) - (mansard?.rise || 0);
+            top = base + (f.height || 8) - (mansard?.rise ?? ridge?.rise ?? 0);
         const wall = new THREE.Color(
-            f.palace ? 0xe8d1a1 : (parisStyle?.wall ?? style?.wall ?? 0xc6bc9f)
+            f.palace ? 0xe8d1a1 : (finish?.wall ?? style?.wall ?? 0xc6bc9f)
         );
         const roof = new THREE.Color(
             f.palace
                 ? 0x696e79
                 : style
                   ? style.roof
-                  : parisStyle
-                    ? parisStyle.roof
+                  : finish
+                    ? finish.roof
                     : f.id.charCodeAt(2) % 3 === 0
                       ? 0x8f6652
                       : 0x777d79
         );
-        if (parisStyle) {
-            wall.multiplyScalar(parisStyle.district);
-            roof.multiplyScalar(parisStyle.district);
+        if (finish) {
+            wall.multiplyScalar(finish.district);
+            roof.multiplyScalar(finish.district);
         }
         /** @param {number[]} a @param {number[]} b @param {number[]} c @param {THREE.Color} color @param {number[]} [windows] */
         const tri = (a, b, c, color, windows = [0, 0, 0, 0, 0, 0, 0, 0, 0]) => {
@@ -269,10 +284,14 @@ export function createTerrain(world) {
             // Ambient light reaches street level less readily than the eaves.
             for (let k = 0; k < 3; k++) {
                 const shade =
-                    parisStyle &&
+                    (finish || style) &&
                     color === wall &&
                     (k === 0 ? a : k === 1 ? b : c)[1] < top
-                        ? 0.39
+                        ? parisStyle
+                            ? 0.39
+                            : style
+                              ? 0.6
+                              : 0.48
                         : 1;
                 chunk.colors.push(
                     color.r * shade,
@@ -281,7 +300,8 @@ export function createTerrain(world) {
                 );
             }
         };
-        if (mansard)
+        if (ridge) appendRidge(ridge, top, roof, wall, tri);
+        else if (mansard)
             appendMansard(
                 mansard,
                 all,
@@ -395,8 +415,8 @@ export function createTerrain(world) {
         side: THREE.DoubleSide
     });
     addBuildingWindowShader(material);
-    if (paris) {
-        addRegionDistanceFade(material);
+    if (paris || regional) {
+        if (paris || luxeuil) addRegionDistanceFade(material);
         addParisBuildingDetail(material);
     }
     if (isMehrabad(world.data)) {
@@ -543,27 +563,36 @@ export function createTerrain(world) {
         return seed / 4294967296;
     };
     const tehranVegetation = isMehrabad(world.data);
-    const canopy =
-        tehranVegetation || paris
-            ? new THREE.SphereGeometry(0.4, 6, 4)
-            : new THREE.ConeGeometry(0.4, 0.8, 6);
-    if (tehranVegetation || paris) canopy.scale(1, 0.85, 0.9);
+    // Spend the hidden trunk caps on rounded crowns in the two woodland regions.
+    const canopy = regional
+        ? new THREE.SphereGeometry(0.4, 5, 3)
+        : tehranVegetation || paris
+          ? new THREE.SphereGeometry(0.4, 6, 4)
+          : new THREE.ConeGeometry(0.4, 0.8, 6);
+    if (tehranVegetation || paris || regional)
+        canopy.scale(1, luxeuil ? 1.1 : 0.85, 0.9);
     canopy.translate(0, 0.6, 0);
-    const trunk = new THREE.CylinderGeometry(0.025, 0.035, 0.6, 5);
+    const trunk = new THREE.CylinderGeometry(0.025, 0.035, 0.6, 5, 1, regional);
     trunk.translate(0, 0.3, 0);
     for (const [
         geometry,
         hex
     ] of /** @type {[THREE.BufferGeometry,number][]} */ ([
-        [canopy, 0x3d653c],
+        [canopy, luxeuil ? 0x485a3e : regional ? 0x55623f : 0x3d653c],
         [trunk, 0x6c5640]
     ])) {
         const color = new THREE.Color(hex);
         const colors = new Float32Array(
             geometry.getAttribute('position').count * 3
         );
-        for (let i = 0; i < colors.length; i += 3)
-            colors.set([color.r, color.g, color.b], i);
+        for (let i = 0; i < colors.length; i += 3) {
+            const shade =
+                regional && geometry === canopy
+                    ? 0.55 +
+                      geometry.getAttribute('position').getY(i / 3) * 0.64
+                    : 1;
+            colors.set([color.r * shade, color.g * shade, color.b * shade], i);
+        }
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     }
     const treeGeometry = mergeGeometries([canopy, trunk]);
@@ -588,7 +617,7 @@ export function createTerrain(world) {
         const tree = new THREE.Mesh(treeGeometry, treeMaterial);
         tree.position.set(x, y, z);
         tree.scale.set(h * sx, h, h * sz);
-        tree.rotation.y = yaw;
+        tree.rotation.y = regional ? (x + z) % (2 * Math.PI) : yaw;
         group.add(tree);
         trees.push(tree);
     }

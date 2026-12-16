@@ -231,6 +231,7 @@ function numberTexture(number) {
 export function createGroundDetail(world) {
     const group = new THREE.Group();
     group.name = 'nearby-ground-detail';
+    const regional = /LFPZ|LFSX/.test(world.data.airfield || '');
     const streets = world.data.airfield?.includes('LFPB')
         ? createParisStreetStream(world)
         : null;
@@ -714,7 +715,7 @@ export function createGroundDetail(world) {
                         : kind === 'taxiPaint'
                           ? 0xe9c650
                           : kind === 'water'
-                            ? streets
+                            ? streets || regional
                                 ? 0x526966
                                 : 0x4b8d9b
                             : kind === 'bank'
@@ -730,7 +731,9 @@ export function createGroundDetail(world) {
                                       : kind === 'grass'
                                         ? 0x94ab70
                                         : kind === 'road'
-                                          ? 0x929798
+                                          ? regional
+                                              ? 0x777872
+                                              : 0x929798
                                           : 0x939ca3,
                 roughness: kind === 'rail' ? 0.45 : 1,
                 metalness: kind === 'rail' ? 0.35 : 0,
