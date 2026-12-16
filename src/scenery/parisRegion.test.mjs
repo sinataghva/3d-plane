@@ -1,5 +1,6 @@
 import { URL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createGeography } from './geography.js';
 import { missionFor } from '../ui/missions.js';
@@ -26,6 +27,55 @@ describe('Paris regional scenery', () => {
             runwayRef: '03/21',
             reverse: true
         });
+    });
+    it('keeps exposed tracks but excludes tunnels from the ground map', () => {
+        const rails = new Set(
+            world.data.features
+                .filter((f) => f.kind === 'rail')
+                .map((f) => f.id)
+        );
+        // RER A and EOLE under the avenue at Porte Maillot.
+        for (const id of [
+            'w618573672',
+            'w680119419',
+            'w639745509',
+            'w639745510'
+        ])
+            expect(rails.has(id), id).toBe(false);
+        // The Saint-Lazare line enters a tunnel and reappears in an open cutting.
+        expect(rails.has('w989314097')).toBe(true);
+        expect(rails.has('w122617774')).toBe(false);
+        expect(rails.has('w332245459')).toBe(true); // layer=-1
+    });
+    it('keeps underground stations out of the skyline and streamed street fronts', () => {
+        const buildings = new Set(
+            world.data.features
+                .filter((f) => f.kind === 'building')
+                .map((f) => f.id)
+        );
+        for (const tile of ['12-10', '13-10', '14-11']) {
+            const pack = readFileSync(
+                new URL(
+                    `../../public/paris-detail/b-${tile}.gz`,
+                    import.meta.url
+                )
+            );
+            for (const [id] of JSON.parse(gunzipSync(pack).toString()))
+                buildings.add(id);
+        }
+        // The two Porte Maillot platforms used to come from different layers.
+        for (const id of [
+            'w680445938-0',
+            'w680445937-0', // Porte Maillot
+            'w680326898-0', // Argentine
+            'w680443650-0', // Pont de Neuilly
+            'w415077613-0' // Musée d’Orsay, tagged as a train station
+        ])
+            expect(buildings.has(id), id).toBe(false);
+        // Keep the one-storey structure beside Pont de Neuilly.
+        expect(buildings.has('w190436055-0')).toBe(true);
+        // Hall Pasteur at Montparnasse has a negative layer but is above ground.
+        expect(buildings.has('w29402542-0')).toBe(true);
     });
     it('preserves water clearance over a moored houseboat and between bridge piers', () => {
         const { quays } = world;

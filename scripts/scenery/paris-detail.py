@@ -9,6 +9,8 @@ import osmium
 from PIL import Image, ImageDraw
 from shapely import from_wkb
 
+from paris_buildings import underground_station
+
 ROOT = Path('data/paris')
 OUT = Path('public/paris-detail')
 OUT.mkdir(parents=True, exist_ok=True)
@@ -66,6 +68,7 @@ with tempfile.TemporaryDirectory() as work:
             for cell in cells(pts): write(cell,['road',classes[kind],pts])
             if obj.tags.get('name'): road_names[f'w{obj.id}']=obj.tags['name']
         elif obj.is_area() and obj.tags.get('building') not in (None,'no'):
+            if underground_station(obj.tags): continue
             ring=next(iter(obj.outer_rings()),None)
             if not ring: continue
             loc=ring[0].location

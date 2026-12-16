@@ -14,6 +14,7 @@ from shapely.errors import GEOSException
 from shapely import from_wkb
 from shapely.geometry import box
 
+from paris_buildings import underground_station
 from scenery_regions import BOUNDS, MAP_FILE, ORIGIN, OUTPUT, REGION
 
 if REGION != 'paris':
@@ -80,11 +81,19 @@ def add(g, t, kind, ident):
     counts[kind]+=1
     for (sx,sy),counter in zip(samples,inventory):
         if abs(x-sx)*mx <= 1000 and abs(y-sy)*my <= 1000: counter[kind]+=1
+    # Rail tunnels would otherwise be painted into every ground tile and zoom.
+    # A negative layer alone can be an open cutting or a track under a bridge.
+    if kind == 'rail' and (
+        t.get('location') == 'underground'
+        or t.get('tunnel', 'no') != 'no'
+        or t.get('covered', 'no') != 'no'
+    ):
+        return
     # Draw the complete urban fabric once at import. Model selected footprints in
     # 3D as well, retaining a bounded number even in dense central districts.
     h = number(t,'height',number(t,'building:levels',3 if abs(x-2.34)<.1 and abs(y-48.86)<.06 else 2)*3+2)
     if kind=='building':
-        if line or area<30: return
+        if line or area<30 or underground_station(t): return
         roofs.polygon(pixels(g.exterior.coords),fill=140)
         for hole in g.interiors: roofs.polygon(pixels(hole.coords),fill=0)
         px,pz=project(x,y)
