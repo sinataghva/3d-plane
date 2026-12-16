@@ -1,4 +1,4 @@
-import { BOAT_HEIGHT, boatLevel } from './parisBoats.js';
+import { BOAT_HEIGHT, boatLevel, isBoat } from './boats.js';
 import { createParisQuays } from './parisQuays.js';
 import { regionalLandmarks } from './regionalLandmarks.js';
 import { parisLandmarks, parisContains } from './parisLandmarks.js';
@@ -397,10 +397,10 @@ export function createGeography(data, dem, departure) {
             if (!inFeature(x, z, f)) continue;
             if (f.kind === 'water' && y <= height(x, z) + 0.7) return 'water';
             if (f.kind === 'building') {
-                if (quays?.boats.has(f.id)) {
+                if (isBoat(f, quays)) {
                     if (
                         y <
-                        boatLevel(f.points, quays.water) +
+                        boatLevel(f.points, quays?.water ?? height) +
                             BOAT_HEIGHT +
                             clearance
                     )

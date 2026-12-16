@@ -29,6 +29,40 @@ function luxeuilWorld() {
     );
 }
 
+test('woodland overlapping a Saint-Cyr pond leaves the water clear', () => {
+    const read = (name) =>
+        JSON.parse(
+            readFileSync(
+                new URL(
+                    '../../data/saint-cyr/' + name + '.json',
+                    import.meta.url
+                )
+            )
+        );
+    const data = read('map');
+    data.features = data.features.filter((f) =>
+        ['forest', 'water', 'waterway', 'runway'].includes(f.kind)
+    );
+    const world = createGeography(data, read('elevation'));
+    const terrain = createTerrain(world);
+    const matrix = new Matrix4(),
+        position = new Vector3();
+    let dry = 0,
+        wet = 0;
+    for (const mesh of terrain.children) {
+        if (!mesh.isInstancedMesh || !mesh.material.vertexColors) continue;
+        for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            const { x, z } = position.setFromMatrixPosition(matrix);
+            if (world.obstacle(x, z, world.height(x, z) + 0.5) === 'water')
+                wet++;
+            else dry++;
+        }
+    }
+    expect(dry).toBeGreaterThan(0);
+    expect(wet).toBe(0);
+});
+
 test('Luxeuil distributes its tree budget and keeps canopies clear', () => {
     const world = luxeuilWorld();
     // Remove light instances so the remaining instanced meshes are trees.

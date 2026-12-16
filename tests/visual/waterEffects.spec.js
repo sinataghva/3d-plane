@@ -108,6 +108,12 @@ for (const mission of ['saint-cyr', 'luxeuil'])
                 if (o.isMesh && o.material.userData.kind === 'water')
                     originals.push([o, o.material]);
             });
+            const flatNormals = originals.every(([mesh]) => {
+                const normal = mesh.geometry.getAttribute('normal');
+                for (let i = 0; i < normal.count; i++)
+                    if (normal.getY(i) !== 1) return false;
+                return true;
+            });
             const measure = () => {
                 for (let i = 0; i < 8; i++) render();
                 gl.finish();
@@ -190,6 +196,7 @@ for (const mission of ['saint-cyr', 'luxeuil'])
             renderer.forceContextLoss();
             return {
                 snapshots,
+                flatNormals,
                 high,
                 balanced,
                 staticWater,
@@ -212,6 +219,7 @@ for (const mission of ['saint-cyr', 'luxeuil'])
             JSON.stringify({ ...result, snapshots: undefined }, null, 2)
         );
         expect(result.snapshots.high0).not.toBe(result.snapshots.high8);
+        expect(result.flatNormals).toBe(true);
         expect(result.snapshots.high0).not.toBe(result.snapshots.balanced);
         expect(result.high.calls).toBe(result.staticWater.calls);
         expect(result.high.geometries).toBe(result.staticWater.geometries);

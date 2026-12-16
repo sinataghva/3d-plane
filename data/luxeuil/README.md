@@ -66,9 +66,18 @@ roads around a central island. Cars follow mapped directions. Lane counts
 are retained as metadata. Traffic still uses a single path per permitted
 direction, with up to 10 cars on Balanced, 20 on High and none on Low.
 
-Three river crossings have raised decks and carry traffic on Balanced and
-High. The OSM bridge ways are 224445052 and 224990868 on the Lanterne
-and 860060043 on the Durgeon. Each deck rises an estimated 2.2 m
-above local terrain with a 65 m transition on each bank. These dimensions
-are visual approximations. Distant crossings and Low use the flat map.
+Eight road crossings have raised decks and carry traffic on Balanced and
+High. Each uses a continuous 65 m approach on both banks. The modeled rise
+above local terrain is 2.2 m, except for the crossing north of the airfield,
+where 2.4 m keeps the underside clear of sloping terrain. These heights are
+visual estimates. Distant crossings and Low use the flat map.
+
+| River or location | OpenStreetMap bridge ways |
+| --- | --- |
+| Lanterne | 224445052, 224990868 |
+| Durgeon | 860060043, 323801489 |
+| North of the airfield | 113117397 |
+| Planey | 251124285 |
+| Combeauté | 309534293, 309522970 |
+
 Other bridge and tunnel segments remain excluded from traffic.

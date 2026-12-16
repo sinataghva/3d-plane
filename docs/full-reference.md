@@ -182,8 +182,8 @@ The [Tehran / Mehrabad region](../data/tehran/README.md) is cached locally and p
 with the F-4 Phantom. Its roughly **50.6 × 35.6 km** perimeter covers
 **35.53–35.85 N, 51.10–51.66 E**, including Mehrabad, central Tehran,
 the full mapped Saadabad complex, Darband and southeastern dry terrain.
-The current processed map contains **71,209 building features** and **144,660
-road segments**, within 231,215 total features, plus 953 place labels. Road
+The current processed map contains **71,208 building features** and **144,660
+road segments**, within 231,214 total features, plus 953 place labels. Road
 segments are not a count of distinct named streets.
 Departure is from the western end
 of Mehrabad runway 11R/29L; connected source segments form one continuous runway.

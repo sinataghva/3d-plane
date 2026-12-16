@@ -11,6 +11,22 @@ import {
 import { getAltitude } from '../flight/flightMetrics.js';
 const world = createGeography(scenery, elevation);
 afterEach(() => setGeography(null));
+it('keeps the underground station, garage and Ouvrage Eblé out of the surface and collision map', () => {
+    const ids = new Set(scenery.features.map((f) => f.id));
+    for (const [id, x, z] of /** @type {const} */ ([
+        ['w246165306-0', -2950.5, 2574.7],
+        ['w1334488349-0', 2324.2, 2315.3]
+    ])) {
+        expect(ids.has(id)).toBe(false);
+        expect(world.obstacle(x, z, world.height(x, z) + 3)).toBe('');
+    }
+    // The entire garage is underneath a separately mapped shopping mall.
+    expect(ids.has('w113731871-0')).toBe(false);
+    expect(ids.has('w721082914-0')).toBe(true);
+    const x = -3088.4,
+        z = 3189.4;
+    expect(world.obstacle(x, z, world.height(x, z) + 3)).toBe('building');
+});
 it('ships the named places, palace courtyards, water and two mapped runways', () => {
     expect(world.runways).toHaveLength(2);
     expect(world.data.places.map((p) => p.name)).toEqual(

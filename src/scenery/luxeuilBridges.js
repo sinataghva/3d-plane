@@ -5,15 +5,20 @@ import { offsetLine } from './scenerySurfaces.js';
 const crossings = [
     [524216533, 224445052, 224445053], // Lanterne
     [191907700, 860060043, 860060042], // Durgeon
-    [560564045, 224990868, 224990867] // Lanterne, primary road
+    [560564045, 224990868, 224990867], // Lanterne, primary road
+    [309264049, 323801489, 323801490], // Durgeon
+    [335200411, 113117397, 113117400], // River north of the airfield
+    [250927494, 251124285, 251124286], // Planey
+    [126788517, 309534293, 309534296], // Combeauté, tertiary road
+    [161973168, 309522970, 309522969] // Combeauté, primary road
 ];
-const rise = 2.2;
 const approach = 65;
 
 /** @param {import('./geography.js').GeoFeature} feature
  * @param {number} section
+ * @param {number} rise
  * @param {(x:number,z:number)=>number} height */
-function profile(feature, section, height) {
+function profile(feature, section, rise, height) {
     const { points } = feature;
     const distances = [0];
     for (let i = 1; i < points.length; i++) {
@@ -80,7 +85,10 @@ export function luxeuilBridgeProfiles(roads, height) {
             )
         )
             return [];
-        const parts = roads.map((road, i) => profile(road, i, height));
+        // The sloping bank north of the airfield needs another 20 cm to
+        // keep the underside clear across both lanes.
+        const rise = deck.id === 'w113117397-0' ? 2.4 : 2.2;
+        const parts = roads.map((road, i) => profile(road, i, rise, height));
         if (parts[0].length < approach || parts[2].length < approach) return [];
         // Mitre the whole road once, so the deck and both banks share corners.
         const points = parts.flatMap((p, i) =>

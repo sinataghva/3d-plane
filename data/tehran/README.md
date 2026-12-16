@@ -22,8 +22,8 @@ entire Tehran metropolitan area.
 
 | Current processed data | Value |
 | --- | --- |
-| Geographic features | 231,215 |
-| Building features | 71,209 |
+| Geographic features | 231,214 |
+| Building features | 71,208 |
 | Road segments | 144,660 |
 | Place labels | 953 |
 | Curated map-only civic/public POIs | 40 |

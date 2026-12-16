@@ -32,6 +32,28 @@ const world = createGeography(data, dem, {
     runwayRef: '11R/29L'
 });
 afterEach(() => setGeography(null));
+test('only explicit underground footprints disappear from the Tehran surface', () => {
+    const ids = new Set(data.features.map((f) => f.id));
+    expect(ids.has('w980062601-0')).toBe(false);
+    // This bus station has layer=-1 without location=underground.
+    expect(ids.has('w651187010-0')).toBe(true);
+    const x = 247.7,
+        z = -6350.1;
+    expect(world.obstacle(x, z, world.height(x, z) + 3)).toBe('');
+});
+
+test('the floating restaurant has a low cabin and leaves the lake navigable around it', () => {
+    const boat = data.features.find((f) => f.id === 'w1299223798-0');
+    expect(boat.buildingType).toBe('boat');
+    const x = -14406.45,
+        z = -7739.4;
+    const water = world.height(x, z);
+    expect(world.obstacle(x, z, water + 4, 0)).toBe('building');
+    expect(world.obstacle(x, z, water + 4.2, 0)).toBe('');
+    expect(world.obstacle(x - 9, z, world.height(x - 9, z) + 0.5)).toBe(
+        'water'
+    );
+});
 test('the rendered Mehrabad runway is flat and agrees with wheel contact along its full width', () => {
     const rendered = createRenderedHeight(world);
     expect(

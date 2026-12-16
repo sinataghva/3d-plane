@@ -3,6 +3,13 @@ import * as THREE from 'three';
 
 export const BOAT_HEIGHT = 4.1;
 
+/** Match tagged vessels and the Paris inventory of verified moorings.
+ * @param {import('./geography.js').GeoFeature} feature
+ * @param {import('./geography.js').Geography['quays']} quays */
+export function isBoat(feature, quays) {
+    return feature.buildingType === 'boat' || quays?.boats.has(feature.id);
+}
+
 /** Use a waterline instead of the highest bank beneath a floating footprint.
  * @param {number[][]} points @param {(x:number,z:number)=>number} water */
 export function boatLevel(points, water) {
@@ -19,7 +26,7 @@ export function boatLevel(points, water) {
  * the ordinary neighbourhood batch so boats stream and fade with the bank.
  * @param {import('./geography.js').GeoFeature} f @param {Batch} batch
  * @param {(x:number,z:number)=>number} water */
-export function appendParisBoat(f, batch, water) {
+export function appendBoat(f, batch, water) {
     const points = f.points,
         y = boatLevel(points, water);
     let ux = 1,

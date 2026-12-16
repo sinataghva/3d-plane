@@ -687,17 +687,20 @@ export function createGroundDetail(world) {
                 'uv',
                 new THREE.Float32BufferAttribute(b.uv, 2)
             );
-            if (kind === 'water')
+            if (kind === 'water') {
                 geometry.setAttribute(
                     'waterCharacter',
                     new THREE.Float32BufferAttribute(b.water, 1)
                 );
-            geometry.computeVertexNormals();
-            if (streets && kind === 'water') {
-                const normal = geometry.attributes.normal;
-                for (let i = 0; i < normal.count; i++)
-                    normal.setXYZ(i, 0, 1, 0);
-            }
+                // Follow the terrain at shorelines without reflecting each
+                // DEM triangle. The water shader adds the local ripples.
+                const normals = new Float32Array(b.p.length);
+                for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+                geometry.setAttribute(
+                    'normal',
+                    new THREE.BufferAttribute(normals, 3)
+                );
+            } else geometry.computeVertexNormals();
             geometry.computeBoundingSphere();
             const paint =
                     kind === 'taxiPaint' ||

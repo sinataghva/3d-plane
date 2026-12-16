@@ -81,10 +81,14 @@ test('Luxeuil keeps rural spacing and connected, directed roundabouts', () => {
     expect(traversed).toBe(true);
 });
 
-test('only the three river spans carry traffic and meet their banks on gentle grades', () => {
+test('raised river spans carry traffic and meet their banks on gentle grades', () => {
     const bridges = edges.filter((e) => e.road.bridge === 'yes');
-    expect(bridges).toHaveLength(6);
-    expect(structures.profiles.size).toBe(9);
+    const spans = new Set(bridges.map((e) => e.road.id));
+    expect(spans.size).toBe(8);
+    for (const id of ['w224445052-0', 'w860060043-0', 'w224990868-0'])
+        expect(spans.has(id)).toBe(true);
+    expect(bridges).toHaveLength(spans.size * 2);
+    expect(structures.profiles.size).toBe(spans.size * 3);
     expect(edges.some((e) => e.road.tunnel === 'yes')).toBe(false);
     for (const e of bridges) {
         const bank = edges.find((b) => b.end === e.start && b.road !== e.road);
@@ -101,6 +105,10 @@ test('only the three river spans carry traffic and meet their banks on gentle gr
         for (let i = 1; i < p.samples.length; i++) {
             const [x, y, z] = p.samples[i],
                 [a, b, c] = p.samples[i - 1];
+            // Some approach ways extend over 2 km. Beyond the ramp a
+            // hillside can exceed 8% only if both samples are at grade.
+            if (y === structures.height(x, z) && b === structures.height(a, c))
+                continue;
             expect(Math.abs(y - b) / Math.hypot(x - a, z - c)).toBeLessThan(
                 0.08
             );

@@ -72,6 +72,9 @@ for e in raw['elements']:
     if e['type']=='node' and t.get('place'):
         places.append(dict(id=e['id'],name=t.get('name',''),kind=t['place'],point=project(e)));continue
     if not kind or e['type']=='node' or (e['type']=='way' and e['id'] in consumed):continue
+    # Omit buried footprints from the surface, including collision and map
+    # layers. A negative layer on its own can also mean an open cutting.
+    if kind == 'building' and t.get('location') == 'underground':continue
     roundabout = REGION == "luxeuil" and kind == "road" and t.get("junction") == "roundabout"
     rings=[];holes=[];line=False
     if e['type']=='way':
@@ -103,6 +106,7 @@ for e in raw['elements']:
         f.update(surface_metadata(t,kind))
         f.update(airfield_metadata(t))
         if kind=='building':f.update(height=height,roof=t.get('roof:shape',''),palace=('château de versailles' in name.lower() or t.get('wikidata')=='Q2946'))
+        if kind == 'building' and t.get('building') == 'boat':f['buildingType']='boat'
         if line and 'width' not in f:f['width']=width
         if kind=='runway':f['ref']=t.get('ref','11/29')
         if kind=='road':f['class']=t.get('highway');f['width']={'motorway':16,'trunk':12,'primary':10,'secondary':8,'tertiary':7,'path':2,'footway':2,'track':3}.get(t.get('highway'),6)

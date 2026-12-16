@@ -34,8 +34,8 @@ resolution choices; the ground levels have their own distance and altitude thres
 
 ## Geographic data and POIs
 
-The local map contains 231,215 features, including 144,660 road segments and
-71,209 building features, plus 953 place labels. Counts describe source geometry,
+The local map contains 231,214 features, including 144,660 road segments and
+71,208 building features, plus 953 place labels. Counts describe source geometry,
 not unique streets or a surveyed building inventory. The new level reuses this geometry: imported building boundaries
 are simplified to about 1 m and roads to about 3 m. Higher raster resolution
 sharpens existing shapes but cannot supply missing geography.
@@ -313,7 +313,7 @@ are bundled.
 
 ### Building style metadata
 
-`building-style.json` contains optional style tags for 21,762 existing building
+`building-style.json` contains optional style tags for 21,761 existing building
 source IDs, extracted from the preserved `*buildings*.json.gz` caches. Regenerate
 with `python3 scripts/scenery/extract-tehran-building-style.py` from the repository
 root. This does not fetch data or change footprints or heights. Source:

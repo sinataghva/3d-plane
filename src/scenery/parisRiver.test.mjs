@@ -2,7 +2,7 @@ import { URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import * as THREE from 'three';
-import { appendParisBoat, BOAT_HEIGHT } from './parisBoats.js';
+import { appendBoat, BOAT_HEIGHT } from './boats.js';
 import { addParisQuays, createParisQuays } from './parisQuays.js';
 import { createSeineBridges } from './seineBridges.js';
 import { indexScenerySurfaces } from './scenerySurfaces.js';
@@ -108,7 +108,7 @@ test('verified regional and streamed houseboats use a low hull with no building 
     expect(q.boats.has('w871932744-0')).toBe(true);
     expect(q.boats.has('w520966500-0')).toBe(false);
     const batch = { positions: [], colors: [], windows: [] };
-    appendParisBoat({ ...source, id: 'w871932744-0' }, batch, () => 21);
+    appendBoat({ ...source, id: 'w871932744-0' }, batch, () => 21);
     const ys = batch.positions.filter((_, i) => i % 3 === 1);
     expect(Math.max(...ys)).toBeCloseTo(21 + BOAT_HEIGHT);
     expect(Math.min(...ys)).toBeLessThan(21);

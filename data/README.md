@@ -51,7 +51,7 @@ are kept. Gameplay never downloads map data from third-party services.
 The playable [Tehran / Mehrabad region](tehran/README.md) covers
 **35.53–35.85 N, 51.10–51.66 E**, approximately **50.6 × 35.6 km**, including
 Darband and the full mapped Saadabad complex. Its processed map contains
-**231,215 features: 71,209 building features, 144,660 road segments** and other
+**231,214 features: 71,208 building features, 144,660 road segments** and other
 scenery, plus **953 place labels**. Road segments do not represent distinct
 named streets. Elevation uses a 257 × 257 grid from twelve cached terrain tiles.
 Use `--tehran` with the scenery scripts; the region README documents the
@@ -60,6 +60,16 @@ source cache, reproduction steps and measurement procedure.
 ## Paris Air Show / Le Bourget
 
 The Paris region covers 50.5 × 37.8 km. It uses a cached regional extract, a local ground image and distance-based building meshes. The three airports, city and Versailles share one projection. [Bounds, sources and reproduction instructions](paris/README.md)
+
+## Surface buildings
+
+The Saint-Cyr, Luxeuil and Tehran importer omits building footprints explicitly
+tagged `location=underground`. A negative layer alone can also describe an
+exposed structure. Surface buildings above underground spaces remain visible
+and retain their collisions, including the Sud Canal shopping center.
+The importer keeps `building=boat` as a building type so the restaurant on
+Tehran’s Chitgar Lake uses the same low hull and cabin as moored boats in Paris.
+The model and its 4.1 m collision height are approximations.
 
 ## Railway and water detail
 

@@ -394,8 +394,13 @@ test('default hybrid fourth level is isolated from lower map levels and fits the
     expect(metrics.backingBytes).toBeLessThanOrEqual(24 * 516 * 516 * 4);
     await page.screenshot({ path: info.outputPath('rich-1600.png') });
     const same = await page.evaluate(async () => {
-        const { getGeography } =
-            await import('/3d-plane/src/scenery/geography.js');
+        // Use the live module instance even after a Vite hot update.
+        const geography = performance
+            .getEntriesByType('resource')
+            .find((entry) =>
+                /\/src\/scenery\/geography\.js(?:\?|$)/.test(entry.name)
+            );
+        const { getGeography } = await import(geography.name);
         const { createDetailMap } =
             await import('/3d-plane/src/map/detailMap.js');
         const world = getGeography();

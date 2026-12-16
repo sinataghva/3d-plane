@@ -9,7 +9,7 @@ import {
     parisBuildingStyle,
     parisRoofCoordinates
 } from './parisMaterials.js';
-import { appendParisBoat } from './parisBoats.js';
+import { appendBoat, isBoat } from './boats.js';
 import { addParisQuays } from './parisQuays.js';
 import { createParisLocalBuildings } from './parisLocalBuildings.js';
 import { parisLandmarks, createParisLandmarks } from './parisLandmarks.js';
@@ -160,8 +160,8 @@ export function createTerrain(world) {
     }
     /** @param {import('./geography.js').GeoFeature} f @param {BuildingBatch} chunk */
     function appendBuilding(f, chunk) {
-        if (world.quays?.boats.has(f.id)) {
-            appendParisBoat(f, chunk, world.quays.water);
+        if (isBoat(f, world.quays)) {
+            appendBoat(f, chunk, world.quays?.water ?? world.height);
             return;
         }
         const ring = f.points.slice(0, -1);
@@ -571,7 +571,27 @@ export function createTerrain(world) {
     canopy.dispose();
     trunk.dispose();
     const treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+    /** @type {THREE.Mesh[]} */
     const trees = [];
+    /** @param {number} x @param {number} z */
+    function plantTree(x, z) {
+        const y = world.height(x, z);
+        // Sample at the roots. A metre above ground misses shallow water.
+        const obstacle = world.obstacle(x, z, y + 0.5);
+        if (obstacle === 'building') return;
+        // Keep subsequent seeded trees in place when a wet site is skipped.
+        const h = (tehranVegetation ? 7 : 8) + random() * 10;
+        const sx = tehranVegetation ? 0.8 + random() * 0.4 : 1;
+        const sz = tehranVegetation ? 0.8 + random() * 0.4 : 1;
+        const yaw = tehranVegetation ? random() * Math.PI * 2 : 0;
+        if (obstacle === 'water') return;
+        const tree = new THREE.Mesh(treeGeometry, treeMaterial);
+        tree.position.set(x, y, z);
+        tree.scale.set(h * sx, h, h * sz);
+        tree.rotation.y = yaw;
+        group.add(tree);
+        trees.push(tree);
+    }
     if (tehranVegetation || luxeuil) {
         const cells = woodlandSchedule(world);
         const clear = vegetationClearance(world.data.features, luxeuil);
@@ -598,23 +618,10 @@ export function createTerrain(world) {
                     if (
                         !inFeature(x, z, f) ||
                         !clear(x, z) ||
-                        world.onRunway(x, z) ||
-                        world.obstacle(x, z, world.height(x, z) + 1)
+                        world.onRunway(x, z)
                     )
                         continue;
-                    const h = (tehranVegetation ? 7 : 8) + random() * 10;
-                    const tree = new THREE.Mesh(treeGeometry, treeMaterial);
-                    tree.position.set(x, world.height(x, z), z);
-                    if (tehranVegetation) {
-                        tree.scale.set(
-                            h * (0.8 + random() * 0.4),
-                            h,
-                            h * (0.8 + random() * 0.4)
-                        );
-                        tree.rotation.y = random() * Math.PI * 2;
-                    } else tree.scale.setScalar(h);
-                    group.add(tree);
-                    trees.push(tree);
+                    plantTree(x, z);
                 }
     } else {
         for (const f of world.data.features.filter(
@@ -633,19 +640,8 @@ export function createTerrain(world) {
             for (let i = 0; i < count && trees.length < 9000; i++) {
                 const x = minX + random() * (maxX - minX),
                     z = minZ + random() * (maxZ - minZ);
-                if (
-                    !inFeature(x, z, f) ||
-                    world.onRunway(x, z) ||
-                    world.obstacle(x, z, world.height(x, z) + 1)
-                )
-                    continue;
-                const h = 8 + random() * 10,
-                    y = world.height(x, z);
-                const tree = new THREE.Mesh(treeGeometry, treeMaterial);
-                tree.position.set(x, y, z);
-                tree.scale.setScalar(h);
-                group.add(tree);
-                trees.push(tree);
+                if (!inFeature(x, z, f) || world.onRunway(x, z)) continue;
+                plantTree(x, z);
             }
         }
     }
