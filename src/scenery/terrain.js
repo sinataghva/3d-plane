@@ -17,7 +17,7 @@ import {
 import { appendBoat, isBoat } from './boats.js';
 import { addParisQuays } from './parisQuays.js';
 import { createParisLocalBuildings } from './parisLocalBuildings.js';
-import { parisLandmarks, createParisLandmarks } from './parisLandmarks.js';
+import { createParisLandmarks } from './parisLandmarks.js';
 import { createParisBuildingStream } from './parisBuildingStream.js';
 import { detailRegion } from '../map/detailMap.js';
 import { cutStadiumTerrain, cutTerrain } from './stadiumTerrain.js';
@@ -55,10 +55,7 @@ import {
 } from './mehrabad.js';
 import { instanceStaticScenery } from '../rendering/instancing.js';
 import { addRegionDistanceFade } from './regionDetail.js';
-import {
-    createTehranLandmarks,
-    replacedLandmarkSources
-} from './tehranLandmarks.js';
+import { createTehranLandmarks } from './tehranLandmarks.js';
 
 /** @param {import('./geography.js').Geography} world */
 export function createTerrain(world) {
@@ -158,14 +155,10 @@ export function createTerrain(world) {
         : [];
     const closeBuildings = isMehrabad(world.data);
     let detailedBuildings = 0;
-    const landmarkSources = replacedLandmarkSources(world.data);
+    const landmarkSources = world.replacedLandmarks;
     const paris = Boolean(world.data.airfield?.includes('LFPB'));
     const roofDetails = paris ? createParisRoofDetails() : null;
     if (roofDetails) group.add(roofDetails.group);
-    for (const l of parisLandmarks(world.data)) {
-        if (l.source) landmarkSources.add(l.source);
-        for (const id of l.annexes || []) landmarkSources.add(id);
-    }
     /** @param {import('./geography.js').GeoFeature} f @param {BuildingBatch} chunk */
     function appendBuilding(f, chunk) {
         if (isBoat(f, world.quays)) {
@@ -557,6 +550,7 @@ export function createTerrain(world) {
             local.update(position, range);
             roofDetails?.update(position, quality, now);
             landmarks.userData.updateArchitecture(position, quality);
+            world.quays?.bridges.update(position, quality);
         };
         stream.update(world.spawn, 'balanced');
     }

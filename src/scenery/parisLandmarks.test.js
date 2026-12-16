@@ -121,7 +121,18 @@ it('keeps new landmark volumes aligned with their rotated sites', () => {
         ['montparnasse', [0, 205, 0], [30, 110, 0]],
         ['pantheon', [1, 68, 0], [30, 45, 0]],
         ['stade-france', [100, 46, 0], [0, 46, 0]],
-        ['garnier', [0, 58, -26], [18, 55, 60]]
+        ['garnier', [0, 58, -26], [18, 55, 60]],
+        ['orsay', [0, 31, 0], [0, 31, 17]],
+        ['orsay', [-47, 28, -39], [-95, 10, -33]],
+        ['pompidou', [-31, 4, 76], [-31, 30, 76]],
+        ['pompidou', [-31, 39, -74], [-31, 8, -74]],
+        ['sainte-chapelle', [0, 65, 1], [9, 43, 1]],
+        ['sainte-chapelle', [20, 20, 1], [20, 20, 8]],
+        ['bastille', [1, 49, 0], [6, 22, 0]],
+        ['concorde', [0, 27, 0], [3, 15, 0]],
+        ['concorde', [0, 6, -63.7], [0, 6, -40]],
+        ['concorde', [0, 4, 63.7], [0, 4, 40]],
+        ['concorde', [-68, 12, -121], [-50, 12, -121]]
     ])) {
         const site = PARIS_LANDMARKS.find((l) => l.id === id);
         if (!site) throw Error(id);

@@ -32,6 +32,28 @@ describe('Paris regional scenery', () => {
             reverse: true
         });
     });
+    it('replaces pylons and station buildings in the regional and local layers', () => {
+        for (const id of [
+            'w230227013-0',
+            'w230227014-0',
+            'w230227015-0',
+            'w64959941-0',
+            'w54031755-0',
+            'w78473260-0',
+            'w249012590-0'
+        ])
+            expect(world.replacedLandmarks.has(id), id).toBe(true);
+        expect(world.replacedLandmarks.has('w618758844-0')).toBe(false);
+        const station =
+            world.quays.bridges.mesh.getObjectByName('Pont de Bir-Hakeim');
+        const hit = (x, y, z) => {
+            const p = station.localToWorld(new Vector3(x, y, z));
+            return world.obstacle(p.x, p.z, p.y, 0);
+        };
+        expect(hit(0, 19, 228)).toBe('building');
+        expect(hit(0, 12, 228)).not.toBe('building');
+        expect(hit(0, 12, 188)).toBe('building');
+    });
     it('keeps exposed tracks but excludes tunnels from the ground map', () => {
         const rails = new Set(
             world.data.features
@@ -137,6 +159,22 @@ describe('Paris regional scenery', () => {
             expect(hit(x, z, 24)).toBe('');
         }
     });
+    it('leaves dry ground around the July Column and water in the Arsenal basin', () => {
+        expect(world.replacedLandmarks.has('w227757683-0')).toBe(true);
+        expect(
+            world.obstacle(3232, 1874, world.height(3232, 1874) + 36, 0)
+        ).toBe('building');
+        for (const [x, z] of [
+            [3224, 1910],
+            [3247, 1835]
+        ])
+            expect(world.obstacle(x, z, world.height(x, z) + 0.2, 0)).not.toBe(
+                'water'
+            );
+        expect(
+            world.obstacle(3177, 2060, world.height(3177, 2060) + 0.2, 0)
+        ).toBe('water');
+    });
     it('replaces mapped shells and fades details without dropping silhouettes', () => {
         const ids = new Set(
             world.data.features
@@ -146,7 +184,8 @@ describe('Paris regional scenery', () => {
         const paint = new MeshLambertMaterial();
         for (const entry of architecture) {
             const l = parisLandmarks(world.data).find((l) => l.id === entry.id);
-            for (const source of [l.source, ...l.annexes])
+            if (!l.source) expect(entry.id).toBe('concorde');
+            for (const source of [l.source, ...l.annexes].filter(Boolean))
                 expect(ids.has(source), source).toBe(true);
             const { group, update } = createArchitecture(l, world, paint);
             const [shell, mid, near] = group.children;

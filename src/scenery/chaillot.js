@@ -1,5 +1,6 @@
 import { warsawFountain } from './trocadero.js';
-import { EllipseCurve, IcosahedronGeometry } from 'three';
+import { EllipseCurve } from 'three';
+import { gardenTrees } from './parisGardenTrees.js';
 
 /** @typedef {import('./parisArchitecture.js').Batch} Batch */
 /** @typedef {(x:number,z:number)=>number} Ground */
@@ -461,49 +462,7 @@ function gardens(base, mid, near, ground) {
         [150, 88],
         [117, 70]
     ];
-    const greens = [
-        0x536942, 0x71834d, 0x687746, 0x466044, 0x84985f, 0x4b563e, 0x536737
-    ];
-    let seed = 6826569;
-    const random = () =>
-        (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const crown = new IcosahedronGeometry(1);
-    const vertices = crown.getAttribute('position');
-    const normals = Array.from(vertices.array);
-    const tree = (
-        /** @type {number} */ x,
-        /** @type {number} */ z,
-        scale = 1
-    ) => {
-        const y = ground(x, z),
-            h = (9 + random() * 11) * scale,
-            w = (5 + random() * 5) * scale;
-        base.column(x, y - 1, z, 0.53, h * 0.55, 0x635444, 3);
-        // Two offset lobes break up repeated silhouettes at low altitude.
-        const tint = greens[Math.floor(random() * greens.length)];
-        for (const sign of sides) {
-            const radius = w * (0.69 + random() * 0.23),
-                u = x + sign * w * 0.36,
-                v = z + sign * w * 0.23;
-            const cy = y + h * (0.6 + sign * 0.055);
-            base.smooth(base.positions.length, normals);
-            const color = base.color.setHex(tint);
-            for (let k = 0; k < vertices.count; k++) {
-                const dy = vertices.getY(k);
-                base.positions.push(
-                    u + vertices.getX(k) * radius,
-                    cy + dy * h * 0.412,
-                    v + vertices.getZ(k) * radius
-                );
-                const shade = 0.88 + dy * 0.24;
-                base.colors.push(
-                    color.r * shade,
-                    color.g * shade,
-                    color.b * shade
-                );
-            }
-        }
-    };
+    const { tree, random, dispose } = gardenTrees(base, ground, 6826569);
     for (const [cx, cz] of groves)
         for (let i = 0; i < 10; i++) {
             const a = i * 2.4 + random() * 0.7,
@@ -534,7 +493,7 @@ function gardens(base, mid, near, ground) {
             tree(s * 60, 101 + i * 12, 0.62);
         }
     }
-    crown.dispose();
+    dispose();
 }
 
 /** @param {Batch} base @param {Batch} mid @param {Batch} near @param {Ground} ground */

@@ -1,3 +1,4 @@
+import { createBridgeLandmark } from './parisBridgeLandmarks.js';
 import * as THREE from 'three';
 
 /** @typedef {[string,'road'|'rail'|'foot',number[][]]} Span */
@@ -31,7 +32,15 @@ export function createSeineBridges(spans, upper, water) {
             s.z + s.nz * offset - s.nx * along
         ];
     }
+    /** @type {NonNullable<ReturnType<typeof createBridgeLandmark>>[]} */
+    const landmarks = [];
     for (const [id, kind, path] of spans) {
+        const landmark = createBridgeLandmark(id, upper, material);
+        if (landmark) {
+            group.add(landmark.group);
+            landmarks.push(landmark);
+            continue;
+        }
         const [cx, cz] = path[Math.floor(path.length / 2)];
         const key = Math.floor(cx / 2500) + ',' + Math.floor(cz / 2500);
         const batch = regions.get(key) ?? { positions: [], colors: [] };
@@ -53,9 +62,7 @@ export function createSeineBridges(spans, upper, water) {
                     )
             );
         const length = distances[last];
-        // The single-span Pont Alexandre III has no midstream pier.
-        const bays =
-            id === '183620685' ? 1 : Math.max(1, Math.round(length / 53));
+        const bays = Math.max(1, Math.round(length / 53));
         const start = upper(path[0][0], path[0][1]),
             end = upper(path[last][0], path[last][1]);
         const masonry = kind === 'road' && length < 280;
@@ -214,8 +221,14 @@ export function createSeineBridges(spans, upper, water) {
     }
     return {
         mesh: group,
+        /** @param {{x:number,y:number,z:number}} camera @param {string} quality */
+        update(camera, quality) {
+            for (const l of landmarks) l.update(camera, quality);
+        },
         /** @param {number} x @param {number} z @param {number} y @param {number} clearance */
         contains(x, z, y, clearance) {
+            for (const l of landmarks)
+                if (l.contains(x, z, y, clearance)) return true;
             const nearby = index.get(
                 Math.floor(x / 200) * 1024 + Math.floor(z / 200)
             );

@@ -1,3 +1,6 @@
+import { orsay, pompidou, museumContains } from './parisMuseums.js';
+import { concorde, bastille, squareContains } from './parisSquares.js';
+import { chapelle, chapelContains } from './sainteChapelle.js';
 import * as THREE from 'three';
 import { chaillotContains, trocadero } from './chaillot.js';
 
@@ -84,6 +87,62 @@ export const architecture = [
         158,
         70,
         'w54667456-0'
+    ),
+    site(
+        'orsay',
+        'Musée d’Orsay',
+        116,
+        1122,
+        -0.424,
+        204,
+        82,
+        35,
+        'w63178753-0'
+    ),
+    // Concorde's obelisk is a monument in OSM, with no building shell to remove.
+    site(
+        'concorde',
+        'Place de la Concorde',
+        -283.3,
+        503.55,
+        -0.449,
+        180,
+        252,
+        30,
+        ''
+    ),
+    site(
+        'pompidou',
+        'Centre Pompidou',
+        2009,
+        1055,
+        -0.344,
+        70,
+        170,
+        45,
+        'w55503397-0'
+    ),
+    site(
+        'sainte-chapelle',
+        'Sainte-Chapelle',
+        1465,
+        1625,
+        -0.535,
+        48,
+        21,
+        75,
+        'r3344870-0'
+    ),
+    site(
+        'bastille',
+        'Colonne de Juillet',
+        3232,
+        1874,
+        0,
+        30,
+        30,
+        54,
+        'w227757683-0'
     )
 ];
 /** @param {string} id @param {string} name @param {number} x @param {number} z @param {number} yaw @param {number} width @param {number} depth @param {number} height @param {string} source @param {string[]} [annexes] */
@@ -226,12 +285,25 @@ const foundations = new Map([
     ['montparnasse', -5],
     ['pantheon', -5],
     ['stade-france', -9],
-    ['garnier', -6]
+    ['garnier', -6],
+    ['orsay', -6],
+    ['pompidou', -4],
+    ['sainte-chapelle', -3],
+    ['concorde', -5],
+    ['bastille', -1]
 ]);
 /** @param {string} id @param {number} x @param {number} y @param {number} z */
 export function architectureContains(id, x, y, z) {
     if (y < (foundations.get(id) ?? 0)) return false;
     switch (id) {
+        case 'orsay':
+        case 'pompidou':
+            return museumContains(id, x, y, z);
+        case 'sainte-chapelle':
+            return chapelContains(x, y, z);
+        case 'concorde':
+        case 'bastille':
+            return squareContains(id, x, y, z);
         case 'chaillot':
             return chaillotContains(x, y, z);
         case 'louvre':
@@ -1163,7 +1235,12 @@ const models = {
     montparnasse,
     pantheon: latinQuarter,
     'stade-france': stadium,
-    garnier: opera
+    garnier: opera,
+    orsay,
+    concorde,
+    pompidou,
+    'sainte-chapelle': chapelle,
+    bastille
 };
 
 /** @param {ReturnType<import('./parisLandmarks.js').parisLandmarks>[number]} l
@@ -1182,6 +1259,13 @@ export function createArchitecture(l, world, paint) {
         ) - base;
     const batches = [new Batch(), new Batch(), new Batch()];
     models[l.id](batches[0], batches[1], batches[2], ground);
+    return layeredModel(group, batches, paint, Math.max(l.width, l.depth) / 2);
+}
+
+/** Apply the same distance transitions to buildings and bridge ornaments.
+ * @param {THREE.Group} group @param {Batch[]} batches
+ * @param {THREE.MeshLambertMaterial} paint @param {number} radius */
+export function layeredModel(group, batches, paint, radius) {
     const layers = batches.map((batch, i) => {
         const material = i ? paint.clone() : paint;
         if (i) {
@@ -1200,14 +1284,12 @@ export function createArchitecture(l, world, paint) {
         const scale =
             quality === 'high' ? 1 : quality === 'balanced' ? 0.74 : 0.48;
         const distance = Math.hypot(
-            camera.x - l.x,
-            camera.y - base,
-            camera.z - l.z
+            camera.x - group.position.x,
+            camera.y - group.position.y,
+            camera.z - group.position.z
         );
         for (let i = 1; i < layers.length; i++) {
-            const limit =
-                (i === 1 ? 2300 : 1050) * scale +
-                Math.max(l.width, l.depth) / 2;
+            const limit = (i === 1 ? 2300 : 1050) * scale + radius;
             const layer = layers[i];
             layer.visible = distance < limit;
             layer.material.opacity =

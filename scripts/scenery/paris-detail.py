@@ -56,6 +56,11 @@ with tempfile.TemporaryDirectory() as work:
         if len(handles)>160: handles.pop(next(iter(handles))).close()
     for f in data['features']:
         if f['kind'] not in palette: continue
+        # Match the runtime surface filter. The Canal Saint-Martin passes
+        # underground at Bastille, including its mapped water polygons.
+        if f['kind'] in ('water', 'waterway') and any(
+            f.get(tag, 'no') != 'no' for tag in ('tunnel', 'covered')
+        ): continue
         for cell in cells(f['points']): region.setdefault(cell,[]).append(f)
     processor=osmium.FileProcessor(ROOT/'cache/ile-de-france.osm.pbf').with_locations().with_areas().with_filter(osmium.filter.KeyFilter('building','highway'))
     for obj in processor:

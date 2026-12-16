@@ -1,3 +1,4 @@
+import { bridgeBuildingSources } from './parisBridgeLandmarks.js';
 import { createTrocadero } from './trocadero.js';
 import { BOAT_HEIGHT, boatLevel, isBoat } from './boats.js';
 import { createParisQuays } from './parisQuays.js';
@@ -178,6 +179,8 @@ export function createGeography(data, dem, departure) {
     const cells = new Map();
     const landmarks = regionalLandmarks(data);
     const replacedLandmarks = replacedLandmarkSources(data);
+    for (const [span] of data.centralSeine?.spans ?? [])
+        for (const id of bridgeBuildingSources(span)) replacedLandmarks.add(id);
     const parisSites = parisLandmarks(data);
     for (const l of parisSites) {
         if (l.source) replacedLandmarks.add(l.source);
@@ -443,6 +446,7 @@ export function createGeography(data, dem, departure) {
         minZ,
         maxZ,
         quays,
+        replacedLandmarks,
         baseElevation,
         /** Register collision geometry for the lifetime of the visible local batch.
          * @param {GeoFeature[]} features */
