@@ -1,3 +1,4 @@
+import { addParisGroundDetail } from './parisMaterials.js';
 import { parisCartography } from '../map/parisCartography.js';
 import { createGroundAtlas } from './groundAtlas.js';
 import { createCloseGroundTexture } from './closeGroundTexture.js';
@@ -427,6 +428,7 @@ export function createGroundTextureDetail(
         baseRelief,
         renderer
     );
+    if (world.data.airfield?.includes('LFPB')) addParisGroundDetail(material);
     let maxWork = 0;
     return {
         /** @param {number[][]} [bounds] */

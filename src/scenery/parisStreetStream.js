@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const ranges = { low: 450, balanced: 800, high: 1100 };
-const palette = [0x999995, 0xcac1ab].map((hex) => {
+const palette = [0x898987, 0xb5af9e].map((hex) => {
     const color = new THREE.Color(hex);
     return color.toArray().map((c) => Math.round(c * 255));
 });

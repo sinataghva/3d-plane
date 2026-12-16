@@ -54,3 +54,21 @@ it('releases distant Paris geometry and rebuilds it on returning to the same til
     expect(builds).toBe(10);
     expect(releases).toBe(9);
 });
+
+it('switches the shadows of resident Paris blocks without rebuilding them', async () => {
+    const { createParisBuildingStream } =
+        await import('./parisBuildingStream.js');
+    const stream = createParisBuildingStream(
+        new Map([['0,0', []]]),
+        () => new THREE.Mesh()
+    );
+    const camera = { x: 0, z: 0 };
+    stream.update(camera, 'low');
+    const block = stream.group.children[0];
+    expect(block.castShadow).toBe(false);
+    for (const quality of ['high', 'low', 'balanced']) {
+        stream.update(camera, quality);
+        expect(stream.group.children[0]).toBe(block);
+        expect(block.castShadow).toBe(quality !== 'low');
+    }
+});

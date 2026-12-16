@@ -316,7 +316,10 @@ export async function startApp(mission, sceneryLoading) {
               : undefined
     );
     setGeography(world);
-    const { scene, camera, renderer, controls } = createScene({ container });
+    const { scene, camera, renderer, controls } = createScene({
+        container,
+        parisGround: mission.id === 'paris' ? world.height : undefined
+    });
     if (mission.id === 'tehran') {
         camera.far = 150000;
         camera.updateProjectionMatrix();

@@ -1,3 +1,4 @@
+import { createParisAtmosphere, parisShadowRadius } from './parisAtmosphere.js';
 import { TIME_OF_DAY, timeOfDay } from './timeOfDay.js';
 import * as THREE from 'three';
 import { getRenderQuality } from './renderQuality.js';
@@ -81,13 +82,14 @@ function createSunSprite() {
 }
 
 /**
- * @param {{ container: HTMLElement }} args
+ * @param {{ container: HTMLElement, parisGround?: (x:number,z:number)=>number }} args
  * @returns {SceneContext}
  */
-export function createScene({ container }) {
+export function createScene({ container, parisGround }) {
     const scene = new THREE.Scene();
-    scene.background = createSkyBackground();
-    scene.fog = new THREE.Fog(0xd9edf7, 2400, 12000);
+    const atmosphere = parisGround ? createParisAtmosphere() : null;
+    if (atmosphere) scene.add(atmosphere.sky);
+    scene.fog = atmosphere?.fog ?? new THREE.Fog(0xd9edf7, 2400, 12000);
     const sunSprite = createSunSprite();
     scene.add(sunSprite);
 
@@ -139,7 +141,25 @@ export function createScene({ container }) {
         /** @type {THREE.Vector3} */ position,
         /** @type {THREE.Vector3} */ cameraPosition = camera.position
     ) => {
-        directionalLight.position.copy(position).add(sunOffset);
+        let scale = 1;
+        if (parisGround) {
+            const radius = parisShadowRadius(
+                position.y - parisGround(position.x, position.z)
+            );
+            const shadow = directionalLight.shadow;
+            const lens = shadow.camera;
+            scale = radius / 140;
+            if (lens.right !== radius) {
+                lens.left = lens.bottom = -radius;
+                lens.top = lens.right = radius;
+                lens.far = 280 * scale;
+                lens.updateProjectionMatrix();
+                shadow.normalBias = 0.18 * scale;
+            }
+        }
+        directionalLight.position
+            .copy(position)
+            .addScaledVector(sunOffset, scale);
         directionalLight.target.position.copy(position);
         // The sprite represents the distant sky, so translation cannot change
         // its bearing or apparent size. Keep the light's shadow anchor separate.
@@ -149,12 +169,16 @@ export function createScene({ container }) {
     scene.userData.setTimeOfDay = (/** @type {unknown} */ value) => {
         const mode = timeOfDay(value),
             preset = TIME_OF_DAY[mode];
-        if (scene.background instanceof THREE.Texture)
-            scene.background.dispose();
-        scene.background = createSkyBackground(preset.sky);
-        scene.fog?.color.setHex(preset.fog);
+        if (!atmosphere) {
+            if (scene.background instanceof THREE.Texture)
+                scene.background.dispose();
+            scene.background = createSkyBackground(preset.sky);
+            scene.fog?.color.setHex(preset.fog);
+        }
         hemisphereLight.color.setHex(preset.skyLight);
-        hemisphereLight.groundColor.setHex(preset.groundLight);
+        hemisphereLight.groundColor.setHex(
+            atmosphere?.setTime(mode) ?? preset.groundLight
+        );
         hemisphereLight.intensity = preset.ambient;
         directionalLight.color.setHex(preset.sun);
         directionalLight.intensity = preset.intensity;

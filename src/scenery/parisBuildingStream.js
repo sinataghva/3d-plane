@@ -33,7 +33,11 @@ export function createParisBuildingStream(tiles, build) {
                             wanted.set(tile, distance);
                     }
                 for (const [tile, mesh] of meshes) {
-                    if (wanted.has(tile)) continue;
+                    if (wanted.has(tile)) {
+                        // A quality change keeps nearby batches resident.
+                        mesh.castShadow = quality !== 'low';
+                        continue;
+                    }
                     group.remove(mesh);
                     mesh.geometry.dispose();
                     meshes.delete(tile);

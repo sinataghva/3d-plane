@@ -242,7 +242,7 @@ export function addParisQuays(terrain, world, group) {
         positions,
         color
     ] of /** @type {[string,number[],number][]} */ ([
-        ['Seine', water, 0x487e88],
+        ['Seine', water, 0x526966],
         ['Quay walls', walls, 0xa69883],
         ['Lower quays', paving, 0xb6aca0],
         ['Seine bridge decks', decks, 0x93918c],

@@ -1,3 +1,14 @@
+import {
+    appendMansard,
+    createParisRoofDetails,
+    parisMansardCandidate,
+    planMansard
+} from './parisMansard.js';
+import {
+    addParisBuildingDetail,
+    parisBuildingStyle,
+    parisRoofCoordinates
+} from './parisMaterials.js';
 import { addParisQuays } from './parisQuays.js';
 import { createParisLocalBuildings } from './parisLocalBuildings.js';
 import { parisLandmarks, createParisLandmarks } from './parisLandmarks.js';
@@ -9,6 +20,7 @@ import { buildingBase } from './buildingFoundation.js';
 import { tehranBuildingStyle } from './tehranBuildingStyle.js';
 import { woodlandSchedule, vegetationClearance } from './vegetationLayout.js';
 import {
+    CLOSE_BUILDING_RANGES,
     addCloseBuildingDetail,
     roofBoundaryEdges,
     roofBoundaryData,
@@ -119,8 +131,13 @@ export function createTerrain(world) {
         apron.computeVertexNormals();
         group.add(new THREE.Mesh(apron, outer.material));
     }
-    /** @typedef {{positions:number[],colors:number[],windows:number[]}} BuildingBatch */
-    const emptyBatch = () => ({ positions: [], colors: [], windows: [] });
+    /** @typedef {{positions:number[],colors:number[],windows:number[], fronts:import('./parisMansard.js').Front[]}} BuildingBatch */
+    const emptyBatch = () => ({
+        positions: [],
+        colors: [],
+        windows: [],
+        fronts: []
+    });
     /** @type {Map<string,BuildingBatch>} */
     const chunks = new Map();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
@@ -134,6 +151,8 @@ export function createTerrain(world) {
     let detailedBuildings = 0;
     const landmarkSources = replacedLandmarkSources(world.data);
     const paris = Boolean(world.data.airfield?.includes('LFPB'));
+    const roofDetails = paris ? createParisRoofDetails() : null;
+    if (roofDetails) group.add(roofDetails.group);
     for (const l of parisLandmarks(world.data)) {
         if (l.source) landmarkSources.add(l.source);
         for (const id of l.annexes || []) landmarkSources.add(id);
@@ -187,57 +206,102 @@ export function createTerrain(world) {
                     return sum + p[0] * q[1] - q[0] * p[1];
                 }, 0)
             ) / 2;
+        const parisStyle =
+            paris && !f.palace ? parisBuildingStyle(f, x, z, area) : null;
+        const mansard =
+            parisStyle?.pitched && parisMansardCandidate(f, x, z, area)
+                ? planMansard(
+                      all,
+                      [ring.length, ...holes.map((h) => h.length)],
+                      triangles
+                  )
+                : null;
+        const roofUV =
+            parisStyle && !mansard
+                ? parisRoofCoordinates(all, ring.length, parisStyle.pitched)
+                : null;
         const facadeSeed =
             lightSeed ||
+            (parisStyle?.windows ||
             (!stadiumBoundary &&
-            closeBuildings &&
-            !f.palace &&
-            area < 1500 &&
-            ![
-                'industrial',
-                'warehouse',
-                'hangar',
-                'shed',
-                'garage',
-                'garages'
-            ].includes(style?.type || f.buildingType || '')
+                closeBuildings &&
+                !f.palace &&
+                area < 1500 &&
+                ![
+                    'industrial',
+                    'warehouse',
+                    'hangar',
+                    'shed',
+                    'garage',
+                    'garages'
+                ].includes(style?.type || f.buildingType || ''))
                 ? unlitFacadeSeed(f.id)
                 : 0);
         const base = buildingBase(f, world),
-            top = base + (f.height || 8);
+            top = base + (f.height || 8) - (mansard?.rise || 0);
         const wall = new THREE.Color(
-            f.palace ? 0xe8d1a1 : (style?.wall ?? 0xc6bc9f)
+            f.palace ? 0xe8d1a1 : (parisStyle?.wall ?? style?.wall ?? 0xc6bc9f)
         );
         const roof = new THREE.Color(
             f.palace
                 ? 0x696e79
                 : style
                   ? style.roof
-                  : paris
-                    ? f.id.charCodeAt(3) % 2
-                        ? 0x757d87
-                        : 0x929190
+                  : parisStyle
+                    ? parisStyle.roof
                     : f.id.charCodeAt(2) % 3 === 0
                       ? 0x8f6652
                       : 0x777d79
         );
+        if (parisStyle) {
+            wall.multiplyScalar(parisStyle.district);
+            roof.multiplyScalar(parisStyle.district);
+        }
         /** @param {number[]} a @param {number[]} b @param {number[]} c @param {THREE.Color} color @param {number[]} [windows] */
         const tri = (a, b, c, color, windows = [0, 0, 0, 0, 0, 0, 0, 0, 0]) => {
             chunk.positions.push(...a, ...b, ...c);
             chunk.windows.push(...windows);
-            for (let k = 0; k < 3; k++)
-                chunk.colors.push(color.r, color.g, color.b);
+            // Ambient light reaches street level less readily than the eaves.
+            for (let k = 0; k < 3; k++) {
+                const shade =
+                    parisStyle &&
+                    color === wall &&
+                    (k === 0 ? a : k === 1 ? b : c)[1] < top
+                        ? 0.39
+                        : 1;
+                chunk.colors.push(
+                    color.r * shade,
+                    color.g * shade,
+                    color.b * shade
+                );
+            }
         };
-        for (const t of triangles) {
-            const pts = t.map((i) => [all[i][0], top, all[i][1]]);
-            tri(
-                pts[2],
-                pts[1],
-                pts[0],
+        if (mansard)
+            appendMansard(
+                mansard,
+                all,
+                ring.length,
+                triangles,
+                top,
                 roof,
-                roofEdges ? roofBoundaryData(all, t, roofEdges) : undefined
+                tri,
+                chunk.fronts
             );
-        }
+        else
+            for (const t of triangles) {
+                const pts = t.map((i) => [all[i][0], top, all[i][1]]);
+                tri(
+                    pts[2],
+                    pts[1],
+                    pts[0],
+                    roof,
+                    roofUV
+                        ? [...roofUV[t[2]], ...roofUV[t[1]], ...roofUV[t[0]]]
+                        : roofEdges
+                          ? roofBoundaryData(all, t, roofEdges)
+                          : undefined
+                );
+            }
         for (const r of [ring, ...f.holes.map((h) => h.slice(0, -1))])
             for (let i = 0; i < r.length; i++) {
                 const a = r[i],
@@ -326,7 +390,10 @@ export function createTerrain(world) {
         side: THREE.DoubleSide
     });
     addBuildingWindowShader(material);
-    if (world.data.airfield?.includes('LFPB')) addRegionDistanceFade(material);
+    if (paris) {
+        addRegionDistanceFade(material);
+        addParisBuildingDetail(material);
+    }
     if (isMehrabad(world.data)) {
         addRegionDistanceFade(material);
         addCloseBuildingDetail(material);
@@ -351,6 +418,7 @@ export function createTerrain(world) {
         );
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
+        roofDetails?.register(geometry, c.fronts);
         const mesh = new THREE.Mesh(geometry, material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -398,6 +466,7 @@ export function createTerrain(world) {
             });
             addBuildingWindowShader(m, material.userData.townNightIntensity);
             addRegionDistanceFade(m, true);
+            addParisBuildingDetail(m);
             return m;
         };
         const regionalSkin = streamedMaterial(),
@@ -434,6 +503,16 @@ export function createTerrain(world) {
         ) => {
             regionalSkin.userData.buildingClock.value =
                 localSkin.userData.buildingClock.value = now;
+            const detail =
+                CLOSE_BUILDING_RANGES[
+                    quality === 'low'
+                        ? 'low'
+                        : quality === 'balanced'
+                          ? 'balanced'
+                          : 'high'
+                ];
+            regionalSkin.userData.closeBuildingRange.value =
+                localSkin.userData.closeBuildingRange.value = detail;
             const range =
                 quality === 'low' ? 720 : quality === 'high' ? 1250 : 1000;
             localSkin.userData.regionDetailRange.value = range;
@@ -448,6 +527,7 @@ export function createTerrain(world) {
                 quality === 'low' ? 2000 : quality === 'high' ? 4300 : 3100;
             stream.update(position, quality);
             local.update(position, range);
+            roofDetails?.update(position, quality, now);
         };
         stream.update(world.spawn, 'balanced');
     }

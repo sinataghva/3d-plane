@@ -222,6 +222,7 @@ export function getVisualScenario() {
         [
             'traffic-detail',
             'paris-seine',
+            'paris-roofs',
             'paris-patrouille',
             'paris-cdg',
             'paris-orly',
@@ -334,17 +335,18 @@ export function applyVisualScenario({
     }
     if (
         world?.data.airfield?.includes('LFPB') &&
-        visualScenario.name === 'paris-seine'
+        ['paris-seine', 'paris-roofs'].includes(visualScenario.name)
     ) {
-        // Follow the river west from the Louvre for a repeatable urban view.
+        // Repeatable urban views from the Louvre and the rooftops near Saint-Lazare.
+        const roofs = visualScenario.name === 'paris-roofs';
         const x =
-            (2.337 - world.data.origin[1]) *
+            ((roofs ? 2.32 : 2.337) - world.data.origin[1]) *
             111320 *
             Math.cos((world.data.origin[0] * Math.PI) / 180);
-        const z = (world.data.origin[0] - 48.86) * 111320;
+        const z = (world.data.origin[0] - (roofs ? 48.877 : 48.86)) * 111320;
         Object.assign(planeState, {
-            position: { x, y: world.height(x, z) + 360, z },
-            yawAngle: Math.PI,
+            position: { x, y: world.height(x, z) + (roofs ? 49 : 360), z },
+            yawAngle: Math.PI + (roofs ? 0.52 : 0),
             pitchAngle: 0,
             rollAngle: 0,
             speed: 2,

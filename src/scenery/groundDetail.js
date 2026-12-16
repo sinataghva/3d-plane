@@ -705,7 +705,9 @@ export function createGroundDetail(world) {
                         : kind === 'taxiPaint'
                           ? 0xe9c650
                           : kind === 'water'
-                            ? 0x4b8d9b
+                            ? streets
+                                ? 0x557578
+                                : 0x4b8d9b
                             : kind === 'bank'
                               ? 0x797a58
                               : kind === 'rail'
