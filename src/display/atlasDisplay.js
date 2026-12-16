@@ -19,6 +19,7 @@ export function createAtlasDisplay(world) {
     proxy.userData = {
         jet: true,
         chaseDistance: 47,
+        chaseReference: [-5.04, 1.1],
         chaseHeight: 14,
         orbitDistance: 51,
         cockpitPosition: [18, 1.65]

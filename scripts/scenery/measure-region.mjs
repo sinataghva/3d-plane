@@ -125,6 +125,8 @@ try {
                           : undefined
                 );
                 const { scene, camera, renderer, controls } = createScene({
+                    region,
+                    groundHeight: world.height,
                     container: document.getElementById('canvas-container')
                 });
                 const terrain = createTerrain(world);

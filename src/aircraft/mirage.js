@@ -49,6 +49,7 @@ export function createMirage(parked = false) {
     airplane.name = 'Mirage 2000';
     airplane.pivot = new THREE.Vector3(0, 1.4, 0);
     airplane.userData.jet = true;
+    airplane.userData.chaseReference = [-4.22, 1.012];
     airplane.userData.cockpitPosition = [4.38, 2.09, 0];
     const exterior = mirageExterior(
         airplane,

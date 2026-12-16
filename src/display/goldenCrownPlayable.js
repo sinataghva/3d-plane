@@ -83,6 +83,8 @@ export function createGoldenCrownPlayable({
     proxy.pivot = display.jets[0].jet.pivot?.clone() ?? null;
     proxy.userData = {
         jet: true,
+        // Frame the outer aircraft of each formation relative to its leader.
+        chaseReference: paris ? [-48, -2] : [-52, 0],
         chaseDistance: paris ? 149 : 100,
         chaseHeight: paris ? 36 : 8,
         cockpitPosition: paris ? [2.36, 2.14] : [5.4, 2.5]
@@ -275,6 +277,9 @@ export function createGoldenCrownPlayable({
             const opening = display.pilot.diagnostics.formationBlend;
             proxy.userData.chaseDistance = 149 + 195 * opening;
             proxy.userData.chaseHeight = 36 + 45 * opening;
+            const reference = proxy.userData.chaseReference;
+            reference[0] = THREE.MathUtils.lerp(-48, -86, opening);
+            reference[1] = THREE.MathUtils.lerp(-2, -57, opening);
         }
         const compact = paris
             ? label === 'Regrouping'

@@ -18,6 +18,7 @@ export function createPhantom() {
     airplane.pivot = new THREE.Vector3(0, 1.12, 0);
     airplane.userData.jet = true;
     airplane.userData.chaseDistance = 30;
+    airplane.userData.chaseReference = [-5.4, 1.2];
     airplane.userData.cockpitPosition = [4.4, 2.55, 0];
     const paint = new THREE.MeshStandardMaterial({
         map: createPhantomPaint(),

@@ -9,6 +9,9 @@ import { isEditableTarget } from '../flight/input.js';
  * @property {() => void} [cycle]
  */
 
+const CHASE_FOV = 60;
+const ORIGINAL_TAN = Math.tan(THREE.MathUtils.degToRad(75 / 2));
+const LOOK_AHEAD = 2;
 const CAMERA_MODES = ['chase', 'cockpit', 'orbit'];
 
 /**
@@ -100,7 +103,7 @@ export function updateCamera({
     camera.userData.flightPosition.copy(airplane.position);
 
     if (activeMode === 'chase') {
-        setCameraFov(camera, airplane.userData.chaseFov ?? 75);
+        setCameraFov(camera, airplane.userData.chaseFov ?? CHASE_FOV);
 
         // Follow horizontal heading, retaining the last bearing at vertical flight.
         lookTarget.set(1, 0, 0).applyQuaternion(airplane.quaternion);
@@ -113,10 +116,24 @@ export function updateCamera({
         const distance =
             airplane.userData.chaseDistance ??
             (airplane.userData.jet ? 23 : 10);
+        const height =
+            airplane.userData.chaseHeight ?? (airplane.userData.jet ? 8 : 4);
+        // Keep the 75° reference wingspan by moving along the original view
+        // axis. The reference is [forward, up] in metres at the wingtip or
+        // outer formation slot. Recompute for moving formations and drops.
+        const reference = airplane.userData.chaseReference;
+        const forward = distance + LOOK_AHEAD;
+        const depthRatio =
+            ((distance + (reference?.[0] ?? 0)) * forward +
+                (height - (reference?.[1] ?? 0)) * height) /
+            (forward * forward + height * height);
+        const zoom = ORIGINAL_TAN / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const shift = depthRatio * (zoom - 1);
+        const back = distance + forward * shift;
         offset.set(
-            -Math.cos(heading) * distance,
-            airplane.userData.chaseHeight ?? (airplane.userData.jet ? 8 : 4),
-            Math.sin(heading) * distance
+            -Math.cos(heading) * back,
+            height * (1 + shift),
+            Math.sin(heading) * back
         );
         target.copy(airplane.position).add(offset);
         const snap =
@@ -127,7 +144,7 @@ export function updateCamera({
         camera.up.copy(worldUp);
 
         lookTarget
-            .set(2, 0, 0)
+            .set(LOOK_AHEAD, 0, 0)
             .applyQuaternion(airplane.quaternion)
             .add(airplane.position);
         camera.lookAt(lookTarget);

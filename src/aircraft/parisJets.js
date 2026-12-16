@@ -141,21 +141,6 @@ const alphaGlazing = [
     [4.16, 1.53, 0.3, 0.23],
     [4.57, 1.51, 0.12, 0.025]
 ];
-/** Preserve the original projected wingspan in level flight as the lens narrows.
- * @param {THREE.Object3D} airplane @param {60 | 65 | 75} [fov] */
-export function configureRafaleChase(airplane, fov = 60) {
-    // The chase camera sits at (-23, 8), looking at (2, 0). Move back
-    // along that axis in proportion to the depth of the swept wingtips.
-    const axis = new THREE.Vector2(25, -8).normalize();
-    const depth = new THREE.Vector2(23 - 5.02, 1.53 - 8).dot(axis);
-    const zoom =
-        Math.tan((75 * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360);
-    const shift = depth * (zoom - 1);
-    airplane.userData.chaseFov = fov;
-    airplane.userData.chaseDistance = 23 + shift * axis.x;
-    airplane.userData.chaseHeight = 8 - shift * axis.y;
-}
-
 /** Original display models, in metres with +X forward. Body stations describe
  * longitudinal position, height, half-width and half-height.
  * @param {'rafale'|'alpha-jet'} type @param {number} [number] */
@@ -169,7 +154,7 @@ export function createParisJet(type, number = 1) {
         ? 'Alpha Jet E · Patrouille de France'
         : 'Rafale C · Le Bourget';
     airplane.userData.jet = true;
-    if (!alpha) configureRafaleChase(airplane);
+    if (!alpha) airplane.userData.chaseReference = [-5.02, 1.53];
     airplane.pivot = new THREE.Vector3(0, alpha ? 1.4 : 1.55, 0);
     const intake = alpha ? alphaInlet : rafaleInlet;
     const intakeSection = alpha ? alphaInletSection : inletSection;

@@ -46,6 +46,8 @@ for (const mobile of [false, true]) {
                 runwayRef: '11R/29L'
             });
             const { scene, camera, renderer, controls } = createScene({
+                region: 'tehran',
+                groundHeight: world.height,
                 container: document.getElementById('canvas-container')
             });
             const terrain = createTerrain(world),

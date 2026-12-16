@@ -2,10 +2,12 @@ import * as THREE from 'three';
 
 export const TIME_OF_DAY = {
     day: {
-        sky: ['#78b7ee', '#c7e4ff', '#edf6ff', '#f7f1dc'],
-        fog: 0xd9edf7,
+        horizon: 0xa9bfd2,
+        middle: 0x88b4de,
+        zenith: 0x518ccd,
+        density: 0.000165,
         skyLight: 0xcfe8ff,
-        groundLight: 0x496238,
+        groundLight: 0x807971,
         ambient: 1.15,
         sun: 0xfff2c7,
         intensity: 1.75,
@@ -14,8 +16,10 @@ export const TIME_OF_DAY = {
         clouds: 0xffffff
     },
     sunset: {
-        sky: ['#334878', '#c57885', '#ffc08b', '#eeb47f'],
-        fog: 0xc99689,
+        horizon: 0xc18f80,
+        middle: 0x906f89,
+        zenith: 0x394977,
+        density: 0.000155,
         skyLight: 0xa8a9df,
         groundLight: 0x69554a,
         ambient: 0.75,
@@ -26,8 +30,10 @@ export const TIME_OF_DAY = {
         clouds: 0xe6ac98
     },
     night: {
-        sky: ['#050c20', '#101d38', '#263652', '#283a50'],
-        fog: 0x182941,
+        horizon: 0x182941,
+        middle: 0x101d38,
+        zenith: 0x050c20,
+        density: 0.000135,
         skyLight: 0x7692c2,
         groundLight: 0x253348,
         ambient: 0.42,

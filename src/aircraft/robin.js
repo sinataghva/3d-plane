@@ -315,6 +315,7 @@ export function createRobin(parked = false) {
     const airplane = new THREE.Group(),
         body = buildBody();
     airplane.pivot = new THREE.Vector3(0, 0.5, 0);
+    airplane.userData.chaseReference = [-0.45, 0.728];
     airplane.name = 'Robin DR400/140B Dauphin 4';
     const white = finish(ivory),
         trim = finish(blue);

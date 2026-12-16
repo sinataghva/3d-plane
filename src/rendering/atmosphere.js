@@ -1,33 +1,24 @@
 import * as THREE from 'three';
 import { TIME_OF_DAY } from './timeOfDay.js';
 
-const LIGHT = {
-    day: {
-        horizon: 0xa9bfd2,
-        middle: 0x88b4de,
-        zenith: 0x518ccd,
-        density: 0.000165,
-        bounce: 0x807971
+// Paris and Saint-Cyr share the temperate defaults. A region can tune a
+// single time of day without replacing the sky shader or the lighting model.
+/** @type {Record<string, Partial<Record<keyof typeof TIME_OF_DAY, {horizon: number, density: number}>>>} */
+const regionalHaze = {
+    luxeuil: {
+        day: { horizon: 0xb0c6d6, density: 0.00013 },
+        sunset: { horizon: 0xc99785, density: 0.000135 }
     },
-    sunset: {
-        horizon: 0xc18f80,
-        middle: 0x906f89,
-        zenith: 0x394977,
-        density: 0.000155,
-        bounce: TIME_OF_DAY.sunset.groundLight
-    },
-    night: {
-        horizon: TIME_OF_DAY.night.fog,
-        middle: 0x101d38,
-        zenith: 0x050c20,
-        density: 0.000135,
-        bounce: TIME_OF_DAY.night.groundLight
+    tehran: {
+        day: { horizon: 0xc5bcb1, density: 0.000145 },
+        sunset: { horizon: 0xc78c71, density: 0.00015 },
+        night: { horizon: 0x202c40, density: 0.00014 }
     }
 };
 
 // Three uses forward depth for fog, so looking away from a landmark clears
 // the haze. Interpolate view coordinates, then square per pixel so even large
-// ground triangles get the right distance. Only Paris uses exponential fog.
+// ground triangles get the right distance.
 function installRadialFog() {
     const chunks = THREE.ShaderChunk;
     if (chunks.fog_vertex.includes('vFogPosition')) return;
@@ -51,13 +42,16 @@ function installRadialFog() {
 
 // The horizon must follow the world, even in a steep bank. Project a box
 // with camera rotation only and share its horizon colour with distant terrain.
-export function createParisAtmosphere() {
+/** @param {string} region */
+export function createAtmosphere(region) {
     installRadialFog();
-    const fog = new THREE.FogExp2(LIGHT.day.horizon, LIGHT.day.density);
+    const haze = regionalHaze[region];
+    const day = haze?.day ?? TIME_OF_DAY.day;
+    const fog = new THREE.FogExp2(day.horizon, day.density);
     const uniforms = {
         horizon: { value: fog.color },
-        middle: { value: new THREE.Color() },
-        zenith: { value: new THREE.Color() }
+        middle: { value: new THREE.Color(TIME_OF_DAY.day.middle) },
+        zenith: { value: new THREE.Color(TIME_OF_DAY.day.zenith) }
     };
     const sky = new THREE.Mesh(
         new THREE.BoxGeometry(2, 2, 2),
@@ -85,20 +79,20 @@ export function createParisAtmosphere() {
                 }`
         })
     );
-    sky.name = 'Paris sky';
+    sky.name = 'World sky';
     sky.frustumCulled = false;
     sky.renderOrder = -1000;
     return {
         sky,
         fog,
-        /** @param {keyof typeof LIGHT} mode */
+        /** @param {keyof typeof TIME_OF_DAY} mode */
         setTime(mode) {
-            const light = LIGHT[mode];
-            fog.color.setHex(light.horizon);
-            fog.density = light.density;
+            const light = TIME_OF_DAY[mode];
+            const air = haze?.[mode] ?? light;
+            fog.color.setHex(air.horizon);
+            fog.density = air.density;
             uniforms.middle.value.setHex(light.middle);
             uniforms.zenith.value.setHex(light.zenith);
-            return light.bounce;
         }
     };
 }
@@ -106,6 +100,6 @@ export function createParisAtmosphere() {
 // Keep the small, sharp footprint when taxiing. Expand both the lateral
 // coverage and the light's depth range as the aircraft leaves the ground.
 /** @param {number} altitude */
-export function parisShadowRadius(altitude) {
+export function shadowRadius(altitude) {
     return 140 + 910 * THREE.MathUtils.smoothstep(altitude, 10, 340);
 }

@@ -1,4 +1,4 @@
-import { createParisAtmosphere, parisShadowRadius } from './parisAtmosphere.js';
+import { createAtmosphere, shadowRadius } from './atmosphere.js';
 import { TIME_OF_DAY, timeOfDay } from './timeOfDay.js';
 import * as THREE from 'three';
 import { getRenderQuality } from './renderQuality.js';
@@ -11,33 +11,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
  * @property {THREE.WebGLRenderer} renderer
  * @property {OrbitControls} controls
  */
-
-/**
- * @returns {THREE.CanvasTexture | THREE.Color}
- */
-function createSkyBackground(colors = TIME_OF_DAY.day.sky) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 16;
-    canvas.height = 256;
-
-    const context = canvas.getContext('2d');
-    if (!context) {
-        return new THREE.Color(0xd8ecff);
-    }
-
-    const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
-    gradient.addColorStop(0, colors[0]);
-    gradient.addColorStop(0.48, colors[1]);
-    gradient.addColorStop(0.72, colors[2]);
-    gradient.addColorStop(1, colors[3]);
-
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-}
 
 /**
  * @returns {THREE.Sprite}
@@ -82,14 +55,14 @@ function createSunSprite() {
 }
 
 /**
- * @param {{ container: HTMLElement, parisGround?: (x:number,z:number)=>number }} args
+ * @param {{ container: HTMLElement, region: string, groundHeight: (x:number,z:number)=>number }} args
  * @returns {SceneContext}
  */
-export function createScene({ container, parisGround }) {
+export function createScene({ container, region, groundHeight }) {
     const scene = new THREE.Scene();
-    const atmosphere = parisGround ? createParisAtmosphere() : null;
-    if (atmosphere) scene.add(atmosphere.sky);
-    scene.fog = atmosphere?.fog ?? new THREE.Fog(0xd9edf7, 2400, 12000);
+    const atmosphere = createAtmosphere(region);
+    scene.add(atmosphere.sky);
+    scene.fog = atmosphere.fog;
     const sunSprite = createSunSprite();
     scene.add(sunSprite);
 
@@ -141,21 +114,18 @@ export function createScene({ container, parisGround }) {
         /** @type {THREE.Vector3} */ position,
         /** @type {THREE.Vector3} */ cameraPosition = camera.position
     ) => {
-        let scale = 1;
-        if (parisGround) {
-            const radius = parisShadowRadius(
-                position.y - parisGround(position.x, position.z)
-            );
-            const shadow = directionalLight.shadow;
-            const lens = shadow.camera;
-            scale = radius / 140;
-            if (lens.right !== radius) {
-                lens.left = lens.bottom = -radius;
-                lens.top = lens.right = radius;
-                lens.far = 280 * scale;
-                lens.updateProjectionMatrix();
-                shadow.normalBias = 0.18 * scale;
-            }
+        const radius = shadowRadius(
+            position.y - groundHeight(position.x, position.z)
+        );
+        const shadow = directionalLight.shadow;
+        const lens = shadow.camera;
+        const scale = radius / 140;
+        if (lens.right !== radius) {
+            lens.left = lens.bottom = -radius;
+            lens.top = lens.right = radius;
+            lens.far = 280 * scale;
+            lens.updateProjectionMatrix();
+            shadow.normalBias = 0.18 * scale;
         }
         directionalLight.position
             .copy(position)
@@ -169,16 +139,9 @@ export function createScene({ container, parisGround }) {
     scene.userData.setTimeOfDay = (/** @type {unknown} */ value) => {
         const mode = timeOfDay(value),
             preset = TIME_OF_DAY[mode];
-        if (!atmosphere) {
-            if (scene.background instanceof THREE.Texture)
-                scene.background.dispose();
-            scene.background = createSkyBackground(preset.sky);
-            scene.fog?.color.setHex(preset.fog);
-        }
+        atmosphere.setTime(mode);
         hemisphereLight.color.setHex(preset.skyLight);
-        hemisphereLight.groundColor.setHex(
-            atmosphere?.setTime(mode) ?? preset.groundLight
-        );
+        hemisphereLight.groundColor.setHex(preset.groundLight);
         hemisphereLight.intensity = preset.ambient;
         directionalLight.color.setHex(preset.sun);
         directionalLight.intensity = preset.intensity;

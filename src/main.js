@@ -1,4 +1,4 @@
-import { configureRafaleChase, createParisJet } from './aircraft/parisJets.js';
+import { createParisJet } from './aircraft/parisJets.js';
 import { regionalLandmarks } from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
 import { finishLaunchSound } from './audio/menuAudio.js';
@@ -320,7 +320,8 @@ export async function startApp(mission, sceneryLoading) {
     setGeography(world);
     const { scene, camera, renderer, controls } = createScene({
         container,
-        parisGround: mission.id === 'paris' ? world.height : undefined
+        region: mission.id,
+        groundHeight: world.height
     });
     if (mission.id === 'tehran') {
         camera.far = 150000;
@@ -335,9 +336,9 @@ export async function startApp(mission, sceneryLoading) {
               : isJet(mission.aircraft)
                 ? createMirage()
                 : createAirplane();
-    if (import.meta.env.DEV && mission.id === 'paris') {
+    if (import.meta.env.DEV) {
         const fov = Number(new URLSearchParams(location.search).get('chaseFov'));
-        if (fov === 65 || fov === 75) configureRafaleChase(airplane, fov);
+        if (fov === 65 || fov === 75) airplane.userData.chaseFov = fov;
     }
     const planeState = createPlaneState(mission.aircraft);
     planeState.mission = mission.id;
