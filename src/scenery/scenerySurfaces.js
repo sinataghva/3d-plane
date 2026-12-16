@@ -192,7 +192,10 @@ export function indexScenerySurfaces(world, tileSize, emit) {
             !isSurfaceFeature(f) ||
             isStructuredBridge(f) ||
             world.quays?.replaced.has(f.id) ||
-            world.trocadero?.pools.has(f.id)
+            world.trocadero?.pools.has(f.id) ||
+            (f.kind === 'water' &&
+                world.versailles &&
+                f.points.every(([x, z]) => world.versailles?.local(x, z)))
         )
             continue;
         // The Le Bourget exhibition apron has its own fitted concrete surface.

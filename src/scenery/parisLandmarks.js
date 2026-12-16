@@ -1,3 +1,6 @@
+import { versaillesGardens } from './versaillesGardens.js';
+import { invalidesModel } from './invalides.js';
+import { createParisGate } from './parisGates.js';
 import * as THREE from 'three';
 import {
     architecture,
@@ -148,17 +151,32 @@ export const PARIS_LANDMARKS = [
     ...architecture
 ];
 const architecturalSites = new Set(architecture.map((site) => site.id));
-/** @param {import('./geography.js').GeoData} data */
-export function parisLandmarks(data) {
-    if (!data.airfield?.includes('LFPB')) return [];
-    return PARIS_LANDMARKS.map((l) => ({
+/** @param {import('./geography.js').GeoData} data @param {typeof PARIS_LANDMARKS[number]} l */
+function projectLandmark(data, l) {
+    return {
         ...l,
         x:
             (l.lon - data.origin[1]) *
             111320 *
             Math.cos((data.origin[0] * Math.PI) / 180),
         z: (data.origin[0] - l.lat) * 111320
-    }));
+    };
+}
+/** @param {import('./geography.js').GeoData} data */
+export function parisLandmarks(data) {
+    if (data.airfield?.includes('LFPB'))
+        return PARIS_LANDMARKS.map((l) => projectLandmark(data, l));
+
+    // The local Saint-Cyr extract also includes Versailles. Project the same
+    // château and gate axes against its own origin, without loading Paris data.
+    if (data.airfield && !data.airfield.includes('LFPZ')) return [];
+    const palace = architecture.find((l) => l.id === 'versailles');
+    if (
+        !palace ||
+        !data.features.some((f) => f.palace && f.id === palace.source)
+    )
+        return [];
+    return [projectLandmark(data, palace)];
 }
 
 const stone = 0xdccbb1,
@@ -735,7 +753,7 @@ function geometry(landmark, world) {
             /** @type {number} */ w,
             /** @type {number} */ d
         ) => {
-            box(x, 0, z, w, 15, d, stone);
+            box(x, -5, z, w, 20, d, stone);
             const alongX = w > d,
                 long = Math.max(w, d),
                 short = Math.min(w, d);
@@ -1076,7 +1094,7 @@ export function createParisLandmarks(world) {
     whiteStone.emissive.setHex(0x383632);
     /** @type {ReturnType<typeof createArchitecture>['update'][]} */
     const updates = [];
-    for (const l of parisLandmarks(world.data)) {
+    for (const l of world.parisSites) {
         if (architecturalSites.has(l.id)) {
             const model = createArchitecture(l, world, paint);
             group.add(model.group);
@@ -1091,6 +1109,21 @@ export function createParisLandmarks(world) {
         mesh.castShadow = mesh.receiveShadow = true;
         group.add(mesh);
     }
+    if (world.versailles) {
+        const gardens = versaillesGardens(world.versailles, paint);
+        group.add(gardens.group);
+        updates.push(gardens.update);
+    }
+    if (world.invalides) {
+        const model = invalidesModel(world.invalides, world, paint);
+        group.add(model.group);
+        updates.push(model.update);
+    }
+    for (const gate of world.parisGates) {
+        const model = createParisGate(gate, paint);
+        group.add(model.group);
+        updates.push(model.update);
+    }
     /** @param {{x:number,y:number,z:number}} camera @param {string} quality */
     group.userData.updateArchitecture = (camera, quality) => {
         for (const update of updates) update(camera, quality);
@@ -1103,7 +1136,8 @@ export function parisContains(id, dx, y, dz) {
     if (!l || y > l.height) return false;
     // The palace foundations extend down the slope on the river side.
     // These limits mirror the lowest stone courses in the model.
-    if (y < 0 && !architecturalSites.has(id)) return false;
+    if (y < 0 && !architecturalSites.has(id) && (id !== 'invalides' || y < -5))
+        return false;
     const localX = dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw);
     const localZ = dx * Math.sin(l.yaw) + dz * Math.cos(l.yaw);
     const x = Math.abs(localX),

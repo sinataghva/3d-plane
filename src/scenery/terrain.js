@@ -82,10 +82,11 @@ export function createTerrain(world) {
     const quaysGroup = new THREE.Group();
     addParisQuays(ground, world, quaysGroup);
     ground.computeVertexNormals();
+    let surfaceGeometry = cutStadiumTerrain(ground, world.stadium);
+    for (const garden of [world.trocadero, world.invalides, world.versailles])
+        if (garden) surfaceGeometry = cutTerrain(surfaceGeometry, garden.mask);
     const terrain = new THREE.Mesh(
-        world.trocadero
-            ? cutTerrain(ground, world.trocadero.mask)
-            : cutStadiumTerrain(ground, world.stadium),
+        surfaceGeometry,
         new THREE.MeshLambertMaterial({ map: texture })
     );
     terrain.receiveShadow = true;
@@ -418,7 +419,7 @@ export function createTerrain(world) {
         addRegionDistanceFade(material);
         addCloseBuildingDetail(material);
     }
-    const landmarks = paris
+    const landmarks = world.parisSites.length
         ? createParisLandmarks(world)
         : createTehranLandmarks(world);
     group.add(landmarks);
@@ -553,6 +554,9 @@ export function createTerrain(world) {
             world.quays?.bridges.update(position, quality);
         };
         stream.update(world.spawn, 'balanced');
+    } else if (world.parisSites.length) {
+        group.userData.updateNeighbourhoods =
+            landmarks.userData.updateArchitecture;
     }
     // Reproducible woodland; one combined canopy/trunk geometry, batched by 750 m cell.
     let seed = 116;
@@ -611,7 +615,7 @@ export function createTerrain(world) {
         const sx = tehranVegetation ? 0.8 + random() * 0.4 : 1;
         const sz = tehranVegetation ? 0.8 + random() * 0.4 : 1;
         const yaw = tehranVegetation ? random() * Math.PI * 2 : 0;
-        if (obstacle === 'water') return;
+        if (obstacle === 'water' || world.versailles?.local(x, z)) return;
         const tree = new THREE.Mesh(treeGeometry, treeMaterial);
         tree.position.set(x, y, z);
         tree.scale.set(h * sx, h, h * sz);

@@ -1,8 +1,10 @@
+import { versaillesPlan } from './versaillesGardens.js';
+import { invalidesPlan } from './invalides.js';
+import { gateContains, parisGatePlans } from './parisGates.js';
 import { bridgeBuildingSources } from './parisBridgeLandmarks.js';
 import { createTrocadero } from './trocadero.js';
 import { BOAT_HEIGHT, boatLevel, isBoat } from './boats.js';
 import { createParisQuays } from './parisQuays.js';
-import { regionalLandmarks } from './regionalLandmarks.js';
 import { parisLandmarks, parisContains } from './parisLandmarks.js';
 import { stadiumRampGroundHeight } from './stadiumExterior.js';
 import {
@@ -20,6 +22,7 @@ import {
 } from './surfaceFeatures.js';
 import { joinAirportRunways } from './runwayLayout.js';
 import {
+    tehranLandmarks,
     replacedLandmarkSources,
     landmarkContains,
     tabiatApproachHeight
@@ -177,11 +180,11 @@ export function createGeography(data, dem, departure) {
     };
     /** @type {Map<string,GeoFeature[]>} */
     const cells = new Map();
-    const landmarks = regionalLandmarks(data);
+    const parisSites = parisLandmarks(data);
+    const landmarks = parisSites.length ? parisSites : tehranLandmarks(data);
     const replacedLandmarks = replacedLandmarkSources(data);
     for (const [span] of data.centralSeine?.spans ?? [])
         for (const id of bridgeBuildingSources(span)) replacedLandmarks.add(id);
-    const parisSites = parisLandmarks(data);
     for (const l of parisSites) {
         if (l.source) replacedLandmarks.add(l.source);
         for (const id of l.annexes || []) replacedLandmarks.add(id);
@@ -300,6 +303,8 @@ export function createGeography(data, dem, departure) {
             ? sourceHeight(x, z)
             : terrainHeight(x, z);
     const quays = createParisQuays(data, baseElevation, groundHeight);
+    const palace = parisSites.find((l) => l.id === 'versailles');
+    const versailles = palace ? versaillesPlan(palace, groundHeight) : null;
     const chaillot = parisSites.find((l) => l.id === 'chaillot');
     const trocadero = chaillot
         ? createTrocadero(chaillot, groundHeight(chaillot.x, chaillot.z))
@@ -320,7 +325,7 @@ export function createGeography(data, dem, departure) {
      * banks have their own obstacle envelope; the terrain renderer cuts out
      * the bowl while preserving the surrounding terrain triangles.
      * @param {number} x @param {number} z */
-    const height = (x, z) =>
+    const surfaceHeight = (x, z) =>
         trocadero?.height(x, z) ??
         (stadium && stadiumInside(x - stadium.x, z - stadium.z)
             ? stadium.base
@@ -334,10 +339,20 @@ export function createGeography(data, dem, departure) {
               : quays
                 ? quays.height(x, z)
                 : groundHeight(x, z));
+    const parisGates = parisGatePlans(parisSites, surfaceHeight);
+    const northGate = parisGates.find((gate) => gate.id === 'invalides');
+    const invalides = northGate
+        ? invalidesPlan(northGate, surfaceHeight)
+        : null;
+    /** @param {number} x @param {number} z */
+    const height = (x, z) =>
+        versailles?.height(x, z) ??
+        invalides?.height(x, z) ??
+        surfaceHeight(x, z);
     // A rotated palace wing can extend well beyond the old 160 m search box.
     const landmarkBounds = landmarks.map((l) => ({
         ...l,
-        radius: data.airfield?.includes('LFPB')
+        radius: parisSites.length
             ? Math.max(160, Math.hypot(l.width, l.depth) / 2)
             : 160
     }));
@@ -364,6 +379,10 @@ export function createGeography(data, dem, departure) {
         );
     /** @param {number} x @param {number} z @param {number} y @param {number} [clearance] */
     const obstacle = (x, z, y, clearance = 1) => {
+        if (versailles?.water(x, z, y)) return 'water';
+        if (invalides?.obstacle(x, z, y)) return 'building';
+        for (const gate of parisGates)
+            if (gateContains(gate, x, y, z)) return 'building';
         for (const l of landmarkBounds) {
             if (
                 l.id === 'tabiat' &&
@@ -382,9 +401,7 @@ export function createGeography(data, dem, departure) {
             if (
                 Math.abs(x - l.x) <= l.radius &&
                 Math.abs(z - l.z) <= l.radius &&
-                (data.airfield?.includes('LFPB')
-                    ? parisContains
-                    : landmarkContains)(
+                (parisSites.length ? parisContains : landmarkContains)(
                     l.id,
                     x - l.x,
                     y - (landmarkBases.get(l.id) ?? 0),
@@ -412,7 +429,12 @@ export function createGeography(data, dem, departure) {
                 continue;
             }
             if (!inFeature(x, z, f)) continue;
-            if (f.kind === 'water' && y <= height(x, z) + 0.7) return 'water';
+            if (
+                f.kind === 'water' &&
+                !versailles?.local(x, z) &&
+                y <= height(x, z) + 0.7
+            )
+                return 'water';
             if (f.kind === 'building') {
                 if (isBoat(f, quays)) {
                     if (
@@ -447,6 +469,8 @@ export function createGeography(data, dem, departure) {
         maxZ,
         quays,
         replacedLandmarks,
+        parisSites,
+        parisGates,
         baseElevation,
         /** Register collision geometry for the lifetime of the visible local batch.
          * @param {GeoFeature[]} features */
@@ -485,6 +509,8 @@ export function createGeography(data, dem, departure) {
         height,
         terrainHeight: groundHeight,
         trocadero,
+        invalides,
+        versailles,
         stadium,
         onRunway,
         obstacle,

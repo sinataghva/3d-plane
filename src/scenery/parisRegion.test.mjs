@@ -1,10 +1,13 @@
+import { versaillesGardens } from './versaillesGardens.js';
+import { invalidesModel } from './invalides.js';
 import { URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { indexScenerySurfaces } from './scenerySurfaces.js';
+import { createParisGate, parisGatePlans } from './parisGates.js';
 import { createGeography } from './geography.js';
-import { parisLandmarks } from './parisLandmarks.js';
+import { parisContains, parisLandmarks } from './parisLandmarks.js';
 import { architecture, createArchitecture } from './parisArchitecture.js';
 import { DoubleSide, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
 import { missionFor } from '../ui/missions.js';
@@ -73,13 +76,14 @@ describe('Paris regional scenery', () => {
         expect(rails.has('w122617774')).toBe(false);
         expect(rails.has('w332245459')).toBe(true); // layer=-1
     });
-    it('keeps underground stations out of the skyline and streamed street fronts', () => {
+    /** @param {string[]} tiles */
+    function mappedBuildings(tiles) {
         const buildings = new Set(
             world.data.features
                 .filter((f) => f.kind === 'building')
                 .map((f) => f.id)
         );
-        for (const tile of ['12-10', '13-10', '14-11']) {
+        for (const tile of tiles) {
             const pack = readFileSync(
                 new URL(
                     `../../public/paris-detail/b-${tile}.gz`,
@@ -89,6 +93,10 @@ describe('Paris regional scenery', () => {
             for (const [id] of JSON.parse(gunzipSync(pack).toString()))
                 buildings.add(id);
         }
+        return buildings;
+    }
+    it('keeps underground stations out of the skyline and streamed street fronts', () => {
+        const buildings = mappedBuildings(['12-10', '13-10', '14-11']);
         // The two Porte Maillot platforms used to come from different layers.
         for (const id of [
             'w680445938-0',
@@ -176,22 +184,28 @@ describe('Paris regional scenery', () => {
         ).toBe('water');
     });
     it('replaces mapped shells and fades details without dropping silhouettes', () => {
-        const ids = new Set(
-            world.data.features
-                .filter((f) => f.kind === 'building')
-                .map((f) => f.id)
-        );
+        // Saint-Gobain, D2 and several château outbuildings only occur
+        // in the streamed neighbourhood tiles.
+        const ids = mappedBuildings(['12-10', '21-13', '21-14', '6-16']);
         const paint = new MeshLambertMaterial();
         for (const entry of architecture) {
             const l = parisLandmarks(world.data).find((l) => l.id === entry.id);
             if (!l.source) expect(entry.id).toBe('concorde');
-            for (const source of [l.source, ...l.annexes].filter(Boolean))
+            for (const source of [l.source, ...l.annexes].filter(Boolean)) {
                 expect(ids.has(source), source).toBe(true);
+                expect(world.replacedLandmarks.has(source), source).toBe(true);
+            }
             const { group, update } = createArchitecture(l, world, paint);
             const [shell, mid, near] = group.children;
             expect(group.children).toHaveLength(3);
             for (const mesh of group.children) {
                 mesh.geometry.computeBoundingSphere();
+                // Catch swapped dimensions and stray vertices even when the
+                // resulting position buffer contains only finite numbers.
+                expect(
+                    mesh.geometry.boundingSphere.radius,
+                    entry.id
+                ).toBeLessThan(Math.hypot(l.width, l.depth, l.height));
                 expect(
                     Number.isFinite(mesh.geometry.boundingSphere.radius)
                 ).toBe(true);
@@ -213,6 +227,204 @@ describe('Paris regional scenery', () => {
             expect(near.visible || mid.visible).toBe(false);
             expect(shell.visible).toBe(true);
         }
+    });
+
+    it('shares the Versailles basins, water contact and distance fades with Saint-Cyr', () => {
+        const local = (file) =>
+            JSON.parse(
+                readFileSync(
+                    new URL(
+                        '../../data/saint-cyr/' + file + '.json',
+                        import.meta.url
+                    ),
+                    'utf8'
+                )
+            );
+        const saintCyr = createGeography(
+            { ...local('map'), airfield: missionFor('saint-cyr').airfield },
+            local('elevation')
+        );
+        expect(saintCyr.versailles.basins).toEqual(world.versailles.basins);
+        expect(saintCyr.versailles.level(156, 31)).not.toBeCloseTo(
+            world.versailles.level(156, 31)
+        );
+        for (const site of [world, saintCyr]) {
+            const garden = site.versailles;
+            const { group, update } = versaillesGardens(
+                garden,
+                new MeshLambertMaterial({ side: DoubleSide })
+            );
+            group.updateMatrixWorld(true);
+            const [ground, trees, masonry, detail, ornaments] = group.children;
+            expect(trees.isInstancedMesh).toBe(true);
+            for (const [u, v] of [
+                [156, -31],
+                [156, 31],
+                [274, 0],
+                [825, 0]
+            ]) {
+                const [x, z] = garden.project(u, v);
+                const y = site.height(x, z);
+                expect(site.obstacle(x, z, y + 0.4, 0)).toBe('water');
+                expect(site.obstacle(x, z, y + 12, 0)).toBe('');
+                // Sample away from the tiered fountain centres.
+                const [a, b] = garden.project(u + 10, v);
+                const ray = new Raycaster(
+                    new Vector3(a, y + 15, b),
+                    new Vector3(0, -1, 0)
+                );
+                expect(
+                    ray.intersectObject(ground, false)[0].point.y
+                ).toBeCloseTo(y, 3);
+                expect(
+                    ray.intersectObject(masonry, false)[0].point.y
+                ).toBeCloseTo(y + 0.35, 3);
+            }
+            const [x, z] = garden.project(156, 0);
+            expect(site.obstacle(x, z, site.height(x, z) + 0.4, 0)).toBe('');
+            expect(garden.height(...garden.project(950, 0))).toBeUndefined();
+            update({ x, y: site.height(x, z) + 60, z }, 'high');
+            expect(ornaments.material.opacity).toBe(1);
+            update({ x: x + 3000, y: 100, z }, 'low');
+            expect(detail.visible || ornaments.visible).toBe(false);
+            expect(ground.visible && masonry.visible).toBe(true);
+        }
+    });
+    it('recesses both dry ditches while keeping the north bridge at street level', () => {
+        const plan = world.invalides;
+        const { group } = invalidesModel(
+            plan,
+            world,
+            new MeshLambertMaterial({ side: DoubleSide })
+        );
+        group.updateMatrixWorld(true);
+        const sample = (u, v, drop) => {
+            const [[x, z]] = plan.project([[u, v]]);
+            const grade = world.terrainHeight(x, z);
+            expect(world.height(x, z)).toBeCloseTo(grade - drop, 3);
+            const ray = new Raycaster(
+                new Vector3(x, grade + 5, z),
+                new Vector3(0, -1, 0)
+            );
+            const hits = ray.intersectObject(group.children[0], false);
+            expect(hits[0].point.y).toBeCloseTo(grade - drop, 3);
+            expect(world.obstacle(x, z, grade + 1, 0)).toBe('');
+        };
+        for (const side of [-1, 1]) {
+            sample(23 * side, 5, 3.8);
+            sample(104 * side, -55, 3.8);
+            sample(72 * side, -6, 3.8);
+            sample(94 * side, -55, 0);
+            const [[x, z]] = plan.project([[100 * side, -55]]);
+            const grade = world.terrainHeight(x, z);
+            expect(world.obstacle(x, z, grade + 0.8, 0)).toBe('building');
+            expect(world.obstacle(x, z, grade + 2, 0)).toBe('');
+        }
+        for (const v of [1, 5, 9]) sample(0, v, 0);
+        const [[x, z]] = plan.project([[0, 15]]);
+        expect(plan.height(x, z)).toBeUndefined();
+    });
+    it('aligns the three entrance gates with the sloping courts and keeps open passages clear', () => {
+        expect(parisGatePlans([], world.height)).toEqual([]);
+        expect(world.parisGates.map((g) => g.id)).toEqual([
+            'royale',
+            'honneur',
+            'invalides'
+        ]);
+        for (const gate of world.parisGates) {
+            const { x, y, z, cos, sin } = gate;
+            const obstacle = (u, h, v = 0) =>
+                world.obstacle(
+                    x + u * cos + v * sin,
+                    z - u * sin + v * cos,
+                    y + h,
+                    0
+                );
+            const { group, update } = createParisGate(
+                gate,
+                new MeshLambertMaterial({ side: DoubleSide })
+            );
+            const [frame, bars, ornaments] = group.children;
+            const center = new Raycaster(
+                new Vector3(0, 2, 1),
+                new Vector3(0, 0, -1),
+                0,
+                2
+            );
+            const closed = gate.id === 'royale';
+            expect(center.intersectObject(frame, false).length > 0).toBe(
+                closed
+            );
+            expect(obstacle(0, 2)).toBe(closed ? 'building' : '');
+            expect(obstacle(0, gate.h + 2.35, 0.27)).toBe('building');
+            expect(obstacle(0, 10)).toBe('');
+            for (const path of gate.paths) {
+                for (const [u, h, v] of path.slice(1)) {
+                    expect(
+                        world.height(
+                            x + u * cos + v * sin,
+                            z - u * sin + v * cos
+                        )
+                    ).toBeCloseTo(y + h);
+                    expect(obstacle(u, h + 2, v)).toBe('building');
+                }
+            }
+            for (const [[a, b, c], [d, e, f]] of gate.leaves)
+                expect(
+                    obstacle((a + d) / 2, (b + e) / 2 + 2, (c + f) / 2)
+                ).toBe('building');
+            if (gate.id === 'invalides')
+                for (const s of [-1, 1])
+                    expect(obstacle(s * 9.35, 3, -1.6)).toBe('building');
+            for (const mesh of group.children) {
+                mesh.geometry.computeBoundingSphere();
+                expect(mesh.geometry.boundingSphere.radius).toBeLessThan(42);
+            }
+            update({ x: x + 225, y, z }, 'high');
+            expect(ornaments.material.opacity).toBeGreaterThan(0);
+            expect(ornaments.material.opacity).toBeLessThan(1);
+            update({ x: x + 340, y, z }, 'low');
+            expect(ornaments.visible || bars.visible).toBe(false);
+            expect(frame.visible).toBe(true);
+        }
+    });
+    it('matches the sloping Hekla crown and keeps both château courts open', () => {
+        const paint = new MeshLambertMaterial({ side: DoubleSide });
+        const shellFor = (id) => {
+            const l = parisLandmarks(world.data).find((l) => l.id === id);
+            return createArchitecture(l, world, paint).group.children[0];
+        };
+        const down = new Vector3(0, -1, 0);
+        const top = (mesh, x, z) =>
+            new Raycaster(new Vector3(x, 260, z), down).intersectObject(
+                mesh,
+                false
+            )[0]?.point.y;
+        const tour = architecture.find((l) => l.id === 'hekla');
+        const shell = shellFor('hekla');
+        const c = Math.cos(tour.yaw),
+            s = Math.sin(tour.yaw);
+        for (const [x, z] of [
+            [-12, -28],
+            [-13, -34],
+            [0, 20]
+        ]) {
+            const roof = top(shell, x, z);
+            expect(roof).toBeGreaterThan(170);
+            for (const dy of [-0.1, 0.1])
+                expect(
+                    parisContains(
+                        tour.id,
+                        x * c + z * s,
+                        roof + dy,
+                        z * c - x * s
+                    )
+                ).toBe(dy < 0);
+        }
+        expect(top(shellFor('versailles'), -25, 0)).toBeCloseTo(3);
+        const fortress = shellFor('vincennes');
+        expect(top(fortress, 0, 100)).toBeUndefined();
+        expect(top(fortress, 89, 100)).toBeCloseTo(9);
     });
 
     it('models both turns at Chaillot with individual treads and an open balcony underside', () => {

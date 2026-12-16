@@ -1,3 +1,14 @@
+import { vincennes, versailles, chateauContains } from './parisChateaux.js';
+import { tower, towerContains } from './parisTowers.js';
+import { arena, parc, venueContains } from './parisVenues.js';
+import {
+    fondation,
+    library,
+    philharmonie,
+    geode,
+    mirrorPaint,
+    modernContains
+} from './parisModern.js';
 import { orsay, pompidou, museumContains } from './parisMuseums.js';
 import { concorde, bastille, squareContains } from './parisSquares.js';
 import { chapelle, chapelContains } from './sainteChapelle.js';
@@ -143,6 +154,189 @@ export const architecture = [
         30,
         54,
         'w227757683-0'
+    ),
+    site(
+        'tour-first',
+        'Tour First',
+        -5375,
+        -2094,
+        -0.441,
+        76,
+        71,
+        225,
+        'w82466977-0'
+    ),
+    site(
+        'hekla',
+        'Tour Hekla',
+        -6577,
+        -2117,
+        0.122,
+        46,
+        78,
+        220,
+        'w1112248133-0'
+    ),
+    site(
+        'saint-gobain',
+        'Tour Saint-Gobain',
+        -5536,
+        -2202,
+        -0.464,
+        46,
+        42,
+        178,
+        'w1069791336-0'
+    ),
+    site('tour-d2', 'Tour D2', -5639, -2280, -0.49, 58, 32, 175, 'w82467015-0'),
+    site(
+        'majunga',
+        'Tour Majunga',
+        -5954,
+        -2097,
+        -0.608,
+        76,
+        36,
+        195,
+        'w158760559-0'
+    ),
+    site(
+        'the-link',
+        'The Link',
+        -5642,
+        -1920,
+        -0.453,
+        110,
+        56,
+        242,
+        'w1125041436-0'
+    ),
+    site(
+        'areva',
+        'Tour Areva',
+        -6085,
+        -2504,
+        -0.448,
+        44,
+        56,
+        184,
+        'w82486190-0'
+    ),
+    site(
+        'coupole',
+        'Tour Total Coupole',
+        -5981,
+        -2529,
+        0.597,
+        68,
+        110,
+        187,
+        'r3071549-0'
+    ),
+    site(
+        'arena',
+        'Paris La Défense Arena',
+        -6978,
+        -2866,
+        -0.447,
+        166,
+        200,
+        49,
+        'r14479234-0'
+    ),
+    site(
+        'parc',
+        'Parc des Princes',
+        -5267,
+        3180,
+        -0.652,
+        180,
+        240,
+        47,
+        'r152838-0'
+    ),
+    site(
+        'bnf',
+        'Bibliothèque François-Mitterrand',
+        3718,
+        4050,
+        0.694,
+        174,
+        286,
+        81,
+        'w62379530-0',
+        ['w62379535-0', 'w62379550-0', 'w62379561-0']
+    ),
+    site(
+        'fondation',
+        'Fondation Louis Vuitton',
+        -4517,
+        -740,
+        -0.083,
+        132,
+        72,
+        49,
+        'w309626332-0'
+    ),
+    site('geode', 'La Géode', 4661, -2735, 0.65, 36, 36, 36, 'w64040790-0'),
+    site(
+        'philharmonie',
+        'Philharmonie de Paris',
+        5064,
+        -2439,
+        0.143,
+        112,
+        166,
+        57,
+        'w21502894-0'
+    ),
+    site(
+        'vincennes',
+        'Château de Vincennes',
+        8126,
+        3043,
+        -0.133,
+        252,
+        384,
+        53,
+        'w83817983-0',
+        [
+            'w110188224-0',
+            'w1458069802-0',
+            'w83819059-0',
+            'w83819785-0',
+            'w1416530512-0',
+            'w1416530519-0',
+            'r1559341-0',
+            'w110188226-0',
+            'w110188217-0',
+            'w110188221-0',
+            'w110188223-0',
+            'w110188225-0',
+            'w110188215-0',
+            'w110188230-0',
+            'w110188232-0'
+        ]
+    ),
+    site(
+        'versailles',
+        'Château de Versailles',
+        -14926,
+        7283,
+        -0.395,
+        154,
+        426,
+        45,
+        'r1149002-0',
+        // Chapel and annex, pool rims, Apollo’s grotto and the Enceladus trellis.
+        [
+            'r9087585-0',
+            'w74623864-0',
+            'r3459591-0',
+            'r3459592-0',
+            'w224643670-0',
+            'r8420868-0'
+        ]
     )
 ];
 /** @param {string} id @param {string} name @param {number} x @param {number} z @param {number} yaw @param {number} width @param {number} depth @param {number} height @param {string} source @param {string[]} [annexes] */
@@ -290,12 +484,48 @@ const foundations = new Map([
     ['pompidou', -4],
     ['sainte-chapelle', -3],
     ['concorde', -5],
-    ['bastille', -1]
+    ['bastille', -1],
+    ['tour-first', -4],
+    ['hekla', -4],
+    ['saint-gobain', -4],
+    ['tour-d2', -4],
+    ['majunga', -4],
+    ['the-link', -4],
+    ['areva', -4],
+    ['coupole', -4],
+    ['arena', -5],
+    ['parc', -4],
+    ['bnf', -4],
+    ['fondation', -4],
+    ['geode', -2],
+    ['philharmonie', -4],
+    ['vincennes', -5],
+    ['versailles', -13]
 ]);
 /** @param {string} id @param {number} x @param {number} y @param {number} z */
 export function architectureContains(id, x, y, z) {
     if (y < (foundations.get(id) ?? 0)) return false;
     switch (id) {
+        case 'areva':
+        case 'the-link':
+        case 'coupole':
+        case 'tour-first':
+        case 'hekla':
+        case 'tour-d2':
+        case 'majunga':
+        case 'saint-gobain':
+            return towerContains(id, x, y, z);
+        case 'parc':
+        case 'arena':
+            return venueContains(id, x, y, z);
+        case 'fondation':
+        case 'bnf':
+        case 'philharmonie':
+        case 'geode':
+            return modernContains(id, x, y, z);
+        case 'vincennes':
+        case 'versailles':
+            return chateauContains(id, x, y, z);
         case 'orsay':
         case 'pompidou':
             return museumContains(id, x, y, z);
@@ -1228,6 +1458,22 @@ function opera(base, mid, near) {
 }
 /** @type {Record<string,(base:Batch,mid:Batch,near:Batch,ground:Ground)=>void>} */
 const models = {
+    arena,
+    parc,
+    bnf: library,
+    fondation,
+    geode,
+    philharmonie,
+    'tour-first': tower('tour-first'),
+    hekla: tower('hekla'),
+    'saint-gobain': tower('saint-gobain'),
+    'tour-d2': tower('tour-d2'),
+    majunga: tower('majunga'),
+    'the-link': tower('the-link'),
+    areva: tower('areva'),
+    coupole: tower('coupole'),
+    vincennes,
+    versailles,
     chaillot: trocadero,
     'grand-palais': grandPalais,
     'petit-palais': petitPalais,
@@ -1259,13 +1505,18 @@ export function createArchitecture(l, world, paint) {
         ) - base;
     const batches = [new Batch(), new Batch(), new Batch()];
     models[l.id](batches[0], batches[1], batches[2], ground);
-    return layeredModel(group, batches, paint, Math.max(l.width, l.depth) / 2);
+    return layeredModel(
+        group,
+        batches,
+        l.id === 'geode' ? mirrorPaint(paint) : paint,
+        Math.max(l.width, l.depth) / 2
+    );
 }
 
 /** Apply the same distance transitions to buildings and bridge ornaments.
  * @param {THREE.Group} group @param {Batch[]} batches
  * @param {THREE.MeshLambertMaterial} paint @param {number} radius */
-export function layeredModel(group, batches, paint, radius) {
+export function layeredModel(group, batches, paint, radius, detailScale = 1) {
     const layers = batches.map((batch, i) => {
         const material = i ? paint.clone() : paint;
         if (i) {
@@ -1289,7 +1540,8 @@ export function layeredModel(group, batches, paint, radius) {
             camera.z - group.position.z
         );
         for (let i = 1; i < layers.length; i++) {
-            const limit = (i === 1 ? 2300 : 1050) * scale + radius;
+            const limit =
+                (i === 1 ? 2300 : 1050) * scale * detailScale + radius;
             const layer = layers[i];
             layer.visible = distance < limit;
             layer.material.opacity =

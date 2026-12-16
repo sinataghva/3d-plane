@@ -29,21 +29,90 @@ function luxeuilWorld() {
     );
 }
 
-test('woodland overlapping a Saint-Cyr pond leaves the water clear', () => {
-    const read = (name) =>
-        JSON.parse(
-            readFileSync(
-                new URL(
-                    '../../data/saint-cyr/' + name + '.json',
-                    import.meta.url
-                )
-            )
+const readSaintCyr = (name) =>
+    JSON.parse(
+        readFileSync(
+            new URL('../../data/saint-cyr/' + name + '.json', import.meta.url)
+        )
+    );
+
+test('Saint-Cyr replaces the mapped palace and chapel with the shared Versailles model and gates', () => {
+    const data = readSaintCyr('map');
+    data.airfield = 'Saint-Cyr · LFPZ';
+    const sources = [
+        'r1149002-0',
+        'r9087585-0',
+        'w74623864-0',
+        'r3459591-0',
+        'r3459592-0',
+        'w224643670-0',
+        'r8420868-0'
+    ];
+    data.features = data.features.filter(
+        (f) => sources.includes(f.id) || f.kind === 'runway'
+    );
+    const world = createGeography(data, readSaintCyr('elevation'));
+    const terrain = createTerrain(world);
+    expect(world.parisSites.map((site) => site.id)).toEqual(['versailles']);
+    expect([...world.replacedLandmarks].sort()).toEqual(sources.sort());
+    expect(
+        terrain.getObjectByName('Buildings · spatial batch')
+    ).toBeUndefined();
+    const palace = terrain.getObjectByName('Château de Versailles');
+    expect(palace.position.x).toBeCloseTo(2650.675, 2);
+    expect(palace.position.z).toBeCloseTo(603.8, 2);
+    expect(palace.position.y).toBeCloseTo(
+        world.height(palace.position.x, palace.position.z)
+    );
+    const [shell, facades, trim] = palace.children;
+    for (const [x, y, z, hit] of [
+        [-60, 18, 0, 'building'],
+        [-25, 12, 0, ''],
+        [51, 33, -86, 'building'],
+        [22, 13, 195, 'building'],
+        [40, 14, 174, '']
+    ]) {
+        const p = palace.localToWorld(new Vector3(x, y, z));
+        expect(world.obstacle(p.x, p.z, p.y, 0)).toBe(hit);
+    }
+    const ray = new Raycaster(
+        palace.localToWorld(new Vector3(-25, 40, 0)),
+        new Vector3(0, -1, 0)
+    );
+    expect(ray.intersectObject(shell, false)[0].point.y).toBeCloseTo(
+        palace.position.y + 3
+    );
+    terrain.userData.updateNeighbourhoods(palace.position, 'high');
+    expect(trim.material.opacity).toBe(1);
+    terrain.userData.updateNeighbourhoods(world.spawn, 'low');
+    expect(shell.visible).toBe(true);
+    expect(facades.visible || trim.visible).toBe(false);
+    expect(world.parisGates.map((g) => g.id)).toEqual(['royale', 'honneur']);
+    for (const [id, x, z, hit] of [
+        ['royale', 2733.23, 635.51, 'building'],
+        ['honneur', 2883.37, 696.37, '']
+    ]) {
+        const gate = terrain.getObjectByName('Grille – ' + id);
+        expect(gate.position.x).toBeCloseTo(x, 2);
+        expect(gate.position.z).toBeCloseTo(z, 2);
+        const y = world.height(x, z);
+        expect(gate.position.y).toBeCloseTo(y, 2);
+        expect(world.obstacle(x, z, y + 2, 0)).toBe(hit);
+        terrain.userData.updateNeighbourhoods(gate.position, 'high');
+        expect(gate.children[2].material.opacity).toBe(1);
+        terrain.userData.updateNeighbourhoods(world.spawn, 'low');
+        expect(gate.children[0].visible).toBe(true);
+        expect(gate.children[1].visible || gate.children[2].visible).toBe(
+            false
         );
-    const data = read('map');
+    }
+});
+test('woodland overlapping a Saint-Cyr pond leaves the water clear', () => {
+    const data = readSaintCyr('map');
     data.features = data.features.filter((f) =>
         ['forest', 'water', 'waterway', 'runway'].includes(f.kind)
     );
-    const world = createGeography(data, read('elevation'));
+    const world = createGeography(data, readSaintCyr('elevation'));
     const terrain = createTerrain(world);
     const matrix = new Matrix4(),
         position = new Vector3();

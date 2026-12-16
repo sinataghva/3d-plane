@@ -8,6 +8,19 @@ only the merged `osm.json.gz` intermediate is regenerable and ignored.
 See [shared data documentation](../README.md) and
 [elevation attribution](../terrain-attribution.md) for provenance and licenses.
 
+## Château and gardens
+
+Saint-Cyr and Paris use the same [château](../../src/scenery/parisChateaux.js),
+[gates](../../src/scenery/parisGates.js) and
+[garden layout](../../src/scenery/versaillesGardens.js). Keep future Versailles
+changes in these shared models. Each flight projects the site from its own map
+origin and fits the terraces to its local elevation grid.
+
+The garden follows the cached OpenStreetMap pool and avenue outlines. The
+planting patterns, fountain sculptures and jets are simplified, with the
+[estate’s guide to the parterres](https://en.chateauversailles.fr/discover/estate/gardens/parterres-and-paths)
+as a visual reference. The simulator draws them locally.
+
 ## Reproduce the scenery
 
 From the repository root, merge the cached OSM layers, then rebuild the map and elevation grid. The elevation importer requires Pillow.

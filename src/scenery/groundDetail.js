@@ -313,6 +313,9 @@ export function createGroundDetail(world) {
             isStructuredBridge(f) ||
             world.quays?.replaced.has(f.id) ||
             azadiPaths.has(f) ||
+            (f.kind === 'road' &&
+                world.versailles &&
+                f.points.every(([x, z]) => world.versailles?.local(x, z))) ||
             !f.line ||
             !['road', 'runway', 'taxiway'].includes(f.kind)
         )
@@ -498,6 +501,7 @@ export function createGroundDetail(world) {
         (tile.patches ??= []).push(patch);
     };
     for (const junction of roadJunctions(world.data.features)) {
+        if (world.versailles?.local(junction.x, junction.z)) continue;
         const points = junctionPoints(junction);
         const xs = points.map((p) => p[0]),
             zs = points.map((p) => p[1]);
