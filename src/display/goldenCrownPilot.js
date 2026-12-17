@@ -656,6 +656,8 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
                         ? scriptedShape(time)
                         : shape()
                     : 0,
+                breakAge: elapsed - morphStart,
+                inheritedSolos: inherited && soloStart >= 0,
                 soloOut: solosOut(),
                 settled,
                 formationError: formationError(),

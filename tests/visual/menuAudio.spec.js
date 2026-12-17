@@ -73,3 +73,234 @@ for (const [region, cue, muted] of [
         }
     });
 }
+
+test('music crossfades to the latest selection and keeps the same bar clock through Play', async ({
+    page
+}) => {
+    test.setTimeout(80000);
+    await page.addInitScript(() => {
+        const labels = new WeakMap();
+        const bytes = Response.prototype.arrayBuffer;
+        Response.prototype.arrayBuffer = async function () {
+            const data = await bytes.call(this);
+            labels.set(data, this.url.split('/').pop());
+            return data;
+        };
+        const decode = AudioContext.prototype.decodeAudioData;
+        AudioContext.prototype.decodeAudioData = async function (data) {
+            const result = await decode.call(this, data);
+            labels.set(result, labels.get(data));
+            return result;
+        };
+        const play = AudioBufferSourceNode.prototype.start;
+        window.bars = [];
+        AudioBufferSourceNode.prototype.start = function (
+            time,
+            offset,
+            duration
+        ) {
+            const name = labels.get(this.buffer);
+            if (name?.endsWith('.mp3')) {
+                window.bars.push({
+                    name,
+                    end: time + duration,
+                    from: offset + duration,
+                    menu: !!document.querySelector('#mission-select'),
+                    loading: !!document.querySelector('.flight-loading'),
+                    clock: this.context
+                });
+            }
+            return play.apply(this, arguments);
+        };
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (...args) {
+            if (this instanceof DynamicsCompressorNode) {
+                window.meter = this.context.createAnalyser();
+                connect.call(args[0], window.meter);
+            }
+            return connect.apply(this, args);
+        };
+    });
+    const music = [];
+    page.on('request', (r) => {
+        if (r.url().endsWith('.mp3')) music.push(r.url().split('/').pop());
+    });
+    const peak = () =>
+        page.evaluate(() => {
+            const data = new Float32Array(2048);
+            window.meter?.getFloatTimeDomainData(data);
+            return Math.max(...data);
+        });
+    let release;
+    const gate = new Promise((resolve) => {
+        release = resolve;
+    });
+    await page.route('**/data/paris/map.json', async (route) => {
+        await gate;
+        await route.continue().catch(() => {});
+    });
+    try {
+        await page.goto('/3d-plane/');
+        const toggle = page.locator('#menu-music');
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        expect(music).toHaveLength(0);
+        await toggle.click();
+        await expect.poll(peak).toBeGreaterThan(0.005);
+        await page.locator('#menu-mute').click();
+        await expect.poll(peak).toBeLessThan(0.0001);
+        await page.locator('#menu-mute').click();
+        await expect.poll(peak).toBeGreaterThan(0.005);
+        await page.route('**/mirage*.mp3', async (route) => {
+            await gate;
+            await route.continue().catch(() => {});
+        });
+        await page.locator('[data-mission=luxeuil]').click();
+        await expect.poll(() => music.includes('mirage.mp3')).toBe(true);
+        await expect.poll(peak).toBeGreaterThan(0.005);
+        await page.locator('[data-mission=paris]').click();
+        await expect
+            .poll(() => page.evaluate(() => window.bars.at(-1)?.name))
+            .toBe('rafale.mp3');
+        await page.locator('#fly-button').click();
+        await expect(page.locator('.flight-loading')).toBeVisible();
+        await expect
+            .poll(() => page.evaluate(() => window.bars.some((b) => b.loading)))
+            .toBe(true);
+        await expect.poll(peak).toBeGreaterThan(0.005);
+    } finally {
+        release();
+    }
+    await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+        timeout: 45000
+    });
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() =>
+                    window.bars.some((b) => !b.loading && !b.menu)
+                ),
+            { timeout: 12000 }
+        )
+        .toBe(true);
+    const result = await page.evaluate(() => {
+        const first = window.bars[0];
+        return {
+            sameClock: window.bars.every((b) => b.clock === first.clock),
+            bars: window.bars.map(({ name, menu, end, from }) => ({
+                name,
+                menu,
+                end,
+                from
+            }))
+        };
+    });
+    expect(result.sameClock).toBe(true);
+    expect(music.filter((name) => name === 'rafale.mp3')).toHaveLength(1);
+    expect(result.bars.some((b) => b.name.startsWith('mirage'))).toBe(false);
+    const paris = result.bars.filter((b) => b.name === 'rafale.mp3');
+    expect(paris[0].menu).toBe(true);
+    for (let i = 1; i < paris.length; i++) {
+        expect(paris[i].end - paris[i - 1].end).toBeCloseTo(2, 4);
+    }
+    expect(paris[1].from - paris[0].from).toBeCloseTo(2, 4);
+    await expect.poll(peak).toBeGreaterThan(0.005);
+});
+
+test('a saved music preference waits for a gesture and follows touch selection', async ({
+    browser
+}) => {
+    const page = await browser.newPage({
+        viewport: { width: 375, height: 812 },
+        isMobile: true,
+        hasTouch: true
+    });
+    try {
+        const requests = [];
+        page.on('request', (r) => {
+            if (r.url().endsWith('.mp3'))
+                requests.push(r.url().split('/').pop());
+        });
+        await page.goto('/3d-plane/');
+        await page.locator('#menu-music').tap();
+        await expect.poll(() => requests.length).toBe(1);
+        await page.reload();
+        await expect(page.locator('#menu-music')).toHaveAttribute(
+            'aria-pressed',
+            'true'
+        );
+        expect(requests).toEqual(['cessna.mp3']);
+        await page.locator('[data-mission=paris]').tap();
+        await expect.poll(() => requests).toEqual(['cessna.mp3', 'rafale.mp3']);
+        await page.locator('#menu-music').tap();
+        await expect(page.locator('#menu-music')).toHaveAttribute(
+            'aria-pressed',
+            'false'
+        );
+        await page.locator('[data-mission=luxeuil]').tap();
+        expect(requests).toHaveLength(2);
+    } finally {
+        await page.close();
+    }
+});
+
+for (const [region, aircraft, bar] of [
+    ['tehran', ['phantom', 'golden-crown', 'phantom'], 1.875],
+    ['paris', ['rafale', 'alpha-jet', 'atlas', 'rafale'], 2]
+]) {
+    test(`${region} keeps the default theme through loading and overlaps each aircraft by one bar`, async ({
+        page
+    }) => {
+        test.setTimeout(80000);
+        await page.addInitScript(() => {
+            localStorage.setItem(
+                'flight-audio',
+                JSON.stringify({ music: true })
+            );
+            window.fades = [];
+            const ramp = AudioParam.prototype.linearRampToValueAtTime;
+            AudioParam.prototype.linearRampToValueAtTime = function (
+                value,
+                at
+            ) {
+                if (value === 0.707) window.fades.push({ at, gain: this });
+                else {
+                    const fade = window.fades.find(
+                        (f) => f.gain === this && !f.end
+                    );
+                    if (fade) Object.assign(fade, { end: at, value });
+                }
+                return ramp.call(this, value, at);
+            };
+        });
+        const music = [];
+        page.on('request', (r) => {
+            const file = r.url().split('/').pop();
+            if (file.endsWith('.mp3') && file !== 'opposed-roll.mp3')
+                music.push(file.slice(0, -4));
+        });
+        await page.goto('/3d-plane/');
+        await page.locator(`[data-mission="${region}"]`).click();
+        await expect.poll(() => music).toEqual([aircraft[0]]);
+        await page.locator('#fly-button').click();
+        await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+            timeout: 45000
+        });
+        expect(music).toEqual([aircraft[0]]);
+        for (let i = 1; i < aircraft.length; i++) {
+            await page.keyboard.press('f');
+            await page.waitForFunction((n) => window.fades.length >= n, i * 2);
+            expect(music).toEqual(aircraft.slice(0, i + 1));
+            const pair = await page.evaluate(() =>
+                window.fades.slice(-2).map(({ at, end, value }) => ({
+                    at,
+                    end,
+                    value
+                }))
+            );
+            expect(pair.map((f) => f.value)).toEqual([0, 1]);
+            expect(pair[0].at).toBe(pair[1].at);
+            for (const fade of pair)
+                expect(fade.end - fade.at).toBeCloseTo(bar / 2, 5);
+        }
+    });
+}

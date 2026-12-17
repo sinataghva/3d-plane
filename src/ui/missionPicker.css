@@ -91,13 +91,36 @@
     aspect-ratio: 1;
     border-radius: 20%;
 }
-#menu-mute {
+.mission-audio {
+    display: flex;
+    gap: 8px;
+}
+.mission-audio button {
     background: #10232fe6;
     color: var(--menu-white);
     border: 1px solid #9ebac6;
     padding: 8px 13px;
     font: 650 12px var(--menu-mono);
     cursor: pointer;
+    min-width: 11ch;
+    white-space: nowrap;
+}
+#menu-music[aria-pressed='true'] {
+    border-color: var(--menu-sky);
+    background: var(--menu-blue);
+}
+@media (max-width: 400px) {
+    .mission-audio {
+        gap: 5px;
+    }
+    .mission-audio button {
+        font-size: 11px;
+        padding: 10px 6px;
+    }
+    .mission-heading .game-wordmark {
+        gap: 6px;
+        font-size: 16px;
+    }
 }
 .mission-brief {
     align-self: center;
@@ -250,7 +273,7 @@
         transform: translateY(-3px);
         border-color: #d4edf7;
     }
-    #menu-mute:hover {
+    .mission-audio button:hover {
         background: #20526b;
     }
 }

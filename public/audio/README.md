@@ -1,6 +1,6 @@
 # Audio assets and credits
 
-All three downloaded samples below are published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+All three engine and gunfire samples below are published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 They are bundled locally; gameplay never contacts the source websites. Credits are retained voluntarily.
 
 | File            | Creator and source                                                                                 | Preparation                                                                                                                                                         |
@@ -53,3 +53,29 @@ transition. It is not a model of a ground observer hearing a passing shock wave.
 There is no delayed playback if the crossing happened while muted or before audio
 was unlocked. The accompanying brief vapor cone is a stylized cue; actual visible
 condensation depends on atmospheric conditions.
+
+## Flight music
+
+The instrumental score uses locally rendered performances with original synthesis and piano, percussion and orchestral samples from [Versilian Studios Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) by Sam Gossner and contributors (CC0).
+
+| Aircraft | Arrangement | Music files under `music/` |
+| --- | --- | --- |
+| Robin DR400 | Grand Canal | `cessna.mp3` |
+| Mirage 2000 | Overdrive, with synchronized backing, lead and rhythm parts | `mirage.mp3`, `mirage-lead.mp3`, `mirage-beat.mp3` |
+| F-4 Phantom | Alborz | `phantom.mp3` |
+| Golden Crown | Alborz, formation arrangement with two full performances of the Imperial Anthem and a separate string figure for opposed rolls | `golden-crown.mp3`, `opposed-roll.mp3` |
+| Rafale C | Tricolore | `rafale.mp3` |
+| Patrouille de France | Tricolore, display arrangement with a full verse and refrain of La Marseillaise | `alpha-jet.mp3` |
+| A400M Atlas | Tricolore, half-time arrangement | `atlas.mp3` |
+
+Grand Canal, Overdrive, Alborz and Tricolore are original Open Skies themes. The formation passages use new instrumental performances of the [Imperial Anthem of Iran](https://commons.wikimedia.org/wiki/File:Imperial_Anthem_of_Iran.gif) in C and Claude Joseph Rouget de Lisle’s [La Marseillaise](https://www.mfiles.co.uk/scores/la-marseillaise.pdf) in D. The linked French score is arranged by Jim Paterson. No existing anthem recordings are bundled.
+
+With Music enabled, the picker and loading screen use the default aircraft’s theme, including the F-4 for Tehran and the Rafale for Paris. The current theme keeps playing until the next is ready, then the two crossfade over 1.6 seconds starting on a beat. Rapid selections cancel outdated requests. Play keeps the same audio clock and queues extra bars while scenery loads. The flight takes over at the next unscheduled bar. The launch sound is quieter when music is enabled.
+
+The player reads bars from the audio files on a shared audio clock. Routine changes such as a sustained turn or climb need three seconds of consistent flying. The current phrase then finishes, usually after four bars in total. Small changes around speed or altitude thresholds keep the current arrangement. A low descent in a steep turn does not count as an approach.
+
+Liftoff and confirmed touchdown can cue the next bar. Smoke, jumper releases and formation maneuvers can enter at a two-bar boundary. Opposed rolls add a short figure over the rhythm. Short crossfades join adjacent bars and changes in layer volume ease in over a bar. The anthem opening follows steady formation flight. A completed break and rejoin can earn a reprise. Golden Crown plays the full eight-line stanza at 96 bpm in both performances. The pickup, 16 measures in 4/4, slower final line and held chord span 25 flight bars (46.875 seconds). Opposed rolls add a quieter accent during the march. Other flight cues wait until the closing bar ends, then follow the current maneuver.
+
+The Patrouille de France plays a complete verse and refrain of La Marseillaise. Éclatement adds a drum accent during either anthem passage. Once the final chord fades, the music follows the current maneuver. An early break before the first verse moves the full performance to the rejoin. A later rejoin can bring back the refrain, unless the anthem is still playing.
+
+An aircraft switch clears pending flight cues. The current score continues during decoding. On the next shared downbeat, the two themes crossfade for one bar (1.875 seconds in Tehran, 2 seconds in Paris). A missing score leaves engine and effects playback available.

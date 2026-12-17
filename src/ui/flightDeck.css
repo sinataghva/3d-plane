@@ -195,9 +195,9 @@ body.settings-open
     text-decoration: underline;
 }
 #settings-dialog .audio-settings {
-    display: flex;
+    display: grid;
+    grid-template-columns: max-content minmax(70px, 1fr);
     align-items: center;
-    flex-wrap: wrap;
     gap: 10px;
     margin: 8px 0;
     padding: 8px 0;
@@ -212,7 +212,7 @@ body.settings-open
     accent-color: var(--menu-blue);
 }
 #settings-dialog .audio-settings input[type='range'] {
-    width: 60px;
+    width: 100%;
     min-width: 50px;
     flex: 1;
 }
@@ -270,8 +270,9 @@ body.settings-open
         font-size: 12px;
     }
     #settings-dialog .audio-settings {
-        grid-row: span 2;
+        grid-row: span 3;
         margin: 0;
+        gap: 5px;
     }
     #settings-dialog #close-settings {
         margin: 5px 0 0;

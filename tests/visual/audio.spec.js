@@ -357,3 +357,91 @@ test('foreground effects remain audible at full engine power without clipping', 
         expect(gun.rms).toBeGreaterThan(engine.rms * 0.8);
     }
 });
+
+test('music is opt-in, saves independent levels and returns to engine audio if unavailable', async ({
+    page
+}) => {
+    const clips = [];
+    await page.route('**/*.mp3', (route) => {
+        clips.push(route.request().url());
+        return route.fulfill({ status: 404 });
+    });
+    await page.goto('/3d-plane/?mission=luxeuil');
+    const systems = async () => {
+        await page.locator('#settings-button').click();
+        await page
+            .getByRole('button', { name: 'Systems', exact: true })
+            .click();
+    };
+    await systems();
+    await expect(page.locator('#audio-music')).not.toBeChecked();
+    expect(clips).toHaveLength(0);
+    await page.locator('#audio-music').check();
+    await page.locator('#audio-musicLevel').fill('69');
+    await page.locator('#audio-engineLevel').fill('52');
+    await page.locator('#close-settings').click();
+    await expect.poll(() => clips.length).toBe(3);
+    expect(
+        clips.every((url) => url.includes('/3d-plane/audio/music/mirage'))
+    ).toBe(true);
+    await page.reload();
+    await systems();
+    await expect(page.locator('#audio-music')).toBeChecked();
+    await expect(page.locator('#audio-musicLevel')).toHaveValue('69');
+    await expect(page.locator('#audio-engineLevel')).toHaveValue('52');
+    await expect(page.locator('#audio-volume')).toHaveValue('55');
+});
+
+test('the three Overdrive parts share a clock and pause with the simulator', async ({
+    page
+}) => {
+    await page.addInitScript(() => {
+        localStorage.setItem(
+            'flight-audio',
+            JSON.stringify({ music: true, engineLevel: 0 })
+        );
+        window.musicStarts = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...args) {
+            if (this.buffer.duration > 80)
+                window.musicStarts.push({ args, loop: this.loop });
+            return start.apply(this, args);
+        };
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (...args) {
+            if (this instanceof DynamicsCompressorNode) {
+                window.musicMeter = this.context.createAnalyser();
+                connect.call(args[0], window.musicMeter);
+            }
+            return connect.apply(this, args);
+        };
+    });
+    await page.goto('/3d-plane/?mission=luxeuil');
+    await expect(page.locator('#settings-button')).toBeVisible({
+        timeout: 45000
+    });
+    await page.keyboard.press('Shift');
+    const peak = () =>
+        page.evaluate(() => {
+            const data = new Float32Array(2048);
+            window.musicMeter?.getFloatTimeDomainData(data);
+            return Math.max(...data);
+        });
+    await expect
+        .poll(() => page.evaluate(() => window.musicStarts.length), {
+            timeout: 15000
+        })
+        .toBeGreaterThanOrEqual(3);
+    await expect.poll(peak).toBeGreaterThan(0.005);
+    await page.locator('#settings-button').click();
+    await expect.poll(peak).toBeLessThan(0.0001);
+    const starts = await page.evaluate(() => window.musicStarts.slice(0, 3));
+    expect(starts).toHaveLength(3);
+    for (const entry of starts) {
+        expect(entry.loop).toBe(false);
+        expect(entry.args).toEqual(starts[0].args);
+        expect(entry.args[2]).toBeLessThan(2);
+    }
+    await page.locator('#close-settings').click();
+    await expect.poll(peak).toBeGreaterThan(0.005);
+});

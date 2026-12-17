@@ -68,6 +68,16 @@ In chase view on a phone, the throttle and aircraft action sit on the left. The 
 
 **Space** toggles the Robin’s smoke, fires the Mirage cannon while held, drops one bomb per press in the F-4, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
 
+## Adaptive music
+
+Turn on **Music** beside **Sound** in the flight picker. Selecting another flight crossfades to its theme. Press **Play** and the same music continues through loading and into the cockpit. Music starts off and your choice is saved on this device. On a return visit, select a flight or tap the menu to let your browser start audio.
+
+Tehran opens with the F-4 theme and Paris with the Rafale theme. Press **F** in flight to switch aircraft. The music crossfades over one bar on the next downbeat once the new theme is ready. Golden Crown plays all eight lines of the Imperial Anthem instrumentally, even during a break or roll.
+
+In **Flight deck → Systems**, use **Music level** and **Engine level** to balance the score against the aircraft. The **Music** switch here and in the picker controls the same setting. Volume and mute control the whole mix.
+
+Each aircraft has its own instrumental arrangement. Try a sustained turn, a climb, a fast pass or a landing anywhere on the map. The next phrase follows your flying. Leading a team adds cues for accepted maneuvers and a successful rejoin. The Robin’s blue smoke and the Atlas’s first jumper in a group also have their own cues. [Music and sample credits](public/audio/README.md#flight-music)
+
 ## Run locally
 
 Use Node.js 24 and npm:

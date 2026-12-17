@@ -1,7 +1,7 @@
 import { createParisJet } from './aircraft/parisJets.js';
 import { regionalLandmarks } from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
-import { finishLaunchSound } from './audio/menuAudio.js';
+import { finishLaunchSound, stopMenuMusic } from './audio/menuAudio.js';
 import { createGoldenCrownPlayable } from './display/goldenCrownPlayable.js';
 import { createRoadStructures } from './scenery/roadStructures.js';
 import { isJet } from './aircraft/capabilities.js';
@@ -92,6 +92,7 @@ let clearLoading = () => {};
  * @param {unknown} error
  */
 export function reportRuntimeError(error) {
+    stopMenuMusic();
     clearLoading();
     console.error(error);
     showRuntimeFallback('The 3D scene could not be started.');
@@ -1553,7 +1554,17 @@ export async function startApp(mission, sceneryLoading) {
             keyboard,
             experience.paused || !!goldenReview?.active || !document.hasFocus(),
             mode === 'cockpit',
-            { crash: crashSoundPending, right: audioRight }
+            {
+                crash: crashSoundPending,
+                right: audioRight,
+                formation: goldenPlayable?.leading
+                    ? goldenCrown?.pilot.diagnostics
+                    : undefined,
+                remaining:
+                    viewedState.aircraft === 'atlas'
+                        ? atlasDisplay?.jumpers.remaining
+                        : undefined
+            }
         );
         crashSoundPending = false;
         if (machBoomPending) {

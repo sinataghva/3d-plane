@@ -1,5 +1,12 @@
 import {
+    getAltitude,
+    getVerticalSpeed,
+    usesMetricSpeed
+} from '../flight/flightMetrics.js';
+import {
     audioSettings,
+    audioMixer,
+    takeOverMusic,
     saveAudioSettings,
     unlockAudio,
     hasUnlockedAudio,
@@ -41,7 +48,12 @@ export function createFlightAudio(displayEngines = []) {
     let master;
     /** @type {BiquadFilterNode} */
     let filter;
-    let compressor;
+
+    /** @type {GainNode} */
+    let engines;
+    /** @type {ReturnType<typeof audioMixer>['score']} */
+    let score;
+    let touchdownUntil = 0;
     let disposed = false;
     let active = false;
     const preferences = audioSettings();
@@ -94,7 +106,10 @@ export function createFlightAudio(displayEngines = []) {
         const tone = context.createBiquadFilter();
         tone.type = 'lowpass';
         tone.frequency.value = frequency;
-        source.connect(tone).connect(gain).connect(filter);
+        source
+            .connect(tone)
+            .connect(gain)
+            .connect(name === 'gear' ? filter : engines);
         source.start();
         loops.set(name, { source, gain, tone });
     }
@@ -145,18 +160,15 @@ export function createFlightAudio(displayEngines = []) {
         if (disposed) return;
         if (!context) {
             context = unlockAudio();
-            master = context.createGain();
-            master.gain.value = 0;
+            const mix = audioMixer(context);
+            master = mix.master;
+            score = mix.score;
             filter = context.createBiquadFilter();
             filter.type = 'lowpass';
-            compressor = context.createDynamicsCompressor();
-            compressor.threshold.value = -10;
-            compressor.ratio.value = 12;
-            compressor.attack.value = 0.003;
-            filter
-                .connect(compressor)
-                .connect(master)
-                .connect(context.destination);
+            filter.connect(mix.compressor);
+            engines = context.createGain();
+            engines.gain.value = preferences.engineLevel;
+            engines.connect(filter);
             impact = noise(0.35);
             const crashData = synthesizeCrash(context.sampleRate);
             crashSound = context.createBuffer(
@@ -248,37 +260,51 @@ export function createFlightAudio(displayEngines = []) {
         mount() {
             const panel = document.createElement('fieldset');
             panel.className = 'audio-settings';
-            panel.innerHTML =
-                '<legend>Sound</legend><label><input id="audio-muted" type="checkbox"> Mute</label><label for="audio-volume">Volume</label><input id="audio-volume" type="range" min="0" max="100" step="1">';
+            panel.innerHTML = `<legend>Sound</legend>
+                <label><input id="audio-muted" type="checkbox"> Mute</label>
+                <label><input id="audio-music" type="checkbox"> Music</label>
+                <label for="audio-volume">Volume</label><input id="audio-volume" type="range">
+                <label for="audio-musicLevel">Music level</label><input id="audio-musicLevel" type="range">
+                <label for="audio-engineLevel">Engine level</label><input id="audio-engineLevel" type="range">`;
             document.getElementById('deck-systems')?.append(panel);
-            const mute = /** @type {HTMLInputElement} */ (
-                panel.querySelector('#audio-muted')
-            );
-            const slider = /** @type {HTMLInputElement} */ (
-                panel.querySelector('#audio-volume')
-            );
-            mute.checked = preferences.muted;
-            slider.value = String(Math.round(preferences.volume * 100));
-            mute.onchange = () => {
-                preferences.muted = mute.checked;
-                saveAudioSettings();
-                if (!preferences.muted) void playMenuSound('switch-click');
-            };
-            slider.oninput = () => {
-                preferences.volume = Number(slider.value) / 100;
-                saveAudioSettings();
-            };
+            for (const key of /** @type {const} */ (['muted', 'music'])) {
+                const box = /** @type {HTMLInputElement} */ (
+                    panel.querySelector('#audio-' + key)
+                );
+                box.checked = preferences[key];
+                box.onchange = () => {
+                    preferences[key] = box.checked;
+                    saveAudioSettings();
+                    if (key === 'muted' && !box.checked)
+                        void playMenuSound('switch-click');
+                };
+            }
+            for (const key of /** @type {const} */ ([
+                'volume',
+                'musicLevel',
+                'engineLevel'
+            ])) {
+                const slider = /** @type {HTMLInputElement} */ (
+                    panel.querySelector('#audio-' + key)
+                );
+                slider.value = String(Math.round(preferences[key] * 100));
+                slider.oninput = () => {
+                    preferences[key] = Number(slider.value) / 100;
+                    saveAudioSettings();
+                };
+            }
         },
         /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit
-         * @param {{crash?:boolean, right?:import('three').Vector3}} options */
+         * @param {{crash?:boolean, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
         update(
             state,
             keyboard,
             paused,
             cockpit,
-            { crash = false, right } = {}
+            { crash = false, right, formation, remaining } = {}
         ) {
             if (!context) return;
+            takeOverMusic();
             const audible =
                 !paused &&
                 !document.hidden &&
@@ -300,7 +326,7 @@ export function createFlightAudio(displayEngines = []) {
                       right,
                       active,
                       context,
-                      filter,
+                      engines,
                       nearbyBuffers
                   )
                 : 1;
@@ -334,10 +360,56 @@ export function createFlightAudio(displayEngines = []) {
                     : 0,
                 0.025
             );
-            ramp(filter.frequency, mix.cutoff);
+            const musicLevel =
+                preferences.music && !state.isCrashed
+                    ? preferences.musicLevel
+                    : 0;
+            const music = score.update(
+                state.aircraft,
+                musicLevel,
+                active,
+                context.currentTime < touchdownUntil
+                    ? 0.45
+                    : Math.sqrt(background),
+                musicLevel
+                    ? {
+                          speed:
+                              state.speed *
+                              (usesMetricSpeed(state.aircraft) ? 216 : 90),
+                          height: getAltitude(state),
+                          vertical: getVerticalSpeed(state) * 60,
+                          airborne: state.isAirborne,
+                          heading: state.yawAngle,
+                          bank: state.rollAngle,
+                          boost: !!state.afterburner,
+                          power: state.thrust,
+                          gear: !!state.gearDown,
+                          smoke: !!state.smokeOn,
+                          formation,
+                          remaining
+                      }
+                    : undefined
+            );
+            const balance = Math.min(1, music / 0.8);
+            const bed =
+                state.aircraft === 'atlas'
+                    ? 0.19
+                    : state.aircraft === 'cessna'
+                      ? 0.4
+                      : 0.32;
+            ramp(
+                engines.gain,
+                preferences.engineLevel * (1 - (1 - bed) * balance),
+                0.24
+            );
+            ramp(
+                filter.frequency,
+                Math.min(mix.cutoff, 14000 - 11300 * balance)
+            );
             const engine = isJet(state.aircraft) ? 'jet' : 'propeller';
             // The four spatial Atlas propellers already supply the player's engine sound.
-            const engineBackground = state.aircraft === 'atlas' ? 0 : background * ownEngineScale;
+            const engineBackground =
+                state.aircraft === 'atlas' ? 0 : background * ownEngineScale;
             for (const [name, layer] of loops) {
                 const level =
                     name === engine
@@ -409,22 +481,23 @@ export function createFlightAudio(displayEngines = []) {
         },
         reset() {
             stopVoices();
+            score?.reset();
+            touchdownUntil = 0;
             nextShot = 0;
             gearSoundUntil = 0;
         },
         /** @param {number} sink */
         touchdown(sink) {
-            if (active)
-                burst(
-                    impact,
-                    Math.min(0.5, 0.15 + Math.abs(sink) * 0.04),
-                    0.35
-                );
+            if (!active) return;
+            touchdownUntil = context.currentTime + 0.45;
+            burst(impact, Math.min(0.5, 0.15 + Math.abs(sink) * 0.04), 0.35);
         },
         dispose() {
             disposed = true;
+            takeOverMusic();
             abort.abort();
             nearby.dispose();
+            score?.reset();
             for (const layer of loops.values()) layer.source.stop();
             for (const voice of voices) voice.stop();
             if (context) void context.close();

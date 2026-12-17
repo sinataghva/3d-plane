@@ -1,17 +1,32 @@
+import { createScore } from './music.js';
+
 /** Flight and menu audio share the user's gesture, device volume and mute setting.
- * @type {{volume: number, muted: boolean} | undefined} */
+ * @type {{volume: number, muted: boolean, music:boolean, musicLevel:number, engineLevel:number} | undefined} */
 let settings;
 /** @type {AudioContext | undefined} */
 let context;
 export function audioSettings() {
     if (!settings) {
-        settings = { volume: 0.55, muted: false };
+        settings = {
+            volume: 0.55,
+            muted: false,
+            music: false,
+            musicLevel: 0.8,
+            engineLevel: 1
+        };
         try {
             const saved = JSON.parse(
                 localStorage.getItem('flight-audio') || '{}'
             );
-            if (Number.isFinite(saved.volume))
-                settings.volume = Math.max(0, Math.min(1, saved.volume));
+            for (const key of /** @type {const} */ ([
+                'volume',
+                'musicLevel',
+                'engineLevel'
+            ])) {
+                if (Number.isFinite(saved[key]))
+                    settings[key] = Math.max(0, Math.min(1, saved[key]));
+            }
+            settings.music = saved.music === true;
             settings.muted = saved.muted === true;
         } catch {
             /* Optional storage. */
@@ -39,6 +54,75 @@ export function unlockAudio() {
 }
 export function hasUnlockedAudio() {
     return Boolean(context && context.state !== 'closed');
+}
+
+// The picker, loading screen and cockpit share a single clock and output.
+// Flight attaches its engine filter to the same compressor on startup.
+/** @param {AudioContext} audio */
+function createMixer(audio) {
+    const master = audio.createGain();
+    master.gain.value = 0;
+    const compressor = audio.createDynamicsCompressor();
+    compressor.threshold.value = -10;
+    compressor.ratio.value = 12;
+    compressor.attack.value = 0.003;
+    compressor.connect(master).connect(audio.destination);
+    return { master, compressor, score: createScore(audio, compressor) };
+}
+/** @type {ReturnType<typeof createMixer> | undefined} */
+let mixer;
+/** @param {AudioContext} audio */
+export function audioMixer(audio) {
+    if (!mixer || mixer.master.context !== audio) mixer = createMixer(audio);
+    return mixer;
+}
+
+let previewId = '';
+let loading = false;
+let timer = 0;
+function tickPreview() {
+    if (!context || !previewId) return;
+    const { master, score } = audioMixer(context);
+    const prefs = audioSettings();
+    const audible = !document.hidden && document.hasFocus() && !prefs.muted;
+    master.gain.setTargetAtTime(
+        audible ? prefs.volume : 0,
+        context.currentTime,
+        0.025
+    );
+    if (audible) score.preview(previewId, prefs.musicLevel, loading);
+}
+/** @param {string} id */
+export function previewMusic(id, launching = false) {
+    const prefs = audioSettings();
+    if (!context || !prefs.music || !prefs.musicLevel || !prefs.volume) {
+        stopMenuMusic();
+        return;
+    }
+    previewId = id;
+    loading = launching;
+    if (!timer) {
+        timer = window.setInterval(tickPreview, 100);
+        window.addEventListener('blur', tickPreview);
+        window.addEventListener('focus', tickPreview);
+        document.addEventListener('visibilitychange', tickPreview);
+    }
+    tickPreview();
+}
+/** The first simulation update takes over the scheduled bars in place. */
+export function takeOverMusic() {
+    if (!timer) return;
+    clearInterval(timer);
+    timer = 0;
+    previewId = '';
+    window.removeEventListener('blur', tickPreview);
+    window.removeEventListener('focus', tickPreview);
+    document.removeEventListener('visibilitychange', tickPreview);
+}
+export function stopMenuMusic() {
+    if (!timer) return;
+    takeOverMusic();
+    mixer?.score.reset();
 }
 
 /** @typedef {{ sample: Promise<ArrayBuffer | null>, decoded?: Promise<AudioBuffer | null> }} MenuSample */
@@ -110,7 +194,11 @@ export async function playMenuSound(name, launching = false) {
             return;
         const source = audio.createBufferSource();
         const gain = audio.createGain();
-        gain.gain.value = preferences.volume;
+        gain.gain.value =
+            preferences.volume *
+            (launching && preferences.music
+                ? 0.32 * preferences.engineLevel
+                : 1);
         source.buffer = buffer;
         source.connect(gain).connect(audio.destination);
         if (launching) launchVoice = { source, gain };

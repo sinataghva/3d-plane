@@ -2,7 +2,7 @@ import './ui/styles.css';
 import './ui/missionPicker.css';
 import './ui/flightDeck.css';
 import { createSceneryLoading } from './ui/sceneryLoading.js';
-import { finishLaunchSound } from './audio/menuAudio.js';
+import { finishLaunchSound, stopMenuMusic } from './audio/menuAudio.js';
 import { selectFlight } from './ui/missions.js';
 import { useCurrentBuild } from './ui/buildUpdate.js';
 import { setupMobileViewport } from './ui/mobileViewport.js';
@@ -31,6 +31,7 @@ async function launch() {
     }
 }
 launch().catch((error) => {
+    stopMenuMusic();
     console.error(error);
     showRuntimeFallback('The flight could not be opened.');
 });

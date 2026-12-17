@@ -3,6 +3,7 @@ import {
     saveAudioSettings,
     bindMenuSounds,
     prepareLaunchSound,
+    previewMusic,
     playMenuSound,
     launchCue
 } from '../audio/menuAudio.js';
@@ -85,7 +86,13 @@ export function selectFlight() {
     screen.id = 'mission-select';
     const base = import.meta.env.BASE_URL;
     screen.innerHTML = `<div class="mission-scenes" aria-hidden="true"></div>
-        <header class="mission-heading"><span class="game-wordmark"><img src="${base}icons/icon-192.png" alt="">Open Skies</span><button id="menu-mute" type="button"></button></header>
+        <header class="mission-heading">
+            <span class="game-wordmark"><img src="${base}icons/icon-192.png" alt="">Open Skies</span>
+            <div class="mission-audio">
+                <button id="menu-music" type="button"></button>
+                <button id="menu-mute" type="button"></button>
+            </div>
+        </header>
         <section class="mission-brief" aria-live="polite"><span class="mission-kicker">Choose a flight</span><h1></h1><p class="mission-airfield"></p><p class="mission-aircraft"></p><button id="fly-button"></button></section>
         <div class="mission-cards" role="group" aria-label="Choose a flight experience"></div>
         <footer class="mission-footer">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="${base}data/terrain-attribution.md" target="_blank" rel="noreferrer">Elevation credits</a></footer>`;
@@ -95,16 +102,26 @@ export function selectFlight() {
     const part = (selector) =>
         /** @type {HTMLElement} */ (screen.querySelector(selector));
     const mute = part('#menu-mute');
+    const music = part('#menu-music');
     const preferences = audioSettings();
-    function showMute() {
+    function showAudio() {
+        music.textContent = preferences.music ? 'Music on' : 'Music off';
+        music.setAttribute('aria-pressed', String(preferences.music));
         mute.textContent = preferences.muted ? 'Sound off' : 'Sound on';
         mute.setAttribute('aria-pressed', String(!preferences.muted));
     }
-    showMute();
+    showAudio();
+    music.addEventListener('click', () => {
+        preferences.music = !preferences.music;
+        saveAudioSettings();
+        showAudio();
+        previewMusic(selected.aircraft);
+    });
     mute.addEventListener('click', () => {
         preferences.muted = !preferences.muted;
         saveAudioSettings();
-        showMute();
+        showAudio();
+        previewMusic(selected.aircraft);
         if (!preferences.muted) void playMenuSound('switch-click');
     });
 
@@ -136,6 +153,7 @@ export function selectFlight() {
             el.classList.toggle('selected', i === index)
         );
         prepareLaunchSound(selected.aircraft);
+        previewMusic(selected.aircraft);
     }
     missions.forEach((mission, index) => {
         const picture = document.createElement('picture');
@@ -185,9 +203,18 @@ export function selectFlight() {
         cards.append(button);
     });
     select(0);
+    // Audio can only start after a gesture, including on the default card.
+    screen.addEventListener('keydown', () => previewMusic(selected.aircraft), {
+        once: true
+    });
+    screen.addEventListener('pointerdown', (event) => {
+        if (event.target instanceof Element && !event.target.closest('button'))
+            previewMusic(selected.aircraft);
+    });
     return new Promise((resolve) => {
         fly.onclick = () => {
             fly.disabled = true;
+            previewMusic(selected.aircraft, true);
             void playMenuSound(launchCue(selected.aircraft), true);
             screen.remove();
             document.body.classList.remove('choosing-flight');
