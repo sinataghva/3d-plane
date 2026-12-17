@@ -89,7 +89,7 @@ export const PARIS_LANDMARKS = [
         width: 48,
         depth: 128,
         height: 96,
-        yaw: 1.04,
+        yaw: 1.04 - Math.PI,
         source: 'w201611261-0'
     },
     {
@@ -521,8 +521,15 @@ function geometry(landmark, world) {
                     const v = (/** @type {number[]} */ p) =>
                         swap ? [p[2], p[1], p[0]] : p;
                     bar(v(a), v(b), 1.25, iron);
-                    if (Math.abs(a[0]) < 34)
-                        bar(v(a), v([a[0], 56, side * 33]), 0.57, iron);
+                    const inner = (/** @type {number[]} */ p) =>
+                        v([p[0], p[1] + 3.6, p[2]]);
+                    bar(inner(a), inner(b), 0.48, iron);
+                    bar(v(a), inner(b), 0.29, iron);
+                    bar(inner(a), v(b), 0.29, iron);
+                    if (Math.abs(a[0]) < 34) {
+                        bar(inner(a), v([a[0], 56, side * 33]), 0.48, iron);
+                        bar(inner(a), v([b[0], 56, side * 33]), 0.32, iron);
+                    }
                 }
             }
         }
@@ -537,7 +544,50 @@ function geometry(landmark, world) {
                 box(sign * (w / 2 - 0.6), h + 3.1, 0, 1.2, 1, w, iron);
             }
         }
-        box(0, 59, 0, 43, 4, 36, 0x9a806c);
+        for (const [h, w] of [
+            [59, 52],
+            [118, 32]
+        ])
+            for (const s of [-1, 1]) {
+                for (const swapped of [false, true]) {
+                    const facade = (
+                        u = 0,
+                        y = 0,
+                        d = 0,
+                        width = 1,
+                        height = 1,
+                        depth = 1,
+                        color = iron
+                    ) =>
+                        box(
+                            swapped ? s * d : u,
+                            y,
+                            swapped ? u : s * d,
+                            swapped ? depth : width,
+                            height,
+                            swapped ? width : depth,
+                            color
+                        );
+                    facade(0, h, w / 2, w, 4, 4, 0x40525b);
+                    facade(0, h + 4, w / 2, w + 2, 0.65, 6, 0xb69578);
+                    for (let i = -5; i <= 5; i++)
+                        facade(
+                            (i * w) / 11,
+                            h,
+                            w / 2 + 2,
+                            0.43,
+                            4,
+                            0.46,
+                            0xc0a084
+                        );
+                    for (let i = -6; i < 6; i++) {
+                        const u = (i * w) / 12;
+                        facade(u, h - 4, w / 2 + 2, 0.32, 1.4, 0.32);
+                        facade(u, h - 2.7, w / 2 + 2, w / 12, 0.23, 0.26);
+                    }
+                }
+            }
+        box(0, 59, 0, 42, 4, 36, 0x9a806c);
         tower(0, 277, 0, 6.2, 4.2, 7, iron);
         tower(0, 284, 0, 4.2, 2, 21, 0x8e7967);
         tower(0, 305, 0, 1.4, 0.32, 25, slate);
@@ -651,7 +701,51 @@ function geometry(landmark, world) {
             }
         }
     } else if (id === 'notre') {
-        box(0, 0, 0, 24, 32, 115, stone);
+        box(0, 0, 1, 24, 32, 109, stone);
+        tower(0, 0, -49, 12, 12, 31, stone, 24);
+        tower(0, 31, -49, 12.4, 1, 14, slate, 24);
+        box(0, 0, 51, 43, 43, 12, stone);
+        // West portals, rose tracery and the gallery linking the bell towers.
+        for (const x of [-14, 0, 14]) {
+            const h = x === 0 ? 12 : 10;
+            box(x, 0, 57.12, 8.6, h, 0.4, 0x514b44);
+            for (const s of [-1, 1]) {
+                bar([x + s * 4.4, h, 57.35], [x, h + 5, 57.35], 0.68, ivory);
+                box(x + s * 5.7, 0, 57.1, 1.7, 43, 1.6, ivory);
+            }
+            box(x, 0, 57.45, 0.42, h, 0.45, stone);
+        }
+        add(new THREE.CircleGeometry(6.6, 32), 0x344151, 0, 28, 57.28);
+        add(new THREE.RingGeometry(6.5, 7.35, 32), ivory, 0, 28, 57.35);
+        for (let i = 0; i < 16; i++) {
+            const t = (i * Math.PI) / 8;
+            bar(
+                [0, 28, 57.5],
+                [6.58 * Math.cos(t), 28 + 6.58 * Math.sin(t), 57.5],
+                0.17,
+                ivory
+            );
+        }
+        for (const y of [17, 36, 42]) box(0, y, 57, 44, 1.15, 2.1, ivory);
+        for (let i = -10; i <= 10; i++)
+            box(2 * i, 37.2, 57.2, 1.37, 4.7, 0.58, slate);
+        for (const s of [-1, 1]) {
+            for (let j = 0; j < 7; j++) {
+                const z = -45 + 12 * j;
+                if (Math.abs(z + 4) < 10) continue;
+                for (const v of [-2, 2])
+                    box(s * 12, 18, z + v, 0.38, 10, 2.78, glass);
+                tower(21.75 * s, 17, z - 4, 0.99, 0.08, 6, ivory, 6);
+            }
+            for (const u of [-4, 0, 4]) {
+                box(s * 21.56, 48, 48 + u, 0.55, 16, 2.28, slate);
+                box(s * 15 + u, 48, 56.2, 2.35, 16, 0.5, slate);
+            }
+            for (const x of [9, 21])
+                for (const z of [40, 56])
+                    tower(s * x, 42, z, 1.1, 0.72, 27, ivory, 6);
+            box(s * 15, 69, 48, 10, 0.5, 13, slate);
+        }
         box(0, 0, -4, 47, 29, 18, stone);
         const g = new THREE.CylinderGeometry(13, 13, 94, 3);
         g.rotateZ(Math.PI / 2);
@@ -660,13 +754,37 @@ function geometry(landmark, world) {
         for (const x of [-15, 15]) {
             box(x, 0, 48, 13, 67, 16, stone);
             box(x, 67, 48, 14, 2, 17, ivory);
-            for (const dx of [-3, 1]) box(x + dx, 49, 56.2, 2, 13, 0.4, slate);
+
             for (let z = -49; z < 33; z += 11) {
                 box(x * 1.45, 0, z, 2.4, 17, 2.8, stone);
                 bar([x * 1.45, 16, z], [x * 0.75, 29, z], 1.3, ivory);
             }
         }
         tower(0, 38, -3, 4.7, 0.3, 58, slate, 8);
+        for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            tower(
+                4.5 * Math.cos(a),
+                41,
+                -3 + 4.5 * Math.sin(a),
+                0.76,
+                0.12,
+                18,
+                slate,
+                6
+            );
+        }
+        for (const h of [46, 53, 60])
+            tower(
+                0,
+                h,
+                -3,
+                5 - (h - 46) * 0.08,
+                4.6 - (h - 46) * 0.08,
+                1.1,
+                0x839090,
+                8
+            );
     } else if (id === 'sacre') {
         const cream = 0xf1eddf,
             recess = 0x5c6262;
@@ -741,6 +859,24 @@ function geometry(landmark, world) {
         for (const x of [-8.9, -6.1]) box(x, 44, -27.9, 1.9, 6, 0.22, slate);
         tower(-8, 53, -34, 7.3, 7.3, 2.5, stone, 8);
         basilicaDome(-8, 55.5, -34, 6.1, 6.5, 11);
+        for (let i = 0; i < 8; i++)
+            box(-8, 37 + i * 1.93, -34, 11.38, 0.29, 12.38, cream);
+        for (const s of [-1, 1]) {
+            for (const u of [-2.4, 0, 2.4])
+                box(-8 + s * 5.55, 43, -34 + u, 0.24, 7, 1.35, slate);
+            for (let j = 0; j < 8; j++)
+                box(
+                    s * 10,
+                    -1.7,
+                    37 + j * 0.75,
+                    20,
+                    2.4 - j * 0.24,
+                    0.78,
+                    cream
+                );
+        }
+        bar([0, 38.8, 30.6], [0, 42.4, 30.6], 0.22, 0x897957);
+        bar([-1.1, 41.2, 30.6], [1.1, 41.2, 30.6], 0.22, 0x897957);
     } else if (id === 'invalides') {
         const roof = 0x536479,
             gold = 0xc39336,
@@ -776,6 +912,11 @@ function geometry(landmark, world) {
                 for (const side of [-1, 1]) {
                     const wx = alongX ? x + v : x + side * (short / 2 + 0.1),
                         wz = alongX ? z + side * (short / 2 + 0.1) : z + v;
+                    if (alongX && long > 70) {
+                        box(wx, 15, wz - side * 1.2, 2.5, 2.7, 2.1, ivory);
+                        box(wx, 15.2, wz - side * 0.11, 1.46, 1.9, 0.26, slate);
+                        box(wx, 17.7, wz - side * 1.2, 2.8, 0.46, 2.5, roof);
+                    }
                     for (const h of [3.4, 9.1])
                         box(
                             wx,
@@ -921,6 +1062,25 @@ function geometry(landmark, world) {
         }
     } else if (id === 'defense') {
         for (const side of [-1, 1]) box(side * 43, 0, 0, 22, 110, 110, ivory);
+        for (const side of [-1, 1]) {
+            box(54.05 * side, 3, 0, 0.4, 104, 104, 0x547180);
+            for (let i = -12; i <= 12; i++) {
+                box(54.36 * side, 55 + 4.12 * i, 0, 0.36, 0.53, 104, 0xc8d3d5);
+                box(54.38 * side, 3, i * 4.12, 0.42, 104, 0.45, 0xc8d3d5);
+            }
+            for (let j = 0; j < 13; j++)
+                box(0, j * 0.53, side * (66 - j * 0.89), 64, 0.58, 0.96, ivory);
+            box(side * 42, 110, 0, 16, 0.48, 99, 0xadb4b5);
+            for (let j = -5; j <= 5; j++)
+                box(side * 42, 110.48, j * 8, 13, 0.44, 5.7, slate);
+            for (const dir of [-1, 1])
+                bar(
+                    [side * 27, 86, dir * 14],
+                    [side * 3, 9, dir * 5],
+                    0.31,
+                    0xbfc6cc
+                );
+        }
         box(0, 86, 0, 66, 24, 110, stone);
         box(0, 0, 0, 66, 7, 110, stone);
         for (const side of [-1, 1])
@@ -1215,7 +1375,7 @@ export function parisContains(id, dx, y, dz) {
         });
     }
     if (id === 'notre' && y > 40)
-        return (x < 5 && z < 6) || (x > 8 && x < 22 && z > 40 && y <= 69);
+        return (x < 5 && z < 6) || (x > 8 && x < 22 && localZ > 40 && y <= 69);
     if (id === 'sacre' && y > 29) {
         const lx = dx * Math.cos(l.yaw) - dz * Math.sin(l.yaw),
             lz = dx * Math.sin(l.yaw) + dz * Math.cos(l.yaw);

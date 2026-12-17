@@ -212,7 +212,12 @@ export function arena(base, mid, near) {
     }
     // Roof seams stay on the same shallow facets as the roof.
     for (let i = 0; i < sections.length; i += 2)
-        near.bar([0, 47, 12], panel(sections[i], 45), 0.23, 0x98a5ac);
+        near.bar([0, 47.26, 12], panel(sections[i], 45.26), 0.23, 0x98a5ac);
+    for (const s of sides) {
+        mid.box(0, 47.06, 12 + s * 9, 45, 0.4, 1.5, shadow);
+        for (let i = -3; i <= 3; i++)
+            near.box(i * 6, 47.46, 12 + s * 9, 4.7, 0.32, 1.4, silverGrey);
+    }
 }
 const silverGrey = 0xcbd3d9;
 /** @param {string} id @param {number} x @param {number} y @param {number} z */

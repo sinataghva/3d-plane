@@ -37,6 +37,7 @@ export default defineConfig({
                 for (const file of [
                     'paris/map.json',
                     'paris/seine.json',
+                    'paris/life.json',
                     'paris/elevation.json',
                     'paris/fabric.png',
                     'tehran/map.json',

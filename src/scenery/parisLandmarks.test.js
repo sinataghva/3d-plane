@@ -114,6 +114,10 @@ it('keeps new landmark volumes aligned with their rotated sites', () => {
     // Local east, height above centre, local south. Each site has both
     // a solid probe and a clearance probe within the original bounding box.
     for (const [id, solid, open] of /** @type {const} */ ([
+        ['radio', [-19, 62, -17], [-36, 10, 7]],
+        ['tokyo', [41, 12, 14], [0, 4, 15]],
+        ['chappe', [0, 31, 20], [0, 8, 0]],
+        ['accor', [0, 31, 0], [83, 24, 0]],
         ['bourbon', [0, 23, -11], [14, 8, 63]],
         ['quai-orsay', [6, 18, -75], [12, 8, 10]],
         ['luxembourg', [14, 31, 59], [14, 8, -31]],

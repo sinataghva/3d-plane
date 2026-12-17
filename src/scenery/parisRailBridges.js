@@ -343,6 +343,10 @@ export function elevatedMetro(austerlitz, upper, paint) {
     const radius = austerlitz ? 620 : 1420;
     return {
         ...layeredModel(group, [base, mid, near], paint, 240),
+        trainPath: rows.map((p) => {
+            const [x, y, z] = p.at(1.76, 0.25);
+            return [cx + x, cz + z, 0, y];
+        }),
         /** @param {number} wx @param {number} wz @param {number} y @param {number} r */
         contains(wx, wz, y, r) {
             const x = wx - cx,

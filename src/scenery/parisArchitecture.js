@@ -1,3 +1,10 @@
+import {
+    accor,
+    radio,
+    tokyo,
+    chappe,
+    additionContains
+} from './parisAdditions.js';
 import { civic, civicContains, isCivic } from './parisCivic.js';
 import { isStation, station, stationContains } from './parisStations.js';
 import { vincennes, versailles, chateauContains } from './parisChateaux.js';
@@ -20,6 +27,52 @@ import { chaillotContains, trocadero } from './chaillot.js';
 // Metres east and south of the Paris map origin. Dimensions include roof
 // ornaments. Each source is replaced in both the skyline and local stream.
 export const architecture = [
+    site(
+        'accor',
+        'Accor Arena',
+        3921,
+        3495,
+        -0.88,
+        240,
+        280,
+        40,
+        'w252506849-0'
+    ),
+    site(
+        'radio',
+        'Maison de la Radio',
+        -3425,
+        1945,
+        0,
+        184,
+        184,
+        71,
+        'r1255782-0',
+        ['r3071867-0', 'r3071868-0']
+    ),
+    site(
+        'tokyo',
+        'Palais de Tokyo',
+        -2038,
+        647,
+        0.3,
+        185,
+        145,
+        23,
+        'w79219351-0',
+        ['w79219308-0', 'w79219265-0']
+    ),
+    site(
+        'chappe',
+        'Tour du télégraphe Chappe',
+        -455,
+        1482,
+        -0.444,
+        64,
+        96,
+        41,
+        'r1076765-0'
+    ),
     site(
         'bourbon',
         'Palais Bourbon · Assemblée nationale',
@@ -753,6 +806,8 @@ const foundations = new Map([
 ]);
 /** @param {string} id @param {number} x @param {number} y @param {number} z */
 export function architectureContains(id, x, y, z) {
+    const addition = additionContains(id, x, y, z);
+    if (addition !== undefined) return addition;
     if (isCivic(id)) return civicContains(id, x, y, z);
     if (isStation(id)) return stationContains(id, x, y, z);
     if (y < (foundations.get(id) ?? 0)) return false;
@@ -1054,7 +1109,7 @@ function palace(base, mid, near) {
     }
     for (const [i, p] of [...louvre, ...pavilions].entries()) {
         const pavilion = i >= louvre.length,
-            top = pavilion ? 23 : 17;
+            top = pavilion ? 23.34 : 17;
         base.block(p, -19, top + 19, stone);
         // Keep the taller pavilions raised above intersecting gallery roofs.
         const inset = pavilion ? 10 : Math.min(11, Math.min(p.d, p.w) - 3);
@@ -1246,7 +1301,7 @@ function petitPalais(base, mid, near) {
     }
     for (const s of sides) {
         const z = 2 + s * 54;
-        base.box(-29, -4, z, 21, 22, 19, stone);
+        base.box(-29, -4, z, 21, 22.25, 19, stone);
         facade(
             mid,
             wing(-29, z, 21, 19, 18),
@@ -1257,7 +1312,7 @@ function petitPalais(base, mid, near) {
             5
         );
         mid.box(-29, 26, z, 11, 0.5, 9, lead);
-        base.block(wing(-29, z, 22, 20, 8), 18, 8, slate, 14, 12);
+        base.block(wing(-29, z, 22, 20, 8), 18.25, 8, slate, 14, 12);
         cornice(mid, wing(-29, z, 21, 19, 1), 17.8);
         for (let i = 1; i <= 7; i++)
             mid.column(-40, 2, 2 + s * (10 + i * 4), 0.78, 12, trim);
@@ -1709,6 +1764,10 @@ function opera(base, mid, near) {
 }
 /** @type {Record<string,(base:Batch,mid:Batch,near:Batch,ground:Ground)=>void>} */
 const models = {
+    accor,
+    radio,
+    tokyo,
+    chappe,
     bourbon: civic('bourbon'),
     'quai-orsay': civic('quai-orsay'),
     luxembourg: civic('luxembourg'),
@@ -1789,6 +1848,8 @@ export function layeredModel(group, batches, paint, radius, detailScale = 1) {
     const layers = batches.map((batch, i) => {
         const material = i ? paint.clone() : paint;
         if (i) {
+            material.polygonOffset = true;
+            material.polygonOffsetUnits = -i;
             material.transparent = true;
             material.forceSinglePass = true;
         }

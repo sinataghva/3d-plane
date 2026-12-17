@@ -38,12 +38,14 @@ export function createSeineBridges(spans, upper, water) {
     const landmarks = [];
     /** @type {ReturnType<typeof railDeck>[]} */
     const tracks = [];
+    const metroPaths = [];
     for (const [id, kind, path, lines] of spans) {
         const street = kind === 'road' || kind === 'mixed';
         const bercy = id === '183625692';
         const rouelle = id === '623828794';
         if (id === '62380199' || bercy) {
             const metro = elevatedMetro(!bercy, upper, material);
+            metroPaths.push(metro.trainPath);
             group.add(metro.group);
             landmarks.push(metro);
             if (!bercy) continue;
@@ -243,6 +245,7 @@ export function createSeineBridges(spans, upper, water) {
     }
     return {
         mesh: group,
+        metroPaths,
         /** @param {{x:number,y:number,z:number}} camera @param {string} quality */
         update(camera, quality) {
             for (const l of landmarks) l.update(camera, quality);

@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Keep only the cells around the viewer. The outer margin is wider than
+// the update step so the shader finishes the transition before eviction.
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} cells */
+export function parisTrees(world, cells) {
+    const group = new THREE.Group(),
+        range = { value: 0 };
+    const crown = new THREE.IcosahedronGeometry(1, 0);
+    const normal = crown.attributes.normal;
+    for (let i = 0; i < normal.count; i++) {
+        const point = new THREE.Vector3()
+            .fromBufferAttribute(crown.attributes.position, i)
+            .normalize();
+        normal.setXYZ(i, point.x, point.y, point.z);
+    }
+    crown.scale(0.4, 0.39, 0.39).translate(0, 0.63, 0);
+    const trunk = new THREE.CylinderGeometry(
+        0.018,
+        0.029,
+        0.52,
+        3,
+        1,
+        true
+    ).toNonIndexed();
+    trunk.translate(0, 0.24, 0);
+    const geometry = mergeGeometries([crown, trunk]);
+    const pos = geometry.getAttribute('position'),
+        colors = [];
+    for (let i = 0; i < pos.count; i++) {
+        const shade = 0.41 + 0.68 * pos.getY(i);
+        colors.push(
+            ...(i < crown.attributes.position.count
+                ? [shade, shade, shade]
+                : [0.57, 0.32, 0.26])
+        );
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+    paint.onBeforeCompile = (shader) => {
+        shader.uniforms.treeRadius = range;
+        shader.vertexShader =
+            'uniform float treeRadius;\n' +
+            shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `
+            #include <begin_vertex>
+            float d = distance(cameraPosition,instanceMatrix[3].xyz);
+            transformed *= 1.0-smoothstep(treeRadius*.7,treeRadius,d);
+        `
+            );
+    };
+    const palette = [
+        0x687947, 0x53643b, 0x697e4d, 0x485e3e, 0x586c46, 0x71834d
+    ].map((c) => new THREE.Color(c));
+    /** @type {Map<string, THREE.InstancedMesh>} */
+    const active = new Map();
+    const matrix = new THREE.Matrix4();
+    let lastX = Infinity,
+        lastZ = Infinity;
+    /** @param {{x:number,z:number}} camera @param {string} quality */
+    function update({ x, z }, quality) {
+        const radius =
+            quality === 'high' ? 1250 : quality === 'low' ? 740 : 1000;
+        if (range.value === radius && Math.hypot(x - lastX, z - lastZ) < 90)
+            return;
+        lastX = x;
+        lastZ = z;
+        range.value = radius;
+        const keep = new Set();
+        const limit = radius + 90 + Math.SQRT2 * 200;
+        for (
+            let i = Math.floor((x - limit) / 400);
+            i <= Math.floor((x + limit) / 400);
+            i++
+        ) {
+            for (
+                let j = Math.floor((z - limit) / 400);
+                j <= Math.floor((z + limit) / 400);
+                j++
+            ) {
+                const key = i + ',' + j,
+                    cell = cells[key];
+                if (
+                    !cell ||
+                    Math.hypot(400 * i + 200 - x, 400 * j + 200 - z) > limit
+                )
+                    continue;
+                keep.add(key);
+                if (active.has(key)) continue;
+                const mesh = new THREE.InstancedMesh(
+                    geometry,
+                    paint,
+                    cell.length
+                );
+                let n = 0;
+                for (const p of cell) {
+                    const u = i * 400 + (p % 400),
+                        v = j * 400 + Math.floor(p / 400),
+                        y = world.height(u, v);
+                    if (
+                        world.onRunway(u, v) ||
+                        world.versailles?.local(u, v) ||
+                        world.obstacle(u, v, y + 0.5)
+                    )
+                        continue;
+                    const seed =
+                        (Math.imul(u, 73856093) ^ Math.imul(v, 19349663)) >>> 0;
+                    const h = 8 + (seed % 9),
+                        w = h * (0.77 + (seed % 31) * 0.01);
+                    matrix.makeScale(w, h, w).setPosition(u, y - 0.22, v);
+                    mesh.setMatrixAt(n, matrix);
+                    mesh.setColorAt(
+                        n++,
+                        palette[(seed >>> 8) % palette.length]
+                    );
+                }
+                mesh.count = n;
+                group.add(mesh);
+                active.set(key, mesh);
+            }
+        }
+        for (const [key, mesh] of active)
+            if (!keep.has(key)) {
+                group.remove(mesh);
+                mesh.dispose();
+                active.delete(key);
+            }
+    }
+    return { group, update };
+}

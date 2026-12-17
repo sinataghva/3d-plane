@@ -17,6 +17,7 @@ python3 scripts/scenery/paris-detail.py
 python3 scripts/scenery/paris-quays.py
 python3 scripts/scenery/paris-river.py
 python3 scripts/scenery/paris-streets.py
+python3 scripts/scenery/paris-life.py
 ```
 
 ## Cartography and terrain
@@ -35,7 +36,29 @@ The regional `seine.json` layer joins the mapped Seine reaches into a single ter
 
 The Seine follows its mapped banks and islands. The game uses a nominal 27.92 m water datum in central Paris and an approximate lower promenade. The [Vigicrues Austerlitz gauge reference](https://www.vigicrues.gouv.fr/uploads/RIC/RIC_SPC_SMYL.pdf#page=69) and the [City of Paris river guidance](https://www.paris.fr/pages/travaux-trafic-fermetures-41/) provide the reference. The esplanade tree positions come from the same cached OpenStreetMap extract.
 
+### Trees and moving trains
+
+The local `life.json` layer derives from the same OpenStreetMap extract.
+[The importer](../../scripts/scenery/paris-life.py) keeps mapped tree positions,
+supplements woodland using seeded samples inside forest polygons and packs the
+positions into 400 m cells. The renderer loads nearby cells, checks the ground
+for obstructions and tapers the crowns at the edge of the visible range.
+IGN aerial views informed the planting review. The game uses no aerial imagery.
+
+Seven simulated services follow connected rail ways between the Paris terminals
+and the map edge. The imported routes retain hidden links through tunnels and
+covered sections. Trains slow at platforms, wait 18 seconds and reverse. After
+clearing the map they remain offstage for 32 seconds before returning. The
+elevated Métro trains use the modelled track positions and grades on the Viaduc
+d’Austerlitz and Pont de Bercy. The service patterns are illustrative.
+
 ## Landmarks and airport scenery
+
+[The additional sites](../../src/scenery/parisAdditions.js) include Accor Arena,
+the Maison de la Radio, the Palais de Tokyo and the Chappe tower at 103 rue de
+Grenelle. The [courtyard photograph](https://commons.wikimedia.org/wiki/File:T%C3%A9l%C3%A9graphe_de_Chappe_Paris_7e_001.jpg)
+served as a visual reference for the tower. The [Place du Trocadéro](../../src/scenery/foch.js)
+adds the equestrian monument to Marshal Foch on the city side of Chaillot.
 
 The [civic models](../../src/scenery/parisCivic.js) cover the Assemblée
 nationale, Quai d’Orsay, Sénat, Élysée, Matignon, Hôtel de Ville, Palais-Royal,

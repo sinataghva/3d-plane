@@ -1,3 +1,4 @@
+import { placeDuTrocadero } from './foch.js';
 import { warsawFountain } from './trocadero.js';
 import { EllipseCurve } from 'three';
 import { gardenTrees } from './parisGardenTrees.js';
@@ -23,6 +24,8 @@ const sections = arc.getSpacedPoints(bays).map(({ x, y }, i) => {
 });
 /** @param {number} x @param {number} y @param {number} z */
 export function chaillotContains(x, y, z) {
+    if (Math.abs(x - 2) < 1.9 && Math.abs(z + 76) < 3 && y >= 0 && y <= 12.4)
+        return true;
     x = Math.abs(x);
     // Between the columns the foyer is open below the projecting slab.
     if (x < 21.5 && z > 73 && z < 77 && y > lower && y < 4.6) {
@@ -498,6 +501,7 @@ function gardens(base, mid, near, ground) {
 
 /** @param {Batch} base @param {Batch} mid @param {Batch} near @param {Ground} ground */
 export function trocadero(base, mid, near, ground) {
+    placeDuTrocadero(base, mid, near, ground);
     for (const s of sides) {
         gallery(base, mid, near, s);
         pavilion(base, mid, near, s);

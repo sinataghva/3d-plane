@@ -211,6 +211,7 @@ describe('Paris regional scenery', () => {
         // in the streamed neighbourhood tiles.
         const ids = mappedBuildings([
             '15-12',
+            '13-13',
             '16-12',
             '12-10',
             '21-13',

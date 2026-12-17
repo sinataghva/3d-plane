@@ -92,7 +92,12 @@ export function chapelle(base, mid, near) {
         7,
         0.2
     );
-    base.triangle([-17, 26, -5.7], [-17, 26, 7.7], [-17, 35.3, 1], stone);
+    base.triangle(
+        [-17.08, 26, -5.7],
+        [-17.08, 26, 7.7],
+        [-17.08, 35.3, 1],
+        stone
+    );
     for (const s of sides) {
         base.column(-15.6, -2, 1 + s * 6.43, 1.61, 30, stone, 8);
         base.revolve(

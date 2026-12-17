@@ -54,7 +54,7 @@ const plans = {
     ],
     luxembourg: [
         wing(14, -64, 71, 10, 12, 5),
-        wing(14, -64, 17, 16, 17, 6),
+        wing(14, -64, 17, 16, 17.32, 6),
         wing(-44, -67, 32, 13, 14),
         wing(14, 14, 63, 18, 20, 7),
         wing(14, 56, 62, 18, 20, 7),
@@ -124,7 +124,7 @@ const plans = {
         wing(-37, -20, 69, 46, 18, 7),
         wing(-34, -50, 89, 12, 18),
         wing(-50, -68, 12, 38, 19),
-        wing(-12, -70, 14, 43, 18),
+        wing(-12, -70, 14, 43, 18.32),
         wing(1, -25, 30, 55, 18, 7),
         wing(42, -50, 62, 15, 20, 6),
         wing(44, -5, 68, 11, 18, 5),
@@ -556,7 +556,9 @@ function cityHall(base, mid, near) {
 function office(base, mid, near, p, finance = false) {
     const { x, z, w, d, sill, h } = p;
     base.block(p, sill, h - sill, finance ? stone : glass);
-    if (sill > 0)
+    // The courthouse tiers rest on the preceding roof. Only the raised
+    // spans at Bercy have an exposed underside.
+    if (finance && sill > 0)
         base.quad(
             [x - w / 2, sill, z - d / 2],
             [x + w / 2, sill, z - d / 2],

@@ -7,6 +7,7 @@ import { createRoadStructures } from './scenery/roadStructures.js';
 import { isJet } from './aircraft/capabilities.js';
 import { aircraftCapabilities } from './aircraft/capabilities.js';
 import { createPhantom } from './aircraft/phantom.js';
+import { createParisTrains } from './scenery/parisTrains.js';
 import { createRoadTraffic } from './scenery/roadTraffic.js';
 import { createPhotoMode } from './ui/photoMode.js';
 import { createCameraShortcut } from './ui/cameraShortcut.js';
@@ -289,7 +290,7 @@ export async function startApp(mission, sceneryLoading) {
         if (!response.ok) throw new Error(`Unable to load scenery: ${name}`);
         return response.json();
     };
-    const [geoData, elevationData, fabric, seine] = await Promise.all([
+    const [geoData, elevationData, fabric, seine, life] = await Promise.all([
         loadData(mission.map),
         loadData(mission.elevation),
         mission.id === 'paris'
@@ -300,7 +301,8 @@ export async function startApp(mission, sceneryLoading) {
                   return image;
               })()
             : null,
-        mission.id === 'paris' ? loadData('paris/seine.json') : null
+        mission.id === 'paris' ? loadData('paris/seine.json') : null,
+        mission.id === 'paris' ? loadData('paris/life.json') : null
     ]);
     if (closed) return;
     if (sceneryLoading)
@@ -351,7 +353,7 @@ export async function startApp(mission, sceneryLoading) {
     const restoreRandom = visualScenario ? useSeededRandom(12345) : null;
     const roadStructures = createRoadStructures(world);
     if (sceneryLoading) await sceneryLoading.paint();
-    const airbase = createTerrain(world);
+    const airbase = createTerrain(world, life?.trees);
     if (sceneryLoading) await sceneryLoading.paint();
     roadStructures.attachTerrain(
         /** @type {THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>} */ (
@@ -380,6 +382,17 @@ export async function startApp(mission, sceneryLoading) {
     airbase.userData.summary.serviceVehicles = serviceVehicles.spots.length;
     const roadTraffic = createRoadTraffic(world);
     scene.add(roadTraffic.mesh);
+    const trains = life ? createParisTrains(world, life.routes) : null;
+    if (trains) scene.add(trains.mesh);
+    // A longer near plane preserves facade depth precision in the chase view.
+    const originalNear = camera.near;
+    function parisClip(chase = false) {
+        if (!life) return;
+        const near = chase ? 2 : originalNear;
+        if (camera.near === near) return;
+        camera.near = near;
+        camera.updateProjectionMatrix();
+    }
     const groundDetail = createGroundDetail(world);
     if (world.quays) {
         const river = airbase.getObjectByName('Seine');
@@ -456,6 +469,7 @@ export async function startApp(mission, sceneryLoading) {
         cameraShortcut.dispose();
         flightAudio.dispose();
         machEffect?.dispose();
+        trains?.dispose();
         roadTraffic.dispose();
         roadStructures.dispose();
         groundDetail.dispose();
@@ -507,6 +521,7 @@ export async function startApp(mission, sceneryLoading) {
         flightRecovery.clear();
         clearDestination();
         worldMap.resetView();
+        trains?.reset();
         roadTraffic.reset();
         groundDetail.waterEffects.reset();
         groundTexture.reset();
@@ -709,6 +724,7 @@ export async function startApp(mission, sceneryLoading) {
             propeller,
             isCockpit: cameraMode.getMode() === 'cockpit'
         });
+        parisClip(cameraMode.getMode() === 'chase');
         updateCamera({ camera, controls, airplane, cameraMode });
         updateMirage(airplane, planeState, keyboard, 0);
         if (visualScenario.name === 'mach') {
@@ -1119,6 +1135,7 @@ export async function startApp(mission, sceneryLoading) {
         const surfaceChanges = roadStructures.consumeSurfaceChange();
         if (surfaceChanges) groundTexture.invalidate(surfaceChanges);
         serviceVehicles.update(camera.position, scene.userData.quality);
+        trains?.update(camera.position, scene.userData.quality, 0);
         roadTraffic.update(camera.position, scene.userData.quality, 0, camera);
         if (bombing) {
             for (let i = 0; i < 60; i++)
@@ -1469,6 +1486,7 @@ export async function startApp(mission, sceneryLoading) {
             !goldenPlayable?.active && mode === 'cockpit'
         );
         machEffect?.render(mode === 'cockpit', planeState.isCrashed);
+        parisClip(mode === 'chase');
         const modeChanged = mode !== lastCameraMode;
         lastCameraMode = mode;
         if (modeChanged && goldenPlayable?.active && !photoMode.active) {
@@ -1631,6 +1649,13 @@ export async function startApp(mission, sceneryLoading) {
         if (surfaceChanges) groundTexture.invalidate(surfaceChanges);
         serviceVehicles.update(camera.position, scene.userData.quality);
         const trafficStarted = performance.now();
+        trains?.update(
+            camera.position,
+            scene.userData.quality,
+            experience.paused || document.hidden
+                ? 0
+                : Math.min(timer.getDelta(), 0.1)
+        );
         roadTraffic.update(
             camera.position,
             scene.userData.quality,

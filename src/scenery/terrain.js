@@ -55,10 +55,11 @@ import {
 } from './mehrabad.js';
 import { instanceStaticScenery } from '../rendering/instancing.js';
 import { addRegionDistanceFade } from './regionDetail.js';
+import { parisTrees } from './parisTrees.js';
 import { createTehranLandmarks } from './tehranLandmarks.js';
 
-/** @param {import('./geography.js').Geography} world */
-export function createTerrain(world) {
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} [treeCells] */
+export function createTerrain(world, treeCells) {
     const group = new THREE.Group();
     group.name = world.data.airfield || 'Saint-Cyr – Versailles';
     const groundRelief = detailRegion(world)
@@ -517,12 +518,15 @@ export function createTerrain(world) {
             builder(localSkin)
         );
         group.add(stream.group, local.group);
+        const canopy = treeCells ? parisTrees(world, treeCells) : null;
+        if (canopy) group.add(canopy.group);
         /** @param {{x:number,y:number,z:number}} position @param {string} quality */
         group.userData.updateNeighbourhoods = (
             position,
             quality,
             now = performance.now() / 1000
         ) => {
+            canopy?.update(position, quality);
             regionalSkin.userData.buildingClock.value =
                 localSkin.userData.buildingClock.value = now;
             const detail =
@@ -654,7 +658,7 @@ export function createTerrain(world) {
                         continue;
                     plantTree(x, z);
                 }
-    } else {
+    } else if (!treeCells) {
         for (const f of world.data.features.filter(
             (f) => f.kind === 'forest'
         )) {
