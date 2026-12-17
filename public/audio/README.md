@@ -62,13 +62,17 @@ The instrumental score uses locally rendered performances with original synthesi
 | --- | --- | --- |
 | Robin DR400 | Grand Canal | `cessna.mp3` |
 | Mirage 2000 | Overdrive, with synchronized backing, lead and rhythm parts | `mirage.mp3`, `mirage-lead.mp3`, `mirage-beat.mp3` |
-| F-4 Phantom | Alborz | `phantom.mp3` |
-| Golden Crown | Alborz, formation arrangement with two full performances of the Imperial Anthem and a separate string figure for opposed rolls | `golden-crown.mp3`, `opposed-roll.mp3` |
+| F-4 Phantom | Tehran music | `phantom.mp3` |
+| Golden Crown | Tehran music, formation arrangement with two full performances of the Imperial Anthem and a separate string figure for opposed rolls | `golden-crown.mp3`, `opposed-roll.mp3` |
 | Rafale C | Tricolore | `rafale.mp3` |
 | Patrouille de France | Tricolore, display arrangement with a full verse and refrain of La Marseillaise | `alpha-jet.mp3` |
 | A400M Atlas | Tricolore, half-time arrangement | `atlas.mp3` |
 
-Grand Canal, Overdrive, Alborz and Tricolore are original Open Skies themes. The formation passages use new instrumental performances of the [Imperial Anthem of Iran](https://commons.wikimedia.org/wiki/File:Imperial_Anthem_of_Iran.gif) in C and Claude Joseph Rouget de Lisle’s [La Marseillaise](https://www.mfiles.co.uk/scores/la-marseillaise.pdf) in D. The linked French score is arranged by Jim Paterson. No existing anthem recordings are bundled.
+Grand Canal, Overdrive and Tricolore are original Open Skies themes.
+
+The Tehran music has two instrumental arrangements created for Open Skies, one for the F-4 and one for the Golden Crown formation.
+
+The formation passages use new instrumental performances of the [Imperial Anthem of Iran](https://commons.wikimedia.org/wiki/File:Imperial_Anthem_of_Iran.gif) in C and Claude Joseph Rouget de Lisle’s [La Marseillaise](https://www.mfiles.co.uk/scores/la-marseillaise.pdf) in D. The linked French score is arranged by Jim Paterson. No existing anthem recordings are bundled.
 
 With Music enabled, the picker and loading screen use the default aircraft’s theme, including the F-4 for Tehran and the Rafale for Paris. The current theme keeps playing until the next is ready, then the two crossfade over 1.6 seconds starting on a beat. Rapid selections cancel outdated requests. Play keeps the same audio clock and queues extra bars while scenery loads. The flight takes over at the next unscheduled bar. The launch sound is quieter when music is enabled.
 

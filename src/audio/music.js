@@ -158,11 +158,10 @@ export function createPhraseSelector(aircraft) {
     };
 }
 
-const publicPath = 'audio/music';
-/** @param {AudioContext} context @param {string} directory @param {string} file @param {AbortSignal} signal */
-async function decode(context, directory, file, signal) {
+/** @param {AudioContext} context @param {string} file @param {AbortSignal} signal */
+async function decode(context, file, signal) {
     const response = await fetch(
-        `${import.meta.env.BASE_URL}${directory}/${file}.mp3`,
+        `${import.meta.env.BASE_URL}audio/music/${file}.mp3`,
         { signal }
     );
     if (!response.ok) throw new Error('Missing music');
@@ -223,19 +222,12 @@ export function createScore(context, output) {
         requested = id;
         ready = undefined;
         if (aircraft === id) return;
-        const tehran = id === 'phantom' || id === 'golden-crown';
         request = new AbortController();
         const { signal } = request;
-        const local =
-            tehran && import.meta.env.DEV && import.meta.env.VITE_TEHRAN_MUSIC;
         const asset = (/** @type {string} */ file) =>
-            decode(context, publicPath, file, signal);
+            decode(context, file, signal);
         try {
-            const files = [
-                local
-                    ? decode(context, local, id, signal).catch(() => asset(id))
-                    : asset(id)
-            ];
+            const files = [asset(id)];
             if (id === 'mirage')
                 files.push(asset('mirage-lead'), asset('mirage-beat'));
             if (id === 'golden-crown') files.push(asset('opposed-roll'));

@@ -272,24 +272,26 @@ for (const [region, aircraft, bar] of [
                 return ramp.call(this, value, at);
             };
         });
+        // A review build must load the same scores as a deployed flight.
         const music = [];
+        const tracks = aircraft.map((id) => `/3d-plane/audio/music/${id}.mp3`);
         page.on('request', (r) => {
-            const file = r.url().split('/').pop();
-            if (file.endsWith('.mp3') && file !== 'opposed-roll.mp3')
-                music.push(file.slice(0, -4));
+            const path = new URL(r.url()).pathname;
+            if (path.endsWith('.mp3') && !path.endsWith('/opposed-roll.mp3'))
+                music.push(path);
         });
         await page.goto('/3d-plane/');
         await page.locator(`[data-mission="${region}"]`).click();
-        await expect.poll(() => music).toEqual([aircraft[0]]);
+        await expect.poll(() => music).toEqual([tracks[0]]);
         await page.locator('#fly-button').click();
         await expect(page.locator('#scenery-loading')).toHaveCount(0, {
             timeout: 45000
         });
-        expect(music).toEqual([aircraft[0]]);
+        expect(music).toEqual([tracks[0]]);
         for (let i = 1; i < aircraft.length; i++) {
             await page.keyboard.press('f');
             await page.waitForFunction((n) => window.fades.length >= n, i * 2);
-            expect(music).toEqual(aircraft.slice(0, i + 1));
+            expect(music).toEqual(tracks.slice(0, i + 1));
             const pair = await page.evaluate(() =>
                 window.fades.slice(-2).map(({ at, end, value }) => ({
                     at,
