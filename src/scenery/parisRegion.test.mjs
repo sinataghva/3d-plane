@@ -43,6 +43,8 @@ describe('Paris regional scenery', () => {
             'w64959941-0',
             'w54031755-0',
             'w78473260-0',
+            'w78158417-0',
+            'w78158796-0',
             'w249012590-0'
         ])
             expect(world.replacedLandmarks.has(id), id).toBe(true);
@@ -56,6 +58,27 @@ describe('Paris regional scenery', () => {
         expect(hit(0, 19, 228)).toBe('building');
         expect(hit(0, 12, 228)).not.toBe('building');
         expect(hit(0, 12, 188)).toBe('building');
+    });
+    it('keeps both Bercy passages open below the offices and the end pier solid', () => {
+        const site = world.parisSites.find((l) => l.id === 'finance');
+        const { group } = createArchitecture(
+            site,
+            world,
+            new MeshLambertMaterial({ side: DoubleSide })
+        );
+        group.updateMatrixWorld(true);
+        for (const z of [-151, 133, 170]) {
+            const p = group.localToWorld(new Vector3(5, 9, z));
+            const ray = new Raycaster(p, new Vector3(0, 1, 0));
+            const hits = ray.intersectObject(group);
+            if (z === 170) {
+                expect(world.obstacle(p.x, p.z, p.y, 0)).toBe('building');
+            } else {
+                expect(world.obstacle(p.x, p.z, p.y, 0)).toBe('');
+                expect(hits[0].distance).toBeCloseTo(11);
+            }
+            expect(world.obstacle(p.x, p.z, p.y + 15, 0)).toBe('building');
+        }
     });
     it('keeps exposed tracks but excludes tunnels from the ground map', () => {
         const rails = new Set(
@@ -184,9 +207,11 @@ describe('Paris regional scenery', () => {
         ).toBe('water');
     });
     it('replaces mapped shells and fades details without dropping silhouettes', () => {
-        // Saint-Gobain, D2 and several château outbuildings only occur
+        // Palais-Royal galleries, ministry wings and some earlier landmarks only occur
         // in the streamed neighbourhood tiles.
         const ids = mappedBuildings([
+            '15-12',
+            '16-12',
             '12-10',
             '21-13',
             '21-14',

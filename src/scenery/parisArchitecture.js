@@ -1,3 +1,4 @@
+import { civic, civicContains, isCivic } from './parisCivic.js';
 import { isStation, station, stationContains } from './parisStations.js';
 import { vincennes, versailles, chateauContains } from './parisChateaux.js';
 import { tower, towerContains } from './parisTowers.js';
@@ -19,6 +20,169 @@ import { chaillotContains, trocadero } from './chaillot.js';
 // Metres east and south of the Paris map origin. Dimensions include roof
 // ornaments. Each source is replaced in both the skyline and local stream.
 export const architecture = [
+    site(
+        'bourbon',
+        'Palais Bourbon · Assemblée nationale',
+        -469,
+        900,
+        -0.38,
+        270,
+        300,
+        32,
+        'r1019368-0',
+        ['w175448743-0']
+    ),
+    site(
+        'quai-orsay',
+        'Ministère de l’Europe et des Affaires étrangères',
+        -672,
+        931,
+        -0.086,
+        120,
+        190,
+        26,
+        'r1019367-0',
+        ['w448794899-0', 'w64959933-0']
+    ),
+    site(
+        'luxembourg',
+        'Palais du Luxembourg · Sénat',
+        887,
+        2387,
+        -0.036,
+        220,
+        550,
+        39,
+        'r975955-0',
+        []
+    ),
+    site(
+        'elysee',
+        'Palais de l’Élysée',
+        -609,
+        -30,
+        -0.45,
+        130,
+        398,
+        27,
+        'r1060803-0',
+        []
+    ),
+    site(
+        'matignon',
+        'Hôtel de Matignon',
+        -316,
+        1734,
+        -0.198,
+        76,
+        308,
+        22,
+        'r1076880-0',
+        []
+    ),
+    site(
+        'ville',
+        'Hôtel de Ville',
+        2016,
+        1511,
+        -0.348,
+        220,
+        154,
+        56,
+        'r284089-0',
+        []
+    ),
+    site(
+        'palais-royal',
+        'Palais-Royal',
+        871,
+        717,
+        -0.33,
+        160,
+        616,
+        32,
+        'r3300400-0',
+        [
+            'w54054886-0',
+            'w54054891-0',
+            'w54054898-0',
+            'w54054909-0',
+            'w54054879-0',
+            'w54054880-0',
+            'w54054885-0',
+            'w54054887-0',
+            'w54054888-0',
+            'w54054889-0',
+            'w54054890-0',
+            'w54054892-0',
+            'w54054893-0',
+            'w54054894-0',
+            'w54054895-0',
+            'w54054896-0',
+            'w54054897-0',
+            'w54054899-0',
+            'w54054900-0',
+            'w54054901-0',
+            'w54054902-0',
+            'w54054903-0',
+            'w54054904-0',
+            'w54054905-0',
+            'w54054906-0',
+            'w54054907-0',
+            'w54054908-0',
+            'w54054910-0',
+            'w54054911-0',
+            'w54054913-0',
+            'w54054915-0',
+            'w54054916-0',
+            'w457537463-0',
+            'w457537464-0',
+            'w457537465-0'
+        ]
+    ),
+    site(
+        'justice',
+        'Palais de Justice et Conciergerie',
+        1418,
+        1586,
+        -0.5,
+        224,
+        236,
+        48,
+        'r536982-0',
+        ['w245531936-0']
+    ),
+    site(
+        'finance',
+        'Ministère de l’Économie et des Finances · Bercy',
+        3793,
+        3349,
+        -0.88,
+        206,
+        374,
+        47,
+        'w217512456-0',
+        [
+            'w1227184966-0',
+            'r1689290-0',
+            'w1076404897-0',
+            'w1076404898-0',
+            'w1076404899-0'
+        ]
+    ),
+    site(
+        'tribunal',
+        'Tribunal de Paris',
+        -1078,
+        -2743,
+        0.46,
+        248,
+        274,
+        160,
+        'w481196425-0',
+        []
+    ),
+
     site(
         'gare-nord',
         'Gare du Nord',
@@ -589,6 +753,7 @@ const foundations = new Map([
 ]);
 /** @param {string} id @param {number} x @param {number} y @param {number} z */
 export function architectureContains(id, x, y, z) {
+    if (isCivic(id)) return civicContains(id, x, y, z);
     if (isStation(id)) return stationContains(id, x, y, z);
     if (y < (foundations.get(id) ?? 0)) return false;
     switch (id) {
@@ -1544,6 +1709,17 @@ function opera(base, mid, near) {
 }
 /** @type {Record<string,(base:Batch,mid:Batch,near:Batch,ground:Ground)=>void>} */
 const models = {
+    bourbon: civic('bourbon'),
+    'quai-orsay': civic('quai-orsay'),
+    luxembourg: civic('luxembourg'),
+    elysee: civic('elysee'),
+    matignon: civic('matignon'),
+    ville: civic('ville'),
+    'palais-royal': civic('palais-royal'),
+    justice: civic('justice'),
+    finance: civic('finance'),
+    tribunal: civic('tribunal'),
+
     'gare-nord': station('gare-nord'),
     'gare-est': station('gare-est'),
     'saint-lazare': station('saint-lazare'),

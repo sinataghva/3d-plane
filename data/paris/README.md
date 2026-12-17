@@ -37,6 +37,20 @@ The Seine follows its mapped banks and islands. The game uses a nominal 27.92 m 
 
 ## Landmarks and airport scenery
 
+The [civic models](../../src/scenery/parisCivic.js) cover the Assemblée
+nationale, Quai d’Orsay, Sénat, Élysée, Matignon, Hôtel de Ville, Palais-Royal,
+Palais de Justice and Conciergerie, Bercy finance ministry and Tribunal de Paris.
+They replace the corresponding regional and streamed buildings. The [gardens
+and courts](../../src/scenery/parisCivicGardens.js) follow the terrain. Smaller
+ornaments and planting fade with distance. The models use simplified exterior
+dimensions and contact shapes for flight.
+
+The original Sainte-Chapelle remains inside the Palais de Justice complex.
+The [Bercy ministry](https://www.economie.gouv.fr/files/files/2024/brochure_patrimoine_Bercy.pdf)
+has open spans above the quay and rue de Bercy, separate from the Line 6
+viaduct. The [Tribunal de Paris](https://www.tribunal-de-paris.justice.fr/sites/default/files/2018-03/DOSSIER%20DE%20PRESSE%20du%20Tribunal%20de%20Paris.pdf)
+uses the setbacks of its mapped building parts for the planted terraces.
+
 The [station models](../../src/scenery/parisStations.js) replace the mapped
 buildings at Gare du Nord, Gare de l’Est, Saint-Lazare, Montparnasse, Lyon,
 Austerlitz and Bercy. The halls and platform canopies follow the axes of the

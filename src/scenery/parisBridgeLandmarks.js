@@ -17,6 +17,9 @@ const pylonSources = [
 const stationSources = ['w54031755-0', 'w78473260-0', 'w249012590-0'];
 /** @param {string} id */
 export function bridgeBuildingSources(id) {
+    // Two small cadastral outlines on the Line 6 ramp would otherwise
+    // become 11 m apartment blocks across both tracks beside the ministry.
+    if (id === '183625692') return ['w78158417-0', 'w78158796-0'];
     return id === alexandreId
         ? pylonSources
         : id === birId

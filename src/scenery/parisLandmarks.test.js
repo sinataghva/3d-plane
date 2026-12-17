@@ -114,6 +114,18 @@ it('keeps new landmark volumes aligned with their rotated sites', () => {
     // Local east, height above centre, local south. Each site has both
     // a solid probe and a clearance probe within the original bounding box.
     for (const [id, solid, open] of /** @type {const} */ ([
+        ['bourbon', [0, 23, -11], [14, 8, 63]],
+        ['quai-orsay', [6, 18, -75], [12, 8, 10]],
+        ['luxembourg', [14, 31, 59], [14, 8, -31]],
+        ['elysee', [-3, 17, 19], [0, 9, -15]],
+        ['matignon', [4, 15, 29], [10, 8, -3]],
+        ['ville', [-35, 44, 0], [-8, 8, 32]],
+        ['palais-royal', [63, 14, -170], [11, 6, -10]],
+        // Leave the chapel to its existing collision model.
+        ['justice', [39, 31, -104], [60, 12, 13]],
+        ['finance', [5, 23, 133], [5, 12, 133]],
+        ['finance', [5, -12, 170], [5, 12, -151]],
+        ['tribunal', [3, 147, -93], [3, 90, -23]],
         ['gare-nord', [0, 26, 0], [61, 25, 0]],
         ['gare-est', [61, 26, 29], [0, 26, 29]],
         ['saint-lazare', [-6, 24, 88], [48, 24, 88]],
