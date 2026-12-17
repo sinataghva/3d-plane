@@ -1,3 +1,4 @@
+import { controlRafale, rafaleStallSpeed } from './rafale.js';
 import * as THREE from 'three';
 const q = new THREE.Quaternion();
 const step = new THREE.Quaternion();
@@ -7,6 +8,7 @@ const up = new THREE.Vector3();
 const right = new THREE.Vector3();
 const levelRight = new THREE.Vector3();
 const levelUp = new THREE.Vector3();
+const pitchAxis = new THREE.Vector3(0, 0, 1);
 const initial = new THREE.Euler(0, 0, 0, 'YZX');
 const clamp = THREE.MathUtils.clamp;
 /** @param {number} a */
@@ -23,10 +25,17 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
     loadAttitude(s);
     const speed = s.speed * 60;
     const authority = clamp(speed / 80, 0, 1);
+    const rafale = s.aircraft === 'rafale';
     if (!s.isAirborne) {
+        const controls = rafale ? controlRafale(s, pitch, roll, 1, dt) : null;
+        const rotation = controls
+            ? (controls.canard -
+                  (controls.leftElevon + controls.rightElevon) / 2) *
+              1.15
+            : pitch * 0.42;
         s.rollAngle = 0;
         s.pitchAngle = clamp(
-            s.pitchAngle + pitch * 0.42 * authority * dt,
+            s.pitchAngle + rotation * authority * dt,
             -0.08,
             0.23
         );
@@ -36,6 +45,12 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
         s.gForce = 1;
         s.elevatorManeuver = false;
     } else {
+        // Integrate the flight path in wind axes. Only the displayed body
+        // attitude includes the Rafale's incidence relative to that path.
+        if (rafale && s.rafale)
+            q.multiply(
+                step.setFromAxisAngle(pitchAxis, -s.rafale.angleOfAttack)
+            );
         forward.set(1, 0, 0).applyQuaternion(q);
         up.set(0, 1, 0).applyQuaternion(q);
         right.set(0, 0, 1).applyQuaternion(q);
@@ -48,6 +63,44 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
         const rollRate = roll
             ? roll * 3 * authority
             : clamp(-wrap(s.rollAngle) * 2.5, -2.4, 2.4) * leveling;
+        const rudderRate =
+            rudder * 0.18 * authority * Math.min(1, 180 / Math.max(1, speed));
+        if (rafale) {
+            const rollInput =
+                roll || clamp(rollRate / Math.max(0.01, 3 * authority), -1, 1);
+            const f = controlRafale(s, pitch, rollInput, horizontal, dt);
+            const load = s.gForce ?? 1;
+            f.pitchRate =
+                f.alphaRate + ((load - up.y) * 9.81) / Math.max(55, speed);
+            rotateAirborne(s, f.rollRate, rudderRate, load, dt);
+            forward.set(1, 0, 0).applyQuaternion(q);
+            // At the top of a vertical climb gravity acts along the path,
+            // leaving no turning moment. Let the stalled jet tip over in
+            // the vertical plane of its last heading instead of hovering.
+            const stallSpeed = rafaleStallSpeed(s.position.y);
+            if (s.speed < stallSpeed && forward.y > 0) {
+                const stall =
+                    1 - THREE.MathUtils.smoothstep(s.speed, 0, stallSpeed);
+                const fallRate = 1.2 * stall * forward.y;
+                levelRight.set(-forward.z, 0, forward.x);
+                if (levelRight.lengthSq() < 1e-8)
+                    levelRight.set(
+                        Math.sin(s.yawAngle),
+                        0,
+                        Math.cos(s.yawAngle)
+                    );
+                levelRight.normalize();
+                f.pitchRate -= fallRate * levelRight.dot(right);
+                q.premultiply(
+                    step.setFromAxisAngle(levelRight, -fallRate * dt)
+                );
+                forward.set(1, 0, 0).applyQuaternion(q);
+            }
+            const direction = { x: forward.x, y: forward.y, z: forward.z };
+            q.multiply(step.setFromAxisAngle(pitchAxis, f.angleOfAttack));
+            readAttitude(s);
+            return direction;
+        }
         const liftAuthority = clamp((speed - 45) / 95, 0, 1);
         const normalG = clamp(
             (horizontal + pitch * (pitch >= 0 ? 8 : 4) * liftAuthority) *
@@ -55,8 +108,6 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
             -3,
             9
         );
-        const rudderRate =
-            rudder * 0.18 * authority * Math.min(1, 180 / Math.max(1, speed));
         rotateAirborne(s, rollRate, rudderRate, normalG, dt);
         s.gForce = normalG;
     }

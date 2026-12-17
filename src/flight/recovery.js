@@ -1,3 +1,4 @@
+import { createRafaleControls } from './rafale.js';
 const KEY = 'open-skies-flight-recovery-v1';
 const MAX_AGE = 10 * 60 * 1000;
 const FIELDS = /** @type {const} */ ([
@@ -33,6 +34,7 @@ export function flightSnapshot(planeState, mission, now = Date.now()) {
         Object.fromEntries(FIELDS.map((field) => [field, planeState[field]]))
     );
     if (planeState.attitude) state.attitude = { ...planeState.attitude };
+    if (planeState.rafale) state.rafale = { ...planeState.rafale };
     return { mission, savedAt: now, state };
 }
 
@@ -85,6 +87,15 @@ export function restoreFlightSnapshot(
         ![attitude.x, attitude.y, attitude.z, attitude.w].every(Number.isFinite)
     )
         return false;
+    const controls = state.rafale;
+    if (controls !== undefined) {
+        if (planeState.aircraft !== 'rafale' || !controls) return false;
+        for (const key of /** @type {(keyof typeof controls)[]} */ (
+            Object.keys(createRafaleControls())
+        ))
+            if (!Number.isFinite(controls[key])) return false;
+        planeState.rafale = { ...controls };
+    } else delete planeState.rafale;
     planeState.position = { ...p };
     Object.assign(
         planeState,

@@ -102,7 +102,7 @@ test('sonic boom creates a bounded audible voice and respects pause, mute and re
     await page.route('**/boom-harness', (route) =>
         route.fulfill({
             contentType: 'text/html',
-            body: '<button>Start</button><div id="settings-dialog"></div>'
+            body: '<button>Start</button><div id="settings-dialog"><div id="deck-systems"></div></div>'
         })
     );
     await page.goto('/boom-harness');

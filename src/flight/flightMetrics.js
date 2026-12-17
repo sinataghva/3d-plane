@@ -1,3 +1,4 @@
+import { rafaleWarningSpeed } from './rafale.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { groundLevel } from '../scenery/geography.js';
 /** @param {string|undefined} aircraft */
@@ -32,6 +33,7 @@ export function getEffectiveStallSpeed(
     stallSpeed = STALL_SPEED,
     flapReduction = FLAP_STALL_REDUCTION
 ) {
+    if (state.aircraft === 'rafale') return rafaleWarningSpeed(state);
     if (usesMetricSpeed(state.aircraft)) return 0.92;
     const wingsLevel = stallSpeed - state.flapDeployment * flapReduction;
     // Coordinated-turn load raises stall speed. Limit it to 2 g for arcade rolls.

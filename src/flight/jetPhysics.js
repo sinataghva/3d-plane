@@ -1,3 +1,9 @@
+import {
+    RAFALE,
+    rafaleBraking,
+    rafaleStallSpeed,
+    rafaleThrustScale
+} from './rafale.js';
 import { jetDrag } from './jetAerodynamics.js';
 import { updateJetAttitude } from './jetAttitude.js';
 import { groundLevel, getGeography } from '../scenery/geography.js';
@@ -7,8 +13,17 @@ const clamp = (
     /** @type {number} */ b
 ) => Math.max(a, Math.min(b, n));
 /** Arcade jet in world meters and seconds; state speed remains meters per 60 Hz tick. */
-export function jetSettings() {
-    return { stallSpeed: 0.92, minTakeoffSpeed: 1.18 };
+const standard = {
+    stallSpeed: 0.92,
+    minTakeoffSpeed: 1.18,
+    maxTouchdownSpeed: 1.9,
+    dryThrust: 10,
+    boostThrust: 7,
+    spoolTime: 1.5
+};
+/** @param {string} [aircraft] */
+export function jetSettings(aircraft) {
+    return aircraft === 'rafale' ? RAFALE : standard;
 }
 /** @param {import('./physics.js').PlaneState} s */
 export function clearAfterburner(s) {
@@ -17,6 +32,13 @@ export function clearAfterburner(s) {
 }
 /** @param {import('./physics.js').PlaneState} s @param {import('./input.js').KeyboardState} k @param {number} dt */
 export function updateJetPhysics(s, k, dt) {
+    const steps =
+        s.aircraft === 'rafale' ? Math.max(1, Math.ceil(dt * 120)) : 1;
+    for (let i = 0; i < steps; i++) stepJet(s, k, dt / steps);
+}
+/** @param {import('./physics.js').PlaneState} s @param {import('./input.js').KeyboardState} k @param {number} dt */
+function stepJet(s, k, dt) {
+    const profile = jetSettings(s.aircraft);
     if (s.isCrashed) {
         clearAfterburner(s);
         return;
@@ -25,10 +47,14 @@ export function updateJetPhysics(s, k, dt) {
     if (k.s) s.thrust = Math.max(0, s.thrust - dt * 0.7);
     s.afterburner = Boolean((k.w || k.boost) && !k.s && s.thrust >= 1);
     s.thrust = s.afterburner ? 1.1 : Math.min(1, s.thrust);
-    s.enginePower =
-        (s.enginePower ?? 0) +
-        (Math.min(s.thrust, 1) - (s.enginePower ?? 0)) *
-            (1 - Math.exp(-dt / 1.5));
+    const power = s.enginePower ?? 0;
+    const powerChange = Math.min(s.thrust, 1) - power;
+    // Let idle and brake commands take effect promptly even after full thrust.
+    const spool =
+        s.aircraft === 'rafale' && powerChange < 0
+            ? RAFALE.spoolDownTime
+            : profile.spoolTime;
+    s.enginePower = power + powerChange * (1 - Math.exp(-dt / spool));
     if (k.brake !== undefined || k.s)
         s.airbrake = Boolean(k.brake || (k.s && s.thrust <= 0));
     const brakeTarget = s.airbrake ? 1 : 0;
@@ -59,29 +85,52 @@ export function updateJetPhysics(s, k, dt) {
         Math.sign(targetGear - extension) *
             Math.min(Math.abs(targetGear - extension), dt / 1.6);
     const gear = s.gearExtension;
-    const braking = s.airbrake
-        ? s.isAirborne
-            ? 0.0006 * speed * speed
-            : 13
-        : 0;
+    const braking = s.rafale
+        ? s.airbrakeExtension * rafaleBraking(speed, s.isAirborne)
+        : s.airbrake
+          ? s.isAirborne
+              ? 0.0006 * speed * speed
+              : 13
+          : 0;
     const drag = jetDrag(speed, {
         gear,
         gForce: s.gForce ?? 1,
         rudder,
-        airborne: s.isAirborne
+        airborne: s.isAirborne,
+        rafale: s.rafale
     });
+    const thrust =
+        profile.dryThrust * s.enginePower +
+        (s.afterburner ? profile.boostThrust : 0);
+    const climb = s.isAirborne ? direction.y : 0;
     const acceleration =
-        10 * s.enginePower +
-        (s.afterburner ? 7 : 0) -
+        thrust * (s.rafale ? rafaleThrustScale(climb, s.position.y) : 1) -
         drag -
         braking -
-        (s.isAirborne ? 9.81 * direction.y : 0);
+        9.81 * climb;
     s.speed = Math.max(0, speed + acceleration * dt) / 60;
-    if (!s.isAirborne && s.speed >= 1.18 && pitch > 0 && s.pitchAngle > 0.055)
+    if (
+        !s.isAirborne &&
+        s.speed >= profile.minTakeoffSpeed &&
+        pitch > 0 &&
+        s.pitchAngle > (s.rafale ? 0.11 : 0.055)
+    ) {
         s.isAirborne = true;
-    s.isStalling = s.isAirborne && s.speed < 0.92;
+        if (s.rafale) {
+            // The nose has already rotated on the runway. Start with a
+            // shallow climbing velocity, independent of the body angle.
+            s.rafale.angleOfAttack = s.pitchAngle - 0.04;
+            direction.x = Math.cos(s.yawAngle) * Math.cos(0.04);
+            direction.z = -Math.sin(s.yawAngle) * Math.cos(0.04);
+            direction.y = Math.sin(0.04);
+        }
+    }
+    s.isStalling =
+        s.isAirborne &&
+        s.speed <
+            (s.rafale ? rafaleStallSpeed(s.position.y) : profile.stallSpeed);
     s.verticalSpeed = s.isAirborne
-        ? direction.y * s.speed - (s.isStalling ? 14 / 60 : 0)
+        ? direction.y * s.speed - (s.isStalling && !s.rafale ? 14 / 60 : 0)
         : 0;
     const old = { ...s.position };
     s.position.x += direction.x * s.speed * 60 * dt;
@@ -95,13 +144,18 @@ export function updateJetPhysics(s, k, dt) {
                 s.verticalSpeed * 60 < -5 ||
                 Math.abs(s.rollAngle) > 0.2 ||
                 s.pitchAngle < -0.12 ||
-                s.speed > 1.9)
+                s.speed > profile.maxTouchdownSpeed)
         ) {
             s.isCrashed = true;
             s.crashReason = s.gearExtension < 0.98 ? 'gear' : 'jet-touchdown';
         }
         s.position.y = ground;
         s.isAirborne = false;
+        if (s.rafale) {
+            s.rafale.angleOfAttack = 0;
+            s.rafale.alphaRate = 0;
+            s.rafale.pitchRate = 0;
+        }
         s.verticalSpeed = 0;
         s.isStalling = false;
     }

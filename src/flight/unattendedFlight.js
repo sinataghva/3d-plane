@@ -13,6 +13,14 @@ export function createUnattendedFlight(state, world) {
                   'YZX'
               )
           );
+    // Hand off velocity along the actual path during a nose-high maneuver.
+    if (state.rafale && state.isAirborne)
+        q.multiply(
+            new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(0, 0, 1),
+                -state.rafale.angleOfAttack
+            )
+        );
     const velocity = new THREE.Vector3(state.speed * 60, 0, 0).applyQuaternion(
         q
     );

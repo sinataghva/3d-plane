@@ -69,7 +69,10 @@ export function getActiveFlightWarning({ planeState, stallSpeed }) {
         return {
             level: 'caution',
             label: 'Low speed',
-            message: 'Add thrust or lower nose'
+            message:
+                planeState.aircraft === 'rafale' && planeState.elevatorManeuver
+                    ? 'Ease the stick and add thrust'
+                    : 'Add thrust or lower nose'
         };
     }
 

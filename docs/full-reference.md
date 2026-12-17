@@ -27,6 +27,39 @@ The Rafale starts at Le Bourget while eight Alpha Jets fly a tricolour display n
 
 The airport map includes Le Bourget, CDG and Orly. For a sightseeing route, fly southwest past Sacré-Cœur, follow the Seine past Notre-Dame and the Eiffel Tower, then continue toward Versailles. [Map bounds and credits](../data/paris/README.md)
 
+### Rafale C handling
+
+In the simulator, start rotating at **230 km/h**. Retract the gear after liftoff.
+With the gear up and afterburner held, the Rafale accelerates from 300 to
+700 km/h in about 5.6 seconds in level flight and tops out near Mach 1.8.
+A dive can carry it faster. Leaving the gear down adds drag above 324 km/h
+and limits level flight with afterburner to about 540 km/h near sea level.
+Above 3,000 m, thrust and lift gradually fade.
+Steep climbs trade speed for altitude, even with afterburner. Enter a vertical
+climb with speed to spare and ease the nose down before the stall warning.
+If you hold the climb too long, the nose drops as the jet loses airspeed.
+
+Pulling the stick requests a load of up to 9 G. The flight computer moves the
+canards and elevons together to control pitch and trims them as airspeed changes.
+Release the stick after a pull and watch the canards briefly reverse to damp
+the motion. Centering the stick won't automatically end a climb or descent.
+The Rafale carries more speed through a 5 G turn than the Mirage, but a
+sustained 9 G pull bleeds speed even with afterburner. If **Low speed**
+appears in a banked turn, ease the pull and add thrust.
+
+On approach, extend the gear, keep the wings level and aim for **210–220 km/h**.
+The nose can point above the horizon while you descend. Check vertical speed
+and ease the descent below **5 m/s** before touchdown. Near sea level, the
+wing cannot support level flight below about 173 km/h. Lower the nose and
+add power to recover. The airbrake deploys progressively. On the runway,
+allow about 430 m to stop from 212 km/h at idle with full braking.
+
+These are arcade settings. The design draws on [Dassault's published performance](https://www.dassault-aviation.com/en/defense/rafale/specifications-and-performance-data/)
+and [its description of active canards](https://www.icas.org/media/pdf/ICAS%20Congress%20General%20Lectures/2010/ICAS-2010-0.6_Hironde%20paper.pdf).
+For automation, `getState().plane.rafale` exposes the flight computer after
+the first physics step. Angles are in radians and angular rates in radians
+per second. Compare `requestedG` with `plane.gForce` for the actual load.
+
 ### Luxeuil Mirage 2000-5F
 
 The single-seat exterior has the [Mirage 2000's published length and span](https://www.dassault-aviation.com/fr/defense/soutien-militaire/avions-soutenus/mirage-2000/).

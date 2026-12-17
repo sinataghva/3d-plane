@@ -10,8 +10,8 @@ import { createInputController } from './input.js';
 import { createFlightAutomation } from '../automation/automation.js';
 const physics = createPlanePhysics();
 const wrap = (/** @type {number} */ a) => Math.atan2(Math.sin(a), Math.cos(a));
-function flight() {
-    const s = createPlaneState('mirage');
+function flight(aircraft = 'mirage') {
+    const s = createPlaneState(aircraft);
     Object.assign(s, {
         isAirborne: true,
         speed: 4,
@@ -56,53 +56,59 @@ test('elevator bends the banked flight path and high-G turns spend energy', () =
     expect(pull.speed).toBeLessThan(coast.speed - 0.2);
     expect(pull.isCrashed).toBe(false);
 });
-test('continuous roll passes inverted and completes 360 degrees, then recovers on release', () => {
-    const s = flight(),
-        k = createInputController().state;
-    k.stickRoll = 1;
-    let traveled = 0,
-        inverted = false;
-    for (let i = 0; i < 180; i++) {
-        const before = s.rollAngle;
-        tick(s, k);
-        traveled += wrap(s.rollAngle - before);
-        if (Math.abs(s.rollAngle) > 3) inverted = true;
+test.each(['mirage', 'rafale'])(
+    '%s continuous roll passes inverted and completes 360 degrees, then recovers on release',
+    (aircraft) => {
+        const s = flight(aircraft),
+            k = createInputController().state;
+        k.stickRoll = 1;
+        let traveled = 0,
+            inverted = false;
+        for (let i = 0; i < 180; i++) {
+            const before = s.rollAngle;
+            tick(s, k);
+            traveled += wrap(s.rollAngle - before);
+            if (Math.abs(s.rollAngle) > 3) inverted = true;
+        }
+        expect(inverted).toBe(true);
+        expect(traveled).toBeGreaterThan(2 * Math.PI);
+        k.stickRoll = 0;
+        for (let i = 0; i < 240; i++) tick(s, k);
+        expect(Math.abs(s.rollAngle)).toBeLessThan(0.02);
     }
-    expect(inverted).toBe(true);
-    expect(traveled).toBeGreaterThan(2 * Math.PI);
-    k.stickRoll = 0;
-    for (let i = 0; i < 240; i++) tick(s, k);
-    expect(Math.abs(s.rollAngle)).toBeLessThan(0.02);
-});
-test('held elevator completes a loop through vertical and inverted orientations', () => {
-    const s = flight(),
-        k = createInputController().state;
-    k.stickPitch = 1;
-    k.boost = true;
-    const forward = new THREE.Vector3();
-    let traveled = 0,
-        previous = 0,
-        vertical = false;
-    for (let i = 0; i < 2400 && traveled < Math.PI * 2; i++) {
+);
+test.each(['mirage', 'rafale'])(
+    '%s held elevator completes a loop through vertical and inverted orientations',
+    (aircraft) => {
+        const s = flight(aircraft),
+            k = createInputController().state;
+        k.stickPitch = 1;
+        k.boost = true;
+        const forward = new THREE.Vector3();
+        let traveled = 0,
+            previous = 0,
+            vertical = false;
+        for (let i = 0; i < 2400 && traveled < Math.PI * 2; i++) {
+            tick(s, k);
+            const q = s.attitude;
+            expect(q).toBeDefined();
+            if (!q) throw new Error('Missing attitude');
+            const orientation = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+            expect(orientation.length()).toBeCloseTo(1, 8);
+            forward.set(1, 0, 0).applyQuaternion(orientation);
+            const angle = Math.atan2(forward.y, forward.z);
+            traveled += wrap(angle - previous);
+            previous = angle;
+            if (Math.abs(forward.y) > 0.995) vertical = true;
+        }
+        expect(vertical).toBe(true);
+        expect(traveled).toBeGreaterThanOrEqual(2 * Math.PI);
+        expect(s.isCrashed).toBe(false);
+        k.stickPitch = 0;
         tick(s, k);
-        const q = s.attitude;
-        expect(q).toBeDefined();
-        if (!q) throw new Error('Missing attitude');
-        const orientation = new THREE.Quaternion(q.x, q.y, q.z, q.w);
-        expect(orientation.length()).toBeCloseTo(1, 8);
-        forward.set(1, 0, 0).applyQuaternion(orientation);
-        const angle = Math.atan2(forward.y, forward.z);
-        traveled += wrap(angle - previous);
-        previous = angle;
-        if (Math.abs(forward.y) > 0.995) vertical = true;
+        expect(s.elevatorManeuver).toBe(false);
     }
-    expect(vertical).toBe(true);
-    expect(traveled).toBeGreaterThanOrEqual(2 * Math.PI);
-    expect(s.isCrashed).toBe(false);
-    k.stickPitch = 0;
-    tick(s, k);
-    expect(s.elevatorManeuver).toBe(false);
-});
+);
 test('rudder has useful yaw authority and inverted neutral controls recover', () => {
     const s = flight(),
         k = createInputController().state;

@@ -109,6 +109,14 @@ export function updateMirage(airplane, state, input, time, delta = Infinity) {
             parts.rudder.userData.deflection
         );
     }
+    // The flight computer already rate-limits the moving surfaces.
+    if (state.rafale) {
+        for (const canard of parts.canards)
+            canard.rotation.z = state.rafale.canard;
+        parts.elevons[0].rotation.z = state.rafale.leftElevon;
+        parts.elevons[1].rotation.z = state.rafale.rightElevon;
+        return;
+    }
     for (const canard of parts.canards || [])
         canard.rotation.z = THREE.MathUtils.lerp(
             canard.rotation.z,

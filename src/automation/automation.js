@@ -83,6 +83,7 @@ export function createFlightAutomation({ planeState, advance, reset, render }) {
                       }
                   }
                 : {}),
+            ...(planeState.rafale ? { rafale: { ...planeState.rafale } } : {}),
             ...(planeState.attitude
                 ? { attitude: { ...planeState.attitude } }
                 : {})

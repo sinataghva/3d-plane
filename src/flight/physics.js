@@ -33,6 +33,7 @@ import {
  *
  * @typedef {object} PlaneState
  * @property {{x:number,y:number,z:number,w:number}} [attitude]
+ * @property {ReturnType<typeof import('./rafale.js').createRafaleControls>} [rafale]
  * @property {{remaining:number,reloadSeconds:number,active:number,prediction:{x:number,y:number,z:number,kind:string}|null}} [bombs]
  * @property {boolean} [elevatorManeuver]
  * @property {number} [airbrakeExtension]
@@ -161,6 +162,7 @@ export function createPlaneState(aircraft = 'cessna') {
 export function resetPlaneState(planeState) {
     const nextState = createPlaneState(planeState.aircraft);
     delete planeState.attitude;
+    delete planeState.rafale;
     planeState.elevatorManeuver = false;
     planeState.gearExtension = 1;
     planeState.airbrakeExtension = 0;

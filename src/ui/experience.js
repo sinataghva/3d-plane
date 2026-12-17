@@ -1,3 +1,4 @@
+import { RAFALE } from '../flight/rafale.js';
 import { bindMenuSounds } from '../audio/menuAudio.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { isEditableTarget } from '../flight/input.js';
@@ -47,7 +48,7 @@ export function describeTouchdown(before, after) {
     if (after.crashReason === 'gear')
         return 'Gear-up touchdown. Extend the landing gear before landing.';
     if (after.crashReason === 'jet-touchdown')
-        return 'Landing limits exceeded. Approach at 260–340 km/h, wings level, with gear down and less than 5 m/s descent.';
+        return `Landing limits exceeded. Approach at ${after.aircraft === 'rafale' ? RAFALE.approach : '260–340 km/h'}, wings level, with gear down and less than 5 m/s descent.`;
     const sink = Math.max(0, -getVerticalSpeed(before) * 60);
     if (after.crashReason === 'water')
         return isJet(after.aircraft)
@@ -183,6 +184,7 @@ export function createExperience({
         document.getElementById('touch-throttle')
     );
     const jet = isJet(planeState.aircraft);
+    const rafale = planeState.aircraft === 'rafale';
     const world = getGeography();
     const waypoints = jet && world ? jetWaypoints(world) : [];
     let waypoint = 0;
@@ -368,13 +370,15 @@ export function createExperience({
             );
             let hint;
             if (guide.value === 'landing') {
-                hint = `Airfield ${distance} m away. Return whenever you like. Align with the runway, ease thrust, and keep wings level during a gentle descent.`;
+                hint = `Airfield ${distance} m away. ${rafale ? `Approach at ${RAFALE.approach} with gear down.` : 'Return whenever you like.'} Align with the runway, ease thrust, and keep wings level during a gentle descent.`;
             } else if (!planeState.isAirborne) {
                 hint = completed
                     ? 'Circuit complete. Keep exploring or select another guide.'
-                    : isJet(planeState.aircraft)
-                      ? 'Set full thrust; hold W for afterburner. At 260 km/h gently pitch up, then retract gear (G). Mobile: full slider + hold boost.'
-                      : 'Set full thrust, build speed to 100 km/h, then gently pitch up (↓ or pull the stick).';
+                    : rafale
+                      ? 'Use full thrust. At 230 km/h gently pitch up, then retract the gear (G). The canards trim automatically.'
+                      : jet
+                        ? 'Set full thrust; hold W for afterburner. At 260 km/h gently pitch up, then retract gear (G). Mobile: full slider + hold boost.'
+                        : 'Set full thrust, build speed to 100 km/h, then gently pitch up (↓ or pull the stick).';
             } else if (guide.value === 'takeoff') {
                 hint =
                     'You’re flying! Ease pitch as you climb. Bank to turn; release to level your wings. Explore as long as you like.';
@@ -400,7 +404,7 @@ export function createExperience({
                     : 0;
                 hint = target
                     ? `Optional circuit: climb above 150 m AGL; slow to about 400 km/h for turns. ${waypoint + 1}/4 ${target.name} · heading ${Math.round(heading)}° · ${(Math.hypot(target.x - planeState.position.x, target.z - planeState.position.z) / 1000).toFixed(1)} km. Waypoints shown on map; explore freely.`
-                    : 'Waypoints complete. Return in your takeoff direction. Gear down, airbrake as needed, approach at 260–340 km/h and descend gently. No time limit.';
+                    : `Waypoints complete. Return in your takeoff direction. Gear down, airbrake as needed, approach at ${rafale ? RAFALE.approach : '260–340 km/h'} and descend gently. No time limit.`;
             }
             if (message.textContent !== hint) message.textContent = hint;
         }
