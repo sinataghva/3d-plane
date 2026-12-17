@@ -72,7 +72,11 @@ In chase view on a phone, the throttle and aircraft action sit on the left. The 
 
 Turn on **Music** beside **Sound** in the flight picker. Selecting another flight crossfades to its theme. Press **Play** and the same music continues through loading and into the cockpit. Music starts off and your choice is saved on this device. On a return visit, select a flight or tap the menu to let your browser start audio.
 
-Tehran opens with the F-4 theme and Paris with the Rafale theme. Press **F** in flight to switch aircraft. The music crossfades over one bar on the next downbeat once the new theme is ready. Golden Crown plays all eight lines of the Imperial Anthem instrumentally, even during a break or roll.
+Tehran opens with Iranian style music and Paris with the Rafale theme. Press **F** in flight to switch aircraft. The music crossfades over one bar on the next downbeat once the new theme is ready.
+
+When you lead Golden Crown in steady formation, the music can transition into the Iranian Imperial Anthem. The instrumental melody continues through all eight lines, even during a break or roll.
+
+When you lead the Patrouille de France in steady formation, Tricolore can transition into La Marseillaise. The full first verse and refrain play through, even during Éclatement.
 
 In **Flight deck → Systems**, use **Music level** and **Engine level** to balance the score against the aircraft. The **Music** switch here and in the picker controls the same setting. Volume and mute control the whole mix.
 
