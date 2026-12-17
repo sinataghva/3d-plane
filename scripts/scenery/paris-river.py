@@ -58,12 +58,27 @@ def terrain_cut():
 
 
 def mapped_objects():
-    boats, decks = [], []
+    boats, decks, transit, tracks = [], [], [], {}
     source = Path('data/paris/cache/ile-de-france.osm.pbf')
     ways = (osmium.FileProcessor(source).with_locations()
             .with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
-            .with_filter(osmium.filter.KeyFilter('building', 'man_made')))
+            .with_filter(osmium.filter.KeyFilter('building', 'man_made', 'bridge')))
     for way in ways:
+        # The regional rail layer deliberately excludes Métro and tramways.
+        # Only take exposed, elevated ways here, never subway tunnels.
+        mode = way.tags.get('railway')
+        if (mode in ('rail', 'subway', 'tram', 'light_rail') and way.tags.get('bridge', 'no') != 'no'
+                and way.tags.get('location') != 'underground'
+                and all(way.tags.get(tag, 'no') == 'no' for tag in ('tunnel', 'covered'))
+                and len(way.nodes) >= 2):
+            line = geo.LineString([((p.lon-lon)*mx, (lat-p.lat)*111320) for p in way.nodes])
+            if river.intersects(line):
+                if mode == 'rail':
+                    # The 4 m regional simplification can move the rails
+                    # outside the deck on a curve. Keep the finer centreline.
+                    tracks[f'w{way.id}'] = line.simplify(0.18)
+                else:
+                    transit.append((mode, line))
         vessel = set(way.tags.get('building', '').split(';')) & {'boat', 'riverboat', 'houseboat', 'barge', 'ship'}
         if not vessel and way.tags.get('man_made') != 'bridge':
             continue
@@ -77,7 +92,7 @@ def mapped_objects():
             boats.append(f'w{way.id}-0')
         else:
             decks.append((way.id, poly))
-    return boats, decks
+    return boats, decks, transit, tracks
 
 
 def sections(deck):
@@ -102,8 +117,8 @@ def sections(deck):
     return out
 
 
-def crossings(decks):
-    roads = [(f, geo.LineString(f['points'])) for f in data['features']
+def crossings(decks, transit, tracks):
+    roads = [(f, tracks[f['id']] if f['id'] in tracks else geo.LineString(f['points'])) for f in data['features']
              if f['kind'] in ('road', 'rail') and f['line'] and f.get('bridge','no') != 'no']
     roads = [(f, line) for f, line in roads if river.intersects(line)]
     cover = geo.union_all([poly for _, poly in decks]).buffer(3)
@@ -116,19 +131,37 @@ def crossings(decks):
         if deck.area < 30:
             continue
         near = deck.buffer(2)
-        paths = [f for f, line in roads if near.intersection(line).length > 2]
-        kind = 'road' if any(f['kind']=='road' for f in paths) else 'rail' if paths else 'foot'
+        paths = [(f, line) for f, line in roads if near.intersection(line).length > 2
+                 and (not isinstance(ident, str) or f['id'] == ident)]
+        # Keep distinct track alignments. A parallel road or a crossing
+        # footpath must not turn a rail-only span into an asphalt deck.
+        crossing = [(f['kind'], line) for f, line in paths]
+        crossing += [(mode, line) for mode, line in transit if near.intersection(line).length > 8]
+        has_tracks = any(mode != 'road' for mode, _ in crossing)
+        road = any(mode == 'road' for mode, _ in crossing)
+        kind = ('mixed' if road else 'rail') if has_tracks else ('road' if road else 'foot')
+        # Preserve bank connections for mainline tracks. Longer Métro ways
+        # can span several neighbourhoods, so clip them to the deck here.
+        alignments = []
+        for mode, line in crossing:
+            if mode == 'road':
+                continue
+            portion = line if mode == 'rail' else line.intersection(near)
+            for segment in geo.get_parts(portion):
+                if segment.length > 1:
+                    alignments.append([[round(x, 2), round(z, 2)] for x, z in segment.coords])
+
         for part in polygons(deck):
             path = sections(part)
             if len(path) < 2:
                 continue
-            spans.append([str(ident), kind, path])
-            replaced.update(f['id'] for f in paths)
+            spans.append([str(ident), kind, path] + ([alignments] if alignments else []))
+            replaced.update(f['id'] for f, _ in paths)
     return spans, sorted(replaced)
 
 
-boats, decks = mapped_objects()
-spans, replaced = crossings(decks)
+boats, decks, transit, tracks = mapped_objects()
+spans, replaced = crossings(decks, transit, tracks)
 result = dict(id=data['centralSeine']['id'], ids=[f['id'] for f in sources],
               rings=rings(river), cut=list(terrain_cut()), boats=boats,
               spans=spans, replaced=replaced)

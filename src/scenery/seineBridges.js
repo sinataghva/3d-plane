@@ -1,8 +1,9 @@
+import { elevatedMetro, railDeck } from './parisRailBridges.js';
 import { createBridgeLandmark } from './parisBridgeLandmarks.js';
 import * as THREE from 'three';
 
-/** @typedef {[string,'road'|'rail'|'foot',number[][]]} Span */
-/** @typedef {{x:number,z:number,y:number,nx:number,nz:number,w:number,depth:number, pier:boolean}} Section */
+/** @typedef {[string,'road'|'rail'|'foot'|'mixed',number[][],number[][][]?]} Span */
+/** @typedef {{x:number,z:number,y:number,nx:number,nz:number,w:number,depth:number, pier:boolean,arch:number}} Section */
 
 /** Mapped centre positions and widths, with approximate clearances and pier spacing.
  * @param {Span[]} spans @param {(x:number,z:number)=>number} upper
@@ -20,6 +21,7 @@ export function createSeineBridges(spans, upper, water) {
     const index = new Map();
     const stone = new THREE.Color(0xb9ac97),
         trim = new THREE.Color(0xd0c8b7),
+        ballast = new THREE.Color(0x655e54),
         road = new THREE.Color(0x747474),
         steel = new THREE.Color(0x495751),
         walk = new THREE.Color(0xa69f94),
@@ -34,7 +36,18 @@ export function createSeineBridges(spans, upper, water) {
     }
     /** @type {NonNullable<ReturnType<typeof createBridgeLandmark>>[]} */
     const landmarks = [];
-    for (const [id, kind, path] of spans) {
+    /** @type {ReturnType<typeof railDeck>[]} */
+    const tracks = [];
+    for (const [id, kind, path, lines] of spans) {
+        const street = kind === 'road' || kind === 'mixed';
+        const bercy = id === '183625692';
+        const rouelle = id === '623828794';
+        if (id === '62380199' || bercy) {
+            const metro = elevatedMetro(!bercy, upper, material);
+            group.add(metro.group);
+            landmarks.push(metro);
+            if (!bercy) continue;
+        }
         const landmark = createBridgeLandmark(id, upper, material);
         if (landmark) {
             group.add(landmark.group);
@@ -65,7 +78,7 @@ export function createSeineBridges(spans, upper, water) {
         const bays = Math.max(1, Math.round(length / 53));
         const start = upper(path[0][0], path[0][1]),
             end = upper(path[last][0], path[last][1]);
-        const masonry = kind === 'road' && length < 280;
+        const masonry = street && length < 280;
         const sections = path.map(([x, z, width], i) => {
             const a = path[Math.max(0, i - 1)],
                 b = path[Math.min(last, i + 1)];
@@ -88,10 +101,11 @@ export function createSeineBridges(spans, upper, water) {
                 ) +
                 (length > 300 ? 7 : 4.6) * rise;
             const phase = (i * bays) / last;
-            const pier =
-                i > 0 &&
-                i < last &&
-                Math.round((Math.round(phase) * last) / bays) === i;
+            const pier = rouelle
+                ? [6, 11, 16, 19, 28, 33].includes(i)
+                : i > 0 &&
+                  i < last &&
+                  Math.round((Math.round(phase) * last) / bays) === i;
             return {
                 x,
                 z,
@@ -102,9 +116,18 @@ export function createSeineBridges(spans, upper, water) {
                 depth: masonry
                     ? 3.7 - 2.55 * (2 * (phase - Math.round(phase))) ** 2
                     : 1.55,
+                arch:
+                    rouelle && i >= 19 && i <= 28
+                        ? 36 * ((i - 19) / 9) * (1 - (i - 19) / 9)
+                        : 0,
                 pier
             };
         });
+        if (lines && !bercy) {
+            const rails = railDeck(id, lines, sections, upper, material);
+            tracks.push(rails);
+            group.add(rails.group);
+        }
         for (let i = 1; i <= last; i++) {
             const a = sections[i - 1],
                 b = sections[i];
@@ -133,7 +156,7 @@ export function createSeineBridges(spans, upper, water) {
                     point(b, r * b.w, h),
                     point(b, l * b.w, h)
                 );
-            strip(kind === 'foot' ? walk : road, -1, 1, 0);
+            strip(kind === 'foot' ? walk : street ? road : ballast, -1, 1, 0);
             quad(
                 under,
                 point(a, -a.w, -a.depth),
@@ -152,9 +175,8 @@ export function createSeineBridges(spans, upper, water) {
                     point(b, v, 0),
                     point(b, v, -b.depth)
                 );
-                if (kind === 'road') strip(walk, sign * 0.77, sign, 0.08);
-                if (kind === 'rail')
-                    strip(trim, sign * 0.38, sign * 0.42, 0.06);
+                if (street) strip(walk, sign * 0.77, sign, 0.08);
+
                 quad(
                     trim,
                     point(a, u, 0),
@@ -224,6 +246,7 @@ export function createSeineBridges(spans, upper, water) {
         /** @param {{x:number,y:number,z:number}} camera @param {string} quality */
         update(camera, quality) {
             for (const l of landmarks) l.update(camera, quality);
+            for (const l of tracks) l.update(camera, quality);
         },
         /** @param {number} x @param {number} z @param {number} y @param {number} clearance */
         contains(x, z, y, clearance) {
@@ -243,7 +266,19 @@ export function createSeineBridges(spans, upper, water) {
                     1
                 );
                 const h = THREE.MathUtils.lerp(a.y, b.y, t);
-                if (y > h + 1.05 + clearance) continue;
+                if (y > h + 1.05 + clearance) {
+                    const arch = THREE.MathUtils.lerp(a.arch, b.arch, t);
+                    if (
+                        arch > 0 &&
+                        y <= h + arch + 1.6 + clearance &&
+                        Math.abs(
+                            Math.hypot(x - a.x - t * dx, z - a.z - t * dz) - 5.3
+                        ) <
+                            0.8 + clearance
+                    )
+                        return true;
+                    continue;
+                }
                 const r = THREE.MathUtils.lerp(a.w, b.w, t);
                 if (
                     Math.hypot(x - a.x - t * dx, z - a.z - t * dz) >

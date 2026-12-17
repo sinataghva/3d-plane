@@ -186,7 +186,14 @@ describe('Paris regional scenery', () => {
     it('replaces mapped shells and fades details without dropping silhouettes', () => {
         // Saint-Gobain, D2 and several château outbuildings only occur
         // in the streamed neighbourhood tiles.
-        const ids = mappedBuildings(['12-10', '21-13', '21-14', '6-16']);
+        const ids = mappedBuildings([
+            '12-10',
+            '21-13',
+            '21-14',
+            '6-16',
+            '17-11',
+            '18-14'
+        ]);
         const paint = new MeshLambertMaterial();
         for (const entry of architecture) {
             const l = parisLandmarks(world.data).find((l) => l.id === entry.id);

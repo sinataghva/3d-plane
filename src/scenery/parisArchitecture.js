@@ -1,3 +1,4 @@
+import { isStation, station, stationContains } from './parisStations.js';
 import { vincennes, versailles, chateauContains } from './parisChateaux.js';
 import { tower, towerContains } from './parisTowers.js';
 import { arena, parc, venueContains } from './parisVenues.js';
@@ -18,6 +19,90 @@ import { chaillotContains, trocadero } from './chaillot.js';
 // Metres east and south of the Paris map origin. Dimensions include roof
 // ornaments. Each source is replaced in both the skyline and local stream.
 export const architecture = [
+    site(
+        'gare-nord',
+        'Gare du Nord',
+        2224,
+        -1223,
+        -0.3,
+        250,
+        400,
+        34,
+        'w63195471-0',
+        ['w63197091-0', 'w1308836762-0', 'w401355354-0']
+    ),
+    site(
+        'gare-est',
+        'Gare de l’Est',
+        2518,
+        -776,
+        -0.375,
+        210,
+        610,
+        33,
+        'w280670907-0',
+        ['w336983051-0', 'w336983052-0', 'w336983053-0', 'w336983054-0']
+    ),
+    site(
+        'saint-lazare',
+        'Gare Saint-Lazare',
+        8,
+        -779,
+        0.24,
+        310,
+        310,
+        25,
+        'w727994377-0',
+        []
+    ),
+    site(
+        'gare-montparnasse',
+        'Gare Montparnasse',
+        -449,
+        3361,
+        2.483,
+        250,
+        420,
+        26,
+        'w80292544-0',
+        ['w400154236-0', 'w29402542-0', 'w933878568-0']
+    ),
+    site(
+        'gare-lyon',
+        'Gare de Lyon',
+        3645,
+        2819,
+        -2.246,
+        250,
+        540,
+        67,
+        'w1161318094-0',
+        ['w115948339-0', 'w115948491-0', 'w78158733-0']
+    ),
+    site(
+        'austerlitz',
+        'Gare d’Austerlitz',
+        3014,
+        3144,
+        -2.684,
+        140,
+        500,
+        30,
+        'w62380197-0',
+        []
+    ),
+    site(
+        'gare-bercy',
+        'Gare de Paris-Bercy',
+        4361,
+        3517,
+        -2.128,
+        105,
+        330,
+        10,
+        'w468790339-0',
+        ['w120169326-0', 'w120169333-0', 'w120169335-0']
+    ),
     site(
         'chaillot',
         'Palais de Chaillot',
@@ -504,6 +589,7 @@ const foundations = new Map([
 ]);
 /** @param {string} id @param {number} x @param {number} y @param {number} z */
 export function architectureContains(id, x, y, z) {
+    if (isStation(id)) return stationContains(id, x, y, z);
     if (y < (foundations.get(id) ?? 0)) return false;
     switch (id) {
         case 'areva':
@@ -1458,6 +1544,13 @@ function opera(base, mid, near) {
 }
 /** @type {Record<string,(base:Batch,mid:Batch,near:Batch,ground:Ground)=>void>} */
 const models = {
+    'gare-nord': station('gare-nord'),
+    'gare-est': station('gare-est'),
+    'saint-lazare': station('saint-lazare'),
+    'gare-montparnasse': station('gare-montparnasse'),
+    'gare-lyon': station('gare-lyon'),
+    austerlitz: station('austerlitz'),
+    'gare-bercy': station('gare-bercy'),
     arena,
     parc,
     bnf: library,

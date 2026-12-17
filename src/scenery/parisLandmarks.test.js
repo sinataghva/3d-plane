@@ -114,6 +114,13 @@ it('keeps new landmark volumes aligned with their rotated sites', () => {
     // Local east, height above centre, local south. Each site has both
     // a solid probe and a clearance probe within the original bounding box.
     for (const [id, solid, open] of /** @type {const} */ ([
+        ['gare-nord', [0, 26, 0], [61, 25, 0]],
+        ['gare-est', [61, 26, 29], [0, 26, 29]],
+        ['saint-lazare', [-6, 24, 88], [48, 24, 88]],
+        ['gare-montparnasse', [0, 10, 0], [0, 14, 30]],
+        ['gare-lyon', [85, 59, 108], [51, 59, 108]],
+        ['austerlitz', [11, 29, 30], [-26, 9, 82]],
+        ['gare-bercy', [31, 7, 0], [-13, 7, 0]],
         ['chaillot', [48, 20, 8], [0, 10, 8]],
         ['grand-palais', [38, 38, 0], [75, 35, 75]],
         ['petit-palais', [-31, 31, 2], [0, 6, 2]],

@@ -37,6 +37,20 @@ The Seine follows its mapped banks and islands. The game uses a nominal 27.92 m 
 
 ## Landmarks and airport scenery
 
+The [station models](../../src/scenery/parisStations.js) replace the mapped
+buildings at Gare du Nord, Gare de l’Est, Saint-Lazare, Montparnasse, Lyon,
+Austerlitz and Bercy. The halls and platform canopies follow the axes of the
+cached tracks. Roof profiles, platform lengths and contact volumes are
+simplified for flight.
+
+The river importer preserves track centrelines on rail and mixed-use decks.
+It reads elevated Métro and tram crossings separately, excluding underground,
+tunnelled and covered ways. The [rail bridge models](../../src/scenery/parisRailBridges.js)
+include the [Line 5 approach through Austerlitz](https://www.ratp.fr/decouvrir/patrimoine/histoire-station-gare-austerlitz),
+the [Line 6 viaduct at Bercy](https://www.ratp.fr/decouvrir/patrimoine/le-metro-aerien)
+and the [metal arch at Pont Rouelle](https://www.afgc.asso.fr/history-heritage/pont-rouelle-a-paris/).
+The game draws the tracks locally and fades the rails and sleepers with distance.
+
 The Eiffel Tower, Arc de Triomphe, Sacré-Cœur, Les Invalides, Notre-Dame, Grande Arche, Arc de Triomphe du Carrousel, Louvre pyramid and Le Bourget museum frontage are original procedural models. The city models replace identified OSM footprints where appropriate. Versailles uses its surveyed palace outline, the gardens and the Grand Canal. Orly and Charles de Gaulle use mapped terminal and runway geometry. The museum and spectator flags are a stylized show setting. The tower uses the [Eiffel Tower operator’s published dimensions](https://www.toureiffel.paris/fr/le-monument/chiffres-cle). The courtyard, long wings and gilded dome at Les Invalides follow the [Musée de l’Armée’s architectural guide](https://www.musee-armee.fr/fileadmin/user_upload/Documents/Support-Visite-Fiches-Presentation/MA_fp-eglise-royale.pdf). The frontage takes inspiration from [the museum’s description of its Art Deco terminal](https://www.museeairespace.fr/wp-content/uploads/sites/2/2016/07/dossier-presse-aerogare-museeairespace-130531.pdf).
 
 The glass pyramid and its three smaller neighbours follow their mapped footprints between the fountain basins. The Grande Arche faces the Arc de Triomphe along the game’s historic axis. The Arc du Carrousel has an enlarged central opening for the playable aircraft. Its three arches, pink columns and rooftop quadriga follow the [Louvre’s architectural description](https://www.louvre.fr/en/support-the-louvre/become-a-patron/the-campaigns/arc-de-triomphe-du-carrousel).

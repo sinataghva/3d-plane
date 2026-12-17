@@ -219,3 +219,66 @@ test('all twelve Pont Neuf vaults agree with collision at their crowns and piers
         }
     }
 });
+
+test('Seine decks retain mainline, elevated Métro and shared road alignments', () => {
+    const spans = new Map(
+        cut.spans.map(([id, kind, , lines]) => [id, { kind, lines }])
+    );
+    for (const [id, count] of [
+        ['623828794', 2],
+        ['627329584', 10],
+        ['412987860', 2],
+        ['w1537312630', 1]
+    ]) {
+        expect(spans.get(id).kind).toBe('rail');
+        expect(spans.get(id).lines).toHaveLength(count);
+    }
+    expect(spans.get('62380199').kind).toBe('rail');
+    for (const id of ['183602168', '183625692', '183627223'])
+        expect(spans.get(id).kind).toBe('mixed');
+    expect(spans.get('183600056').kind).toBe('road');
+    for (const { kind, lines } of spans.values()) {
+        expect(Boolean(lines?.length)).toBe(
+            kind === 'mixed' || kind === 'rail'
+        );
+    }
+});
+
+test('Austerlitz suspends the tracks above open water and Bercy separates both decks', () => {
+    const hit = (x, z, y) => q.bridges.contains(x, z, y, 0);
+    // Flat test ground at 36 m. Probe the centre of the Line 5 arch.
+    expect(hit(3137.5, 2946, 36)).toBe(false);
+    expect(hit(3137.5, 2946, 49.5)).toBe(true);
+    expect(hit(3137.5, 2946, 58)).toBe(false);
+    expect(hit(3137.5, 2946, 69.5)).toBe(true);
+    expect(hit(3656, 3554, 40)).toBe(true);
+    expect(hit(3656, 3554, 46)).toBe(false);
+    expect(hit(3656, 3554, 51)).toBe(true);
+    expect(hit(-3136, 1951, 50)).toBe(true);
+    expect(hit(-3136, 1951, 35)).toBe(false);
+});
+
+test('rail detail fades without dropping the track bed', () => {
+    for (const name of [
+        'Pont Rouelle',
+        'Viaduc d’Austerlitz',
+        'Pont de Bercy · Ligne 6',
+        'Rail deck 627329584'
+    ]) {
+        const m = q.bridges.mesh.getObjectByName(name);
+        const [base, rails, sleepers] = m.children;
+        for (const mesh of m.children) {
+            const positions = mesh.geometry.attributes.position;
+            expect(positions.count).toBeGreaterThan(0);
+            expect(positions.array.every(Number.isFinite)).toBe(true);
+        }
+        q.bridges.update(m.position, 'high');
+        expect(sleepers.material.opacity).toBe(1);
+        q.bridges.update(
+            m.position.clone().add(new THREE.Vector3(3500, 0, 0)),
+            'low'
+        );
+        expect(base.visible).toBe(true);
+        expect(rails.visible || sleepers.visible).toBe(false);
+    }
+});
