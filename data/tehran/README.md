@@ -86,9 +86,9 @@ hangar styling; other airfield buildings retain civilian styling.
 
 ## Landmarks, navigation and traffic
 
-Eight stylized procedural landmarks appear at mapped locations: Azadi Tower,
+The original eight landmarks include Azadi Tower,
 Milad Tower, Golestan Palace, Tabiat Bridge, Saadabad's White Palace, Niavaran
-Palace, the University of Tehran gate and Azadi Stadium. Gold full-map/minimap
+Palace, the University of Tehran gate and Azadi Stadium. The expanded civic district includes the National Garden Gate, Shahrbani Palace and Foreign Affairs Building No. 2. Gold full-map/minimap
 markers identify them. The Saadabad model represents the White Palace, not a
 detailed reconstruction of every building in the estate. An approximate distant
 Alborz skyline includes Damavand. The Tehran card shows the F-4 at Azadi Tower. Selecting it reveals the
@@ -211,3 +211,11 @@ python3 scripts/scenery/structure-access.py
 The merged `cache/osm.json.gz` is an ignored intermediate that can be regenerated
 offline from the preserved sources. Vite packages the processed JSON under
 `/3d-plane/data/tehran/`.
+
+## Civic districts and railway
+
+See the [regional supplement](../README.md#regional-trees-land-cover-and-trains)
+for offline generation, and [landmarks](LANDMARKS.md#rey) for the distinction
+between historical and contemporary Rey. The Rah Ahan train uses a connected
+surface route toward the southern boundary. Western station tracks are modeled
+separately. Decorative planting and the rolling stock are illustrative.

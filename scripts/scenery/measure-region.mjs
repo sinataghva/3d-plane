@@ -85,6 +85,7 @@ try {
                     [
                         'map',
                         'elevation',
+                        'life',
                         ...(region === 'paris' ? ['seine'] : [])
                     ].map(async (name) => {
                         const response = await fetch(
@@ -97,7 +98,9 @@ try {
                 );
                 const fetchMs = performance.now() - start;
                 const parseStart = performance.now();
-                const [data, dem, seine] = contents.map((s) => JSON.parse(s));
+                const [data, dem, life, seine] = contents.map((s) =>
+                    JSON.parse(s)
+                );
                 const parseMs = performance.now() - parseStart;
                 if (region === 'paris') {
                     data.centralSeine = seine;
@@ -114,7 +117,11 @@ try {
                           : region === 'saint-cyr'
                             ? 'LFPZ'
                             : 'OIII';
+                const { prepareRegion } =
+                    await import('/3d-plane/src/scenery/regionalLife.js');
                 const buildStart = performance.now();
+                data.regionalSites = true;
+                if (region !== 'paris') prepareRegion(data, life);
                 const world = createGeography(
                     data,
                     dem,
@@ -129,7 +136,7 @@ try {
                     groundHeight: world.height,
                     container: document.getElementById('canvas-container')
                 });
-                const terrain = createTerrain(world);
+                const terrain = createTerrain(world, life.trees);
                 const { updateRegionDetail } =
                     await import('/3d-plane/src/scenery/regionDetail.js');
                 const detail = createGroundDetail(world);
@@ -387,7 +394,7 @@ try {
             if (errors.length || external.length)
                 throw new Error(JSON.stringify({ errors, external }));
             const assets = Object.fromEntries(
-                ['map', 'elevation'].map((name) => {
+                ['map', 'elevation', 'life'].map((name) => {
                     const bytes = fs.readFileSync(
                         `data/${region}/${name}.json`
                     );

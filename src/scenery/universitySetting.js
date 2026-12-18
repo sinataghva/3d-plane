@@ -1,3 +1,5 @@
+import { Batch } from './parisArchitecture.js';
+import { regionalGeometry } from './regionalGeometry.js';
 import * as THREE from 'three';
 import { createRenderedHeight, clipToTerrain } from './groundDetail.js';
 
@@ -10,6 +12,109 @@ export function createUniversitySetting(world, gate) {
     const renderedHeight = createRenderedHeight(world);
     const height = (/** @type {number} */ x, /** @type {number} */ z) =>
         Math.max(world.height(x, z), renderedHeight(x, z));
+    // The boundary follows Enghelab. Keep the centre leaves on their own
+    // hinges and grade each outer bay independently along the sloping street.
+    const fence = new Batch(),
+        iron = 0x30443d,
+        stone = 0xb6b1a2;
+    const edge = (x = 0) =>
+        -1.8 - Math.sign(x) * Math.max(0, Math.abs(x) - 18) * 0.027;
+    const datum = (x = 0) => height(gate.x + x, gate.z + edge(x)) + 0.24;
+    for (const s of [-1, 1]) {
+        for (let i = 0; i < 24; i++) {
+            const start = s * (i < 4 ? i * 4.5 : 18 + (i - 4) * 4);
+            const end = start + s * (i < 4 ? 4.5 : 4);
+            const x = (start + end) / 2,
+                z = edge(x),
+                y = datum(x);
+            const outer = i >= 4;
+            if (outer) {
+                fence.block(
+                    { x, z, w: 4.03, d: 0.48, angle: -0.027 },
+                    y - 1,
+                    1.36,
+                    stone
+                );
+                fence.box(
+                    start,
+                    datum(start) - 0.62,
+                    edge(start),
+                    0.39,
+                    3.54,
+                    0.48,
+                    0xcac1ab
+                );
+                fence.box(
+                    start,
+                    datum(start) + 2.92,
+                    edge(start),
+                    0.52,
+                    0.16,
+                    0.61,
+                    stone
+                );
+            } else {
+                fence.box(
+                    start,
+                    datum(start),
+                    edge(start),
+                    0.17,
+                    2.95,
+                    0.19,
+                    iron
+                );
+            }
+            for (const h of [outer ? 0.43 : 0.15, 1.04, 2.67])
+                fence.bar(
+                    [start, datum(start) + h, edge(start)],
+                    [end, datum(end) + h, edge(end)],
+                    0.12,
+                    iron
+                );
+            const n = outer ? 15 : 23;
+            for (let j = 0; j < n; j++) {
+                const u = start + ((end - start) * (j + 0.5)) / n;
+                fence.box(
+                    u,
+                    datum(u) + (outer ? 0.25 : 0),
+                    edge(u),
+                    0.065,
+                    outer ? 2.54 : 2.86,
+                    0.075,
+                    iron
+                );
+            }
+            if (outer && i % 2 === 0)
+                fence.box(
+                    x,
+                    y - 0.15,
+                    z - 1.12,
+                    7.99,
+                    1.55,
+                    1.65,
+                    i % 4 ? 0x476237 : 0x516f41
+                );
+        }
+        // Low campus gatehouses behind the two outer leaves.
+        const x = s * 22,
+            y = datum(x);
+        fence.box(x, y - 0.85, -6, 5.6, 2.01, 4.6, stone);
+        fence.box(x, y + 1.16, -6, 5.5, 1.65, 4.5, 0x345665);
+        for (let j = -2; j <= 2; j++)
+            fence.box(x + j * 1.35, y + 1.16, -3.73, 0.11, 1.65, 0.11, stone);
+        fence.box(x, y + 2.81, -6, 6.45, 0.36, 5.52, 0x737d78);
+    }
+    const boundary = new THREE.Mesh(
+        regionalGeometry(fence),
+        new THREE.MeshLambertMaterial({
+            vertexColors: true,
+            side: THREE.DoubleSide
+        })
+    );
+    boundary.position.set(gate.x, 0, gate.z);
+    boundary.name = 'Enghelab campus railings';
+    boundary.castShadow = boundary.receiveShadow = true;
+    group.add(boundary);
     const ground = new THREE.PlaneGeometry(150, 110, 50, 44);
     ground.rotateX(-Math.PI / 2);
     const p = ground.attributes.position,

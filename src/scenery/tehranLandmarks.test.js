@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
+import { tabiatSection } from './tabiatBridge.js';
 import { azadiGroovePoint } from './azadiTower.js';
 import {
     TEHRAN_LANDMARKS,
@@ -26,8 +27,13 @@ it('keeps gate openings below the solid canopy and plants both bridge ends', () 
     expect(landmarkContains('university', -12, 11, -2.4)).toBe(true);
     expect(landmarkContains('university', 0, 5, 0)).toBe(false);
     for (const side of [-1, 1]) {
-        expect(tabiatApproachHeight(side * 140, 0, 220, 225)).toBe(254.75);
-        expect(tabiatApproachHeight(side * 220, 0, 220, 225)).toBeCloseTo(
+        const { z, w, y } = tabiatSection(side * 140);
+        for (const lateral of [-w, 0, w]) {
+            expect(
+                tabiatApproachHeight(side * 140, z + lateral, 220, 225) + 0.12
+            ).toBeCloseTo(220 + y);
+        }
+        expect(tabiatApproachHeight(side * 220, z, 220, 225)).toBeCloseTo(
             239.875
         );
         expect(tabiatApproachHeight(side * 300, 0, 220, 225)).toBe(225);
@@ -83,7 +89,21 @@ it('preserves open arches, bridge clearance and stadium interior', () => {
     expect(landmarkContains('milad', 0, 420, 0)).toBe(true);
     expect(landmarkContains('milad', 0, 440, 0)).toBe(false);
     expect(landmarkContains('tabiat', 40, 10, 0)).toBe(false);
-    expect(landmarkContains('tabiat', 40, 30, 0)).toBe(true);
+    expect(landmarkContains('tabiat', 40, 30, 0)).toBe(false);
+    for (const [x, z] of [
+        [-110, 11],
+        [40, -31],
+        [98, -29]
+    ]) {
+        expect(landmarkContains('tabiat', x, 30, z)).toBe(true);
+        expect(landmarkContains('tabiat', x, 10, z)).toBe(false);
+    }
+    for (const [x, z] of [
+        [-76, 5],
+        [-18, -14],
+        [70, -33]
+    ])
+        expect(landmarkContains('tabiat', x, 8, z)).toBe(true);
     expect(landmarkContains('stadium', 0, 10, 0)).toBe(false);
     expect(landmarkContains('stadium', 100, 10, 0)).toBe(true);
 });

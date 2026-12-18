@@ -1,3 +1,4 @@
+import { parcelColor } from '../scenery/regionalLife.js';
 import { parisCartography } from './parisCartography.js';
 import {
     TEHRAN_SOIL,
@@ -244,6 +245,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
             ctx.fillStyle = fieldColor(f.id);
         if (ground === TEHRAN)
             ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
+        ctx.fillStyle = parcelColor(f, ground === TEHRAN, ctx.fillStyle);
         ctx.fill('evenodd');
         return;
     }

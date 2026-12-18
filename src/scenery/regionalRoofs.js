@@ -20,6 +20,9 @@ export function regionalBuildingStyle(f, x, z, area, luxeuil) {
             '',
             'yes',
             'house',
+            'detached',
+            'semidetached_house',
+            'villa',
             'apartments',
             'residential',
             'terrace',
@@ -37,20 +40,26 @@ export function regionalBuildingStyle(f, x, z, area, luxeuil) {
             (!shape && versailles && height >= 11 && area >= 100));
     const small =
         house && height >= 5 && height <= 14 && area >= 38 && area < 430;
+    const barn =
+        luxeuil &&
+        !f.aeroway &&
+        ['barn', 'farm_auxiliary', 'farm'].includes(f.buildingType || '') &&
+        area < 1500;
     const pitch =
-        small &&
+        (small || barn) &&
         !mansard &&
         !f.holes.length &&
         (!shape || shape === 'gabled' || shape === 'hipped')
             ? shape || (seed % (luxeuil ? 4 : 2) === 0 ? 'hipped' : 'gabled')
             : '';
     const windows = house && area < 1800;
-    const roofs =
-        !windows || shape === 'flat'
-            ? utility
-            : mansard || versailles || seed % (luxeuil ? 6 : 3) === 0
-              ? slate
-              : tile;
+    const roofs = barn
+        ? tile
+        : !windows || shape === 'flat'
+          ? utility
+          : mansard || versailles || seed % (luxeuil ? 6 : 3) === 0
+            ? slate
+            : tile;
     const walls = windows ? plaster : utility;
     return {
         wall: walls[seed % walls.length],
@@ -72,7 +81,7 @@ export function planRidge(ring, shape, height) {
         Math.hypot(ring[(i + 1) % 4][0] - x, ring[(i + 1) % 4][1] - z)
     );
     const longest = Math.max(...lengths);
-    if (Math.min(...lengths) < 4 || longest > 40) return null;
+    if (Math.min(...lengths) < 4 || longest > 64) return null;
     for (let i = 0; i < 4; i++) {
         const a = ring[i],
             b = ring[(i + 1) % 4],

@@ -6,7 +6,7 @@ ODbL credits continue to cover cached footprints and placement data.
 
 ## Landmark selection and placement
 
-All eight landmark models lie within the current **35.53–35.85 N / 51.10–51.66 E**
+The original eight landmark models lie within the current **35.53–35.85 N / 51.10–51.66 E**
 region, approximately **50.6 × 35.6 km**. It includes the whole mapped Saadabad
 estate and Darband / Sarband Square. The White Palace model represents only
 one building within the estate.
@@ -15,10 +15,10 @@ one building within the estate.
 | --- | --- | --- |
 | Azadi Tower | Approx. 35.69974 N, 51.33803 E | Four splayed piers with unequal crossing arches, marble courses and ribs on all sides, turquoise accents, upper windows; detailed square paths, paving and fountain basins follow cached geographic data |
 | Milad Tower | Approx. 35.74484 N, 51.37530 E | Tapered shaft, observation head, horizontal rings and antenna |
-| Golestan Palace | Cached way 312398800 | Main palace facade, window bays, tile-color bands and portico; surrounding cached buildings retained |
-| Tabiat Bridge | Cached relation 6695059 | Stylized two-deck truss with branched supports and planted approaches joining the surrounding landscape |
+| Golestan Palace | Cached way 312398800 | Main palace, Marble Throne, Shams-ol-Emareh, pool and garden |
+| Tabiat Bridge | Cached relation 6695059 | Curved two-deck truss with three branching piers, two upper overlooks and flared park approaches |
 | Saadabad | Cached way 375114161 | White Palace centerpiece; not a reconstruction of every building in the complex |
-| Niavaran | Cached way 330356348 | Main palace with projecting roof, windows and portico |
+| Niavaran | Cached way 330356348 | Modern palace, divided roof, glazing and a level pool on a stepped hillside terrace |
 | University of Tehran gate | Approx. 35.7012 N, 51.3958 E | Four mirrored concrete leaves forming two open-book pairs, front/rear arches, fence and planted entrance setting |
 | Azadi Stadium | Cached relation 1640944 | Open oval seating bowl, marked pitch and light pylons |
 
@@ -30,14 +30,14 @@ Architectural references:
 - [Tabiat Bridge, Diba Tensile Architecture project description](https://www.archdaily.com/566387/tabiat-pedestrian-bridge-diba-tensile-architecture): structural/deck reference. The model follows the cached footprint center but simplifies its curves and circulation.
 - [University gate architectural reference](https://www.caoi.ir/index.php/en/projects/item/210-main-entrance-gate-of-tehran-university) and [geotagged reference view](https://commons.wikimedia.org/wiki/File:Tehran_University_Main_Gate_,2007_Winter_-_panoramio.jpg): approximate placement and silhouette; no image was copied into the game.
 
-Landmarks are batched into one colored mesh each, plus two planted approach meshes at Tabiat. Azadi Square adds four batched
+The original models use colored mesh batches, plus two planted approach meshes at Tabiat. New districts separate persistent shells from nearby fittings. Azadi Square adds four batched
 surface meshes and one bounded instanced shrub batch.
 They retain frustum culling and scene fog; small facade parts do not create
 individual draw calls. Selected cached building extrusions are replaced rather
 than drawn twice. Collision envelopes are simplified but leave Azadi's central
 arch, bridge clearance and stadium interior open. Tower collision height is not
 limited by the generic building-height cap. The full map and radar show gold landmark markers;
-the full map labels all eight with decluttering, while radar labels nearby ones.
+the full map declutters their labels, while radar labels nearby ones.
 
 The scenario-selection artwork is captured from the actual F-4/Azadi flyover
 scene (`?mission=tehran&visual=card`). Dedicated landmark and horizon fixtures
@@ -72,7 +72,7 @@ heights. Surrounding road geometry and collision terrain remain unchanged.
 
 The university gate has four separate thin, warped concrete pages forming two
 mirrored open-book pairs, with quarter-elliptical transitions into solid front
-piers, high free edges, slender rear supports and a simple iron fence. The
+piers, high free edges and slender rear supports. The [iron entrance gates](https://commons.wikimedia.org/wiki/File:University_of_Tehran_main_entrance_2019_2.jpg) join a sloping fence with masonry posts on both sides. The
 paired leaves remain separated. Each page has an opposing rear arch descending
 to a short rear pier. `gate-view=rear` on the university visual fixture exposes
 that saddle shape for regression screenshots.
@@ -143,3 +143,43 @@ unverified.
 Azadi’s four outer garden islands use their cached closed footway contours and internal paths, with the same lawn and paving materials as the central island. Both traffic rings and radial roads remain outside these surfaces. The outer detail shares the existing surface batches.
 
 Twelve Lion and Sun flags are distributed across the four outer gardens, three per island. The poles are 36 m tall and the cloth is 24 × 14.4 m, using the supplied flag artwork. Static folds, shared cloth geometry and instanced poles keep the additional rendering cost bounded.
+
+## Rey
+
+The game combines a modern street map with a **historical reconstruction**.
+Reza Shah’s mausoleum was demolished in 1980. It is shown west of
+[Shah Abdol-Azim](https://visitiran.ir/attraction/shah-abdol-azim-shrine),
+with a shallow white dome on a glazed drum, a tall recessed arch, low arcades, dark stepped terraces and a garden pool. The [archival garden view](https://commons.wikimedia.org/wiki/File:Aramgah_Reza_Shah_Mausoleum.jpg) and [architectural study, figure 1.18](https://files01.core.ac.uk/download/pdf/4400994.pdf#page=33) inform the silhouette.
+The gold and turquoise domes belong to the neighboring shrine. Its interior
+courts and galleries are interpreted inside the mapped perimeter of OSM way
+168091064. The separate fluted brick tower is [Toghrol](https://www.islamicarchitecturalheritage.com/listings/tughrul-historical-tower).
+
+The [archival façade](https://commons.wikimedia.org/wiki/File:Reza-shah_mausoleum5.jpg),
+[location record](https://www.wikidata.org/wiki/Q7319791) and
+[history of the site](https://en.wikipedia.org/wiki/Mausoleum_of_Reza_Shah)
+guide the reconstruction. The western garden and low walls fit the space
+between today's street ends and the bazaar. Their exact historical dimensions,
+the line of the old enclosure and the changes made during later expansion are
+uncertain. No current streets or adjacent buildings were removed for the tomb.
+
+## Civic and garden districts
+
+At Mashq Square the National Garden Gate (way 322472990) leads to the
+former police headquarters, Shahrbani Palace (way 211028634), and Foreign
+Affairs Building No. 2 (relation 2828938). Both ministry buildings follow
+cached outlines. The west-facing palace portico, paired bull capitals, stepped
+parapets, carved guards and stairs are simplified interpretations of the façade.
+The gateway has three arches, ironwork, a glazed pavilion and a curved roof.
+The Persian tile bands use place names and original decorative patterns.
+They do not transcribe the historical inscriptions.
+
+Reference points include [City Theatre](https://visitiran.ir/en/attraction/Tehran-City-Theatre),
+[Golestan Palace](https://whc.unesco.org/en/list/1422), the
+[National Museum](https://www.iranicaonline.org/articles/godard/),
+[Museum of Contemporary Art](https://caoi.ir/en/projects/item/53-tehran-museum-of-contemporary-art-kamran-diba.html),
+[Book Garden](https://www.archdaily.com/884124/tehran-book-garden-design-core-4s-architects-and-urban-designers)
+and [Rah Ahan station](https://commons.wikimedia.org/wiki/Category:Tehran_Railway_Station).
+Civic models, station shelters, the two northern palaces, Sarband monument,
+parliament, conference center, cinema and mall use flight-scale silhouettes.
+The active model list and OSM replacement IDs are in
+[regionalSites.js](../../src/scenery/regionalSites.js).

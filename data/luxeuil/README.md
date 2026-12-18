@@ -81,3 +81,18 @@ visual estimates. Distant crossings and Low use the flat map.
 | Combeauté | 309534293, 309522970 |
 
 Other bridge and tunnel segments remain excluded from traffic.
+
+## Town, countryside and railway
+
+The [regional supplement](../README.md#regional-trees-land-cover-and-trains) adds
+woodland, fields, streamside planting and a local train that stops at
+Luxeuil-les-Bains. Carriages disappear individually inside the mapped tunnel.
+The Breuchin crossing uses the same elevation for rail ribbons and wheels.
+The Lac des Sept Chevaux shoreline follows the level of its water surface.
+
+Local silhouettes draw on the [basilica](https://www.luxeuil-vosges-sud.fr/sit/basilique-saint-pierre),
+[heritage walk](https://hautesaonetourisme.com/sinspirer/patrimoine-de-haute-saone/balades-en-ville/balade-patrimoniale-a-luxeuil/),
+[thermal establishment](https://patrimoine.bourgognefranchecomte.fr/dossiers-inventaire/etablissement-thermal-ia70001126)
+and [thermal park](https://patrimoine.bourgognefranchecomte.fr/dossiers-inventaire/parc-thermal-ia70001136).
+Roof profiles and attached wings are estimated. The spa follows the mapped
+complex by the pool. Its main relation has a generic retail classification.

@@ -10,7 +10,7 @@ Fly four regions in an arcade-style browser simulator built with Three.js and Vi
 
 ## Saint-Cyr · Versailles
 
-Take off from the grass at Saint-Cyr in the Robin DR400/140B Dauphin 4 and follow the Grand Canal toward the palace. Press **V** for the left-seat cockpit, where the instruments show airspeed, height above terrain, and attitude. Press **Space** to trail blue smoke.
+Take off from the grass at Saint-Cyr in the Robin DR400/140B Dauphin 4 and follow the Grand Canal toward the palace. Look for the Orangerie, the two stables and the open peristyle at Grand Trianon. A suburban train passes through Versailles-Chantiers on its way west. Press **V** for the left-seat cockpit, where the instruments show airspeed, height above terrain, and attitude. Press **Space** to trail blue smoke.
 
 ![The Robin DR400 over the Palace of Versailles with the gardens and Grand Canal beyond](public/previews/saint-cyr-loading/versailles.webp)
 
@@ -18,11 +18,13 @@ The Robin wears Open Skies’ ivory, blue and vermilion livery. Its airframe dra
 
 ## Luxeuil · Haute-Saône
 
-Leave Luxeuil–Saint-Sauveur in the Mirage 2000-5F and head toward the foothills of the Vosges. Hold **W** at full thrust to engage afterburner. For a route back to the airfield, choose **Circuit challenge** in the flight deck. [Mirage handling and controls](docs/full-reference.md#mirage-controls-and-handling)
+Leave Luxeuil–Saint-Sauveur in the Mirage 2000-5F and head toward the foothills of the Vosges. Follow the railway north across the Breuchin to find the abbey, the Tour des Échevins and the thermal park. Hold **W** at full thrust to engage afterburner. For a route back to the airfield, choose **Circuit challenge** in the flight deck. [Mirage handling and controls](docs/full-reference.md#mirage-controls-and-handling)
 
 ![A Mirage with its afterburner lit lifting away from the Luxeuil runway](public/previews/luxeuil-loading/mirage-afterburner.webp)
 
 ## Tehran · Mehrabad
+
+Follow Enghelab to City Theatre, then fly south past Golestan Palace and Rah Ahan station. In Rey, a [historical reconstruction of Reza Shah’s former mausoleum](data/tehran/LANDMARKS.md#rey) stands beside Shah Abdol-Azim within the present-day street plan.
 
 Start in the IIAF F-4 Phantom at Mehrabad. Fly over Azadi Tower and the city toward the Alborz, or choose **Fly Golden Crown** to take the lead of six F-5Es already in the air. When the team is ready, press **Space** or tap **Maneuver** to send the solos into their break. **Return to F-4** hands control back to the Phantom.
 

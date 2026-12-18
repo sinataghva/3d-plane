@@ -1,3 +1,6 @@
+import { regionalCrossings } from './regionalCrossings.js';
+import { siteDistricts } from './siteDistricts.js';
+import { sitesFor } from './regionalSites.js';
 import { versaillesPlan } from './versaillesGardens.js';
 import { invalidesPlan } from './invalides.js';
 import { gateContains, parisGatePlans } from './parisGates.js';
@@ -27,8 +30,8 @@ import {
     landmarkContains,
     tabiatApproachHeight
 } from './tehranLandmarks.js';
-/** @typedef {{id:string,kind:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{airfield?:string,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
+/** @typedef {{airfield?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {{size:number,values:number[]}} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -181,8 +184,15 @@ export function createGeography(data, dem, departure) {
     /** @type {Map<string,GeoFeature[]>} */
     const cells = new Map();
     const parisSites = parisLandmarks(data);
-    const landmarks = parisSites.length ? parisSites : tehranLandmarks(data);
+    const sites = sitesFor(data);
+    const landmarks = parisSites.length
+        ? parisSites
+        : tehranLandmarks(data).filter(
+              (l) => !sites.some((s) => s.id === l.id)
+          );
     const replacedLandmarks = replacedLandmarkSources(data);
+    for (const site of sites)
+        for (const id of site.ids) replacedLandmarks.add(id);
     for (const [span] of data.centralSeine?.spans ?? [])
         for (const id of bridgeBuildingSources(span)) replacedLandmarks.add(id);
     for (const l of parisSites) {
@@ -228,6 +238,35 @@ export function createGeography(data, dem, departure) {
                 return [f, samples[Math.floor(samples.length / 2)]];
             })
     );
+    // A water polygon can cross a triangle whose three terrain samples are
+    // all on land. Bring the shore vertices to the same level as the interior,
+    // tapering back into the DEM over one further cell. Preserve the island
+    // mask for both the material and water contact.
+    const spacing = Math.hypot(width / 256, depth / 256);
+    /** @type {{f:GeoFeature,level:number,left:number,right:number,north:number,south:number}[]} */
+    const shores = [];
+    if (data.regionalSites && !data.airfield?.includes('LFPB'))
+        for (const [f, level] of waterLevels) {
+            if (
+                ![
+                    'w121376028-0',
+                    'r8128152-0',
+                    'r6167088-0',
+                    'w4263379-0'
+                ].includes(f.id)
+            )
+                continue;
+            const xs = f.points.map((p) => p[0]),
+                zs = f.points.map((p) => p[1]);
+            shores.push({
+                f,
+                level,
+                left: Math.min(...xs) - 2 * spacing,
+                right: Math.max(...xs) + 2 * spacing,
+                north: Math.min(...zs) - 2 * spacing,
+                south: Math.max(...zs) + 2 * spacing
+            });
+        }
     // A runway must flatten every terrain-grid vertex whose triangle can touch
     // its paved footprint, not just the exact collision centerline. Otherwise
     // the coarse rendered mesh bridges over the flat physics surface.
@@ -243,6 +282,19 @@ export function createGeography(data, dem, departure) {
         if (beyond > 0) {
             const blend = Math.min(1, beyond / 3000);
             return h + (-35 - h) * blend * blend * (3 - 2 * blend);
+        }
+        for (const lake of shores) {
+            if (
+                x < lake.left ||
+                x > lake.right ||
+                z < lake.north ||
+                z > lake.south
+            )
+                continue;
+            const distance = distanceToLine(x, z, lake.f.points);
+            if (distance >= 2 * spacing) continue;
+            const t = Math.max(0, distance / spacing - 1);
+            h = lake.level + (h - lake.level) * t * t * (3 - 2 * t);
         }
         let nearest = { distance: Infinity, level: 0, blend: 1 };
         for (const r of runways) {
@@ -349,6 +401,8 @@ export function createGeography(data, dem, departure) {
         versailles?.height(x, z) ??
         invalides?.height(x, z) ??
         surfaceHeight(x, z);
+    const crossings = regionalCrossings(data, height);
+    const districts = siteDistricts(sites, data.features, height);
     // A rotated palace wing can extend well beyond the old 160 m search box.
     const landmarkBounds = landmarks.map((l) => ({
         ...l,
@@ -379,6 +433,8 @@ export function createGeography(data, dem, departure) {
         );
     /** @param {number} x @param {number} z @param {number} y @param {number} [clearance] */
     const obstacle = (x, z, y, clearance = 1) => {
+        if (crossings.contains(x, z, y) || districts.contains(x, z, y))
+            return 'building';
         if (versailles?.water(x, z, y)) return 'water';
         if (invalides?.obstacle(x, z, y)) return 'building';
         for (const gate of parisGates)
@@ -469,6 +525,8 @@ export function createGeography(data, dem, departure) {
         maxZ,
         quays,
         replacedLandmarks,
+        districts,
+        crossings,
         parisSites,
         parisGates,
         baseElevation,

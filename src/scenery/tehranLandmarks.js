@@ -1,3 +1,9 @@
+import {
+    createTabiatGeometry,
+    tabiatContains,
+    tabiatSection
+} from './tabiatBridge.js';
+import { sitesFor } from './regionalSites.js';
 import { STADIUM_YAW } from './stadiumFrame.js';
 import { createStadiumLandscape } from './stadiumLandscape.js';
 import { createStadiumApproaches } from './stadiumExterior.js';
@@ -56,9 +62,9 @@ export const TEHRAN_LANDMARKS = [
         source: 'r6695059-0',
         lat: 35.7542,
         lon: 51.4205,
-        height: 40,
+        height: 42,
         width: 280,
-        depth: 24
+        depth: 94
     },
     {
         id: 'saadabad',
@@ -144,19 +150,12 @@ export function replacedLandmarkSources(data) {
 /** Simplified collision envelopes preserve the large arch and bridge openings.
  * @param {string} id @param {number} x @param {number} y @param {number} z */
 export function landmarkContains(id, x, y, z) {
+    if (id === 'tabiat') return tabiatContains(x, y, z);
     if (id === 'milad') return miladContains(x, y, z);
     if (id === 'stadium') return stadiumContains(x, y, z);
     const spec = TEHRAN_LANDMARKS.find((l) => l.id === id);
     if (!spec || y < 0 || y > spec.height) return false;
     if (id === 'azadi') return azadiContains(x, y, z);
-    if (id === 'tabiat')
-        return (
-            Math.abs(x) < 140 &&
-            Math.abs(z) < 10 &&
-            (y >= 26 ||
-                (Math.abs(z) < 3 &&
-                    [-92, 0, 92].some((p) => Math.abs(x - p) < 3)))
-        );
     if (id === 'university') {
         if (Math.abs(z) > 2.6) return false;
         for (const spine of [-9.3, 9.3]) {
@@ -201,6 +200,9 @@ function universityPageHeight(u, v) {
     );
 }
 
+const westLanding = tabiatSection(-140),
+    eastLanding = tabiatSection(140);
+
 /** Stylized planted bridge approaches, shared by drawing and collision.
  * @param {number} x @param {number} z @param {number} base @param {number} ground */
 export function tabiatApproachHeight(x, z, base, ground) {
@@ -210,10 +212,16 @@ export function tabiatApproachHeight(x, z, base, ground) {
         t = Math.max(0, Math.min(1, t));
         return t * t * (3 - 2 * t);
     };
+    const landing = x < 0 ? westLanding : eastLanding;
+    const lateral = Math.abs(z - landing.z);
     const blend =
         smooth((a - 125) / 15) *
         (1 - smooth((a - 140) / 160)) *
-        (1 - smooth((Math.abs(z) - 12) / 65));
+        (1 -
+            smooth(
+                (lateral - landing.w - 1) /
+                    (76 - Math.abs(landing.z) - landing.w)
+            ));
     return ground + Math.max(0, base + 34.75 - ground) * blend;
 }
 
@@ -224,7 +232,7 @@ export function landmarkGeometry(id) {
     if (id === 'milad') return createMiladTowerGeometry();
     if (id === 'stadium') return createAzadiStadiumGeometry();
     /** @type {THREE.BufferGeometry[]} */ const parts = [];
-    const transform = new THREE.Matrix4();
+    if (id === 'tabiat') return createTabiatGeometry();
     /** @param {THREE.BufferGeometry} geometry @param {number} color @param {number[]} [position] */
     const add = (geometry, color, position = [0, 0, 0]) => {
         const g = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -247,53 +255,17 @@ export function landmarkGeometry(id) {
             color,
             position
         );
-    /** @param {number[]} a @param {number[]} b @param {number} radius @param {number} color */
-    const beam = (a, b, radius, color) => {
-        const start = new THREE.Vector3(...a),
-            end = new THREE.Vector3(...b),
-            delta = end.clone().sub(start);
-        transform.compose(
-            start.add(end).multiplyScalar(0.5),
-            new THREE.Quaternion().setFromUnitVectors(
-                new THREE.Vector3(0, 1, 0),
-                delta.clone().normalize()
-            ),
-            new THREE.Vector3(1, 1, 1)
-        );
-        add(
-            new THREE.CylinderGeometry(
-                radius,
-                radius,
-                delta.length(),
-                5
-            ).applyMatrix4(transform),
-            color
-        );
-    };
     const stone = 0xeee7d4,
         joint = 0xaca998,
         glass = 0x35575e,
         tile = 0x348b93;
-    if (id === 'tabiat') {
-        for (const y of [27, 34]) box([280, 1.3, 17], [0, y, 0], 0xa6926b);
-        for (const z of [-9, 9]) {
-            for (const y of [26, 35, 40])
-                beam([-140, y, z], [140, y, z], 0.45, 0x778d85);
-            for (let x = -140; x < 140; x += 14) {
-                beam([x, 26, z], [x + 14, 40, z], 0.35, 0x778d85);
-                beam([x, 40, z], [x + 14, 26, z], 0.35, 0x778d85);
-            }
-        }
-        for (const x of [-92, 0, 92])
-            for (const side of [-1, 1])
-                beam([x, 0, 0], [x + side * 19, 27, side * 7], 1.4, 0x8b9588);
-    } else if (id === 'university') {
+    if (id === 'university') {
         // Two open books, each with independently mirrored thin concrete pages.
         // Warping across depth avoids the solid extruded pointed-arch silhouette.
         for (const spine of [-9.3, 9.3]) {
             for (const direction of [-1, 1]) {
                 const anchor = spine + direction * 0.65;
-                const page = new THREE.BoxGeometry(1, 0.28, 1, 40, 1, 24);
+                const page = new THREE.BoxGeometry(1, 0.36, 1, 40, 1, 24);
                 const p = page.attributes.position;
                 for (let i = 0; i < p.count; i++) {
                     const u = 1 - Math.cos(((p.getX(i) + 0.5) * Math.PI) / 2),
@@ -332,13 +304,42 @@ export function landmarkGeometry(id) {
                 pier.computeVertexNormals();
                 add(pier, stone, [anchor, 0, 0]);
             }
-            box([2.3, 0.55, 2.1], [spine, 0.3, 2], joint);
+            box([2.26, 1.44, 2.4], [spine, 0.41, 2.01], joint);
+            box([2.36, 0.86, 2.55], [spine, 1.08, 2.14], stone);
+            for (const direction of [-1, 1]) {
+                const x = spine + direction * 0.65;
+                for (let j = 0; j < 6; j++) {
+                    const a = (Math.PI * j) / 12;
+                    box(
+                        [0.8, 0.22, 0.32],
+                        [
+                            x,
+                            1.45 + 0.73 * (1 - Math.cos(a)),
+                            3.16 - 0.76 * Math.sin(a)
+                        ],
+                        stone
+                    );
+                }
+            }
         }
-        box([38, 0.25, 10], [0, 0.08, 0], 0xb4b1a3);
-        for (let x = -18; x <= 18; x += 0.6)
-            box([0.055, 2.6, 0.055], [x, 1.5, -1.8], 0x344343);
-        for (const y of [0.6, 2.65])
-            box([36, 0.075, 0.075], [0, y, -1.8], 0x344343);
+        box([38, 1.42, 10], [0, -0.47, 0], 0xb4b1a3);
+        box([38.2, 0.17, 1.1], [0, 0.015, 5.42], joint);
+        box([38.5, 0.15, 0.83], [0, -0.14, 6.3], joint);
+        // Keep the curved canopy level and fit only the lower piers and
+        // apron to the crossfall of the street.
+        for (const part of parts) {
+            const pos = part.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const y = pos.getY(i);
+                pos.setY(
+                    i,
+                    y -
+                        0.035 *
+                            pos.getX(i) *
+                            (1 - THREE.MathUtils.smoothstep(y, 2.4, 6))
+                );
+            }
+        }
     } else {
         const spec = TEHRAN_LANDMARKS.find((l) => l.id === id);
         if (!spec) throw new Error(`Unknown landmark: ${id}`);
@@ -375,6 +376,7 @@ export function createTehranLandmarks(world) {
     const group = new THREE.Group();
     group.name = 'Tehran landmarks';
     for (const landmark of tehranLandmarks(world.data)) {
+        if (sitesFor(world.data).some((s) => s.id === landmark.id)) continue;
         const mesh = new THREE.Mesh(
             landmarkGeometry(landmark.id),
             new THREE.MeshLambertMaterial({
@@ -411,8 +413,11 @@ export function createTehranLandmarks(world) {
         if (landmark.id === 'tabiat') {
             // Both ends land on planted banks with paths descending to the parks.
             for (const side of [-1, 1]) {
-                const bank = new THREE.PlaneGeometry(175, 154, 70, 44);
+                const bank = new THREE.PlaneGeometry(175, 154, 105, 88);
+                const landing = side < 0 ? westLanding : eastLanding;
                 bank.rotateX(-Math.PI / 2);
+                const grass = new THREE.Color(0x66834b),
+                    tint = new THREE.Color();
                 const p = bank.attributes.position,
                     colors = [];
                 for (let i = 0; i < p.count; i++) {
@@ -426,8 +431,32 @@ export function createTehranLandmarks(world) {
                         ground
                     );
                     p.setXYZ(i, landmark.x + x, y + 0.12, landmark.z + z);
-                    const path = Math.abs(z) < 5.5 && Math.abs(x) >= 139;
-                    const c = new THREE.Color(path ? 0xc6b18d : 0x66834b);
+                    const along = Math.max(0, Math.abs(x) - 139);
+                    const offset = landing.z;
+                    const bend =
+                        offset +
+                        (world.data.regionalSites
+                            ? 14 *
+                              Math.sin(along * 0.029) *
+                              Math.min(1, along / 46)
+                            : 0);
+                    const across = Math.abs(z - bend);
+                    const width =
+                        4.5 + (landing.w - 4.5) * Math.max(0, 1 - along / 45);
+                    const fork =
+                        world.data.regionalSites && along > 42
+                            ? Math.abs(across - (along - 42) * 0.49) - 3.3
+                            : Infinity;
+                    const path = Math.max(
+                        139 - Math.abs(x),
+                        Math.min(across - width, fork)
+                    );
+                    const c = tint
+                        .setHex(0xc6b18d)
+                        .lerp(
+                            grass,
+                            THREE.MathUtils.smoothstep(path, -1.2, 1.2)
+                        );
                     const edge = Math.min(
                         Math.abs(x) - 125,
                         300 - Math.abs(x),

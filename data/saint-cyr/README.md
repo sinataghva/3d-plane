@@ -32,3 +32,18 @@ python3 scripts/scenery/import-elevation.py --saint-cyr
 ```
 
 The first command reuses existing downloads. Gameplay loads the processed assets from the game’s own site.
+
+## Estate and suburban scenery
+
+The [regional supplement](../README.md#regional-trees-land-cover-and-trains) adds
+mapped tree candidates from the cached Paris extract, seeded planting and two
+rail services. One crosses Versailles-Chantiers toward Saint-Cyr and
+Saint-Quentin. The second runs out of Versailles Rive Droite through Montreuil.
+
+The two flights share local plans for the [stables](https://www.chateauversailles.fr/decouvrir/domaine/grande-ecurie),
+[Orangerie](https://en.chateauversailles.fr/discover/estate/gardens/orangery)
+and [Trianon estate](https://en.chateauversailles.fr/discover/estate/estate-trianon).
+Positions are reprojected to each origin and fitted to the local terrain.
+Courts, roofs, façades, planting and statues are original simplified interpretations.
+The station studies use the [Versailles-Chantiers project description](https://www.garesetconnexions.sncf/sites/default/files/field_files/2014-12/dp_15_10_2014_versailles_chantiers1.pdf)
+and the venue uses the [regional inventory](https://inventaire.iledefrance.fr/dossier/IA78002334).

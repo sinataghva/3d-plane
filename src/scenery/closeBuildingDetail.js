@@ -98,8 +98,11 @@ export function addCloseBuildingDetail(material) {
                     vec2 pane = smoothstep(vec2(0.30,0.36)-aa, vec2(0.30,0.36)+aa, room)
                         * (1.0-smoothstep(vec2(0.70,0.80)-aa, vec2(0.70,0.80)+aa, room));
                     float readable = 1.0 - smoothstep(0.15, 0.5, max(aa.x, aa.y));
-                    vec3 facade = diffuseColor.rgb * tint;
-                    facade = mix(facade, facade * vec3(0.58, 0.66, 0.71), pane.x * pane.y * readable);
+                    float floorLine = 1.0-smoothstep(0.025,0.07+aa.y,abs(room.y-0.18));
+                    float awning = 1.0-smoothstep(0.028,0.085+aa.y,abs(room.y-0.85));
+                    float shade = (0.18*floorLine-0.27*awning)*(1.0-smoothstep(0.04,0.22,aa.y));
+                    vec3 facade = diffuseColor.rgb * (tint+shade);
+                    facade = mix(facade, facade * vec3(0.43, 0.51, 0.59), pane.x * pane.y * readable);
                     diffuseColor.rgb = mix(diffuseColor.rgb, facade, closeBuildingFade);
                 }
             }

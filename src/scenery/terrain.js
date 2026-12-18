@@ -55,6 +55,7 @@ import {
 } from './mehrabad.js';
 import { instanceStaticScenery } from '../rendering/instancing.js';
 import { addRegionDistanceFade } from './regionDetail.js';
+import { roofFittings } from './roofFittings.js';
 import { parisTrees } from './parisTrees.js';
 import { createTehranLandmarks } from './tehranLandmarks.js';
 
@@ -159,6 +160,8 @@ export function createTerrain(world, treeCells) {
     let detailedBuildings = 0;
     const landmarkSources = world.replacedLandmarks;
     const paris = Boolean(world.data.airfield?.includes('LFPB'));
+    const fittings = !paris && treeCells ? roofFittings(closeBuildings) : null;
+    if (fittings) group.add(fittings.group);
     const roofDetails = paris ? createParisRoofDetails() : null;
     if (roofDetails) group.add(roofDetails.group);
     /** @param {import('./geography.js').GeoFeature} f @param {BuildingBatch} chunk */
@@ -234,8 +237,12 @@ export function createTerrain(world, treeCells) {
                   )
                 : null;
         const roofUV =
-            parisStyle && !mansard
-                ? parisRoofCoordinates(all, ring.length, parisStyle.pitched)
+            finish && !mansard && !ridge
+                ? parisRoofCoordinates(
+                      all,
+                      ring.length,
+                      parisStyle?.pitched ?? false
+                  )
                 : null;
         const facadeSeed =
             lightSeed ||
@@ -256,6 +263,7 @@ export function createTerrain(world, treeCells) {
                 : 0);
         const base = buildingBase(f, world),
             top = base + (f.height || 8) - (mansard?.rise ?? ridge?.rise ?? 0);
+        if (!mansard) fittings?.register(f, x, z, top, area, ridge?.rise ?? 0);
         const wall = new THREE.Color(
             f.palace ? 0xe8d1a1 : (finish?.wall ?? style?.wall ?? 0xc6bc9f)
         );
@@ -562,6 +570,24 @@ export function createTerrain(world, treeCells) {
         group.userData.updateNeighbourhoods =
             landmarks.userData.updateArchitecture;
     }
+    if (!paris && treeCells) {
+        const canopy = parisTrees(world, treeCells);
+        group.add(canopy.group);
+        const previous = group.userData.updateNeighbourhoods;
+        /** @param {{x:number,y:number,z:number}} position @param {string} quality */
+        group.userData.updateNeighbourhoods = (position, quality) => {
+            previous?.(position, quality);
+            canopy.update(position, quality);
+            fittings?.update(position, quality);
+        };
+    }
+    group.add(world.districts.group, world.crossings.group);
+    const updateArea = group.userData.updateNeighbourhoods;
+    /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} now */
+    group.userData.updateNeighbourhoods = (position, quality, now) => {
+        updateArea?.(position, quality, now);
+        world.districts.update(position, quality);
+    };
     // Reproducible woodland; one combined canopy/trunk geometry, batched by 750 m cell.
     let seed = 116;
     const random = () => {
@@ -627,7 +653,7 @@ export function createTerrain(world, treeCells) {
         group.add(tree);
         trees.push(tree);
     }
-    if (tehranVegetation || luxeuil) {
+    if (!treeCells && (tehranVegetation || luxeuil)) {
         const cells = woodlandSchedule(world);
         const clear = vegetationClearance(world.data.features, luxeuil);
         // Spread each polygon's area-weighted candidate budget across all passes.
@@ -750,6 +776,9 @@ export function createTerrain(world, treeCells) {
         buildings: world.data.features.filter((f) => f.kind === 'building')
             .length,
         trees: trees.length,
+        treeCandidates: treeCells
+            ? Object.values(treeCells).reduce((n, c) => n + c.length, 0)
+            : 0,
         buildingBatches: chunks.size
     };
     return group;

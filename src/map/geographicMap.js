@@ -169,7 +169,8 @@ export function drawOverview(
         point: [world.spawn.x, world.spawn.z],
         priority: 0
     });
-    for (const landmark of regionalLandmarks(world.data)) {
+    const landmarks = regionalLandmarks(world.data);
+    for (const landmark of landmarks) {
         if (detail) {
             const [x, y] = project([landmark.x, landmark.z]);
             ctx.fillStyle = '#ffe3a0';
@@ -213,7 +214,11 @@ export function drawOverview(
             });
     }
     labels.push(...extraLabels);
-    if (!detail && world.data.airfield?.includes('OIII')) {
+    if (
+        !detail &&
+        world.data.airfield?.includes('OIII') &&
+        !landmarks.some((l) => l.id === 'sarband')
+    ) {
         const darband = world.data.places.find((p) => p.id === 5904296730);
         if (darband)
             labels.push({
@@ -228,7 +233,7 @@ export function drawOverview(
             world.data.features.find((f) => f.palace)
         );
     const palace = palaces.get(world);
-    if (palace)
+    if (palace && !landmarks.some((l) => l.id === 'versailles'))
         labels.unshift({
             name: 'Château de Versailles',
             point: palace.points[0],

@@ -7,6 +7,7 @@ import { createRoadStructures } from './scenery/roadStructures.js';
 import { isJet } from './aircraft/capabilities.js';
 import { aircraftCapabilities } from './aircraft/capabilities.js';
 import { createPhantom } from './aircraft/phantom.js';
+import { prepareRegion } from './scenery/regionalLife.js';
 import { createParisTrains } from './scenery/parisTrains.js';
 import { createRoadTraffic } from './scenery/roadTraffic.js';
 import { createPhotoMode } from './ui/photoMode.js';
@@ -303,12 +304,14 @@ export async function startApp(mission, sceneryLoading) {
               })()
             : null,
         mission.id === 'paris' ? loadData('paris/seine.json') : null,
-        mission.id === 'paris' ? loadData('paris/life.json') : null
+        loadData(mission.id + '/life.json')
     ]);
     if (closed) return;
     if (sceneryLoading)
         await sceneryLoading.paint('Preparing terrain and aircraft…');
     geoData.airfield = mission.airfield;
+    geoData.regionalSites = true;
+    if (mission.id !== 'paris') prepareRegion(geoData, life);
     if (fabric) geoData.fabric = fabric;
     if (seine) geoData.centralSeine = seine;
     const world = createGeography(
@@ -383,12 +386,12 @@ export async function startApp(mission, sceneryLoading) {
     airbase.userData.summary.serviceVehicles = serviceVehicles.spots.length;
     const roadTraffic = createRoadTraffic(world);
     scene.add(roadTraffic.mesh);
-    const trains = life ? createParisTrains(world, life.routes) : null;
+    const trains = createParisTrains(world, life.routes ?? {}, life.services);
     if (trains) scene.add(trains.mesh);
     // A longer near plane preserves facade depth precision in the chase view.
     const originalNear = camera.near;
     function parisClip(chase = false) {
-        if (!life) return;
+        if (mission.id !== 'paris') return;
         const near = chase ? 2 : originalNear;
         if (camera.near === near) return;
         camera.near = near;

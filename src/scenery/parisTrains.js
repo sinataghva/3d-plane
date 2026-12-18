@@ -13,12 +13,44 @@ export function trainDistance(seconds, length) {
     return travel < 30 ? 0.6 * travel * travel : 36 * (travel - 15);
 }
 
+// The centre of a through train stops at a platform for 18 seconds.
+// Keep going forward, then wrap only after both ends are outside the map.
+export function throughDistance(seconds = 0, length = 0, stop = 0) {
+    const inTime = (stop + 120) / 30 + 15,
+        outTime = (length - stop + 120) / 30 + 15;
+    const period = inTime + outTime + 18 + 32;
+    const t = ((((seconds + inTime) % period) + period) % period) - inTime;
+    if (t > outTime + 18) return Infinity;
+    const travel = Math.max(-t, t - 18, 0);
+    return (
+        stop +
+        (t < 0 ? -1 : 1) *
+            (travel < 30 ? 0.5 * travel * travel : 30 * (travel - 15))
+    );
+}
+
 /** @param {boolean} metro */
-function coach(metro) {
+function coach(metro, region = '') {
     const b = new Batch(),
-        trim = metro ? 0x21968e : 0xaf3256;
+        trim = metro
+            ? 0x21968e
+            : region.includes('OIII')
+              ? 0x9e422a
+              : region.includes('LFSX')
+                ? 0x3684ad
+                : region.includes('LFPZ')
+                  ? 0x4278aa
+                  : 0xaf3256;
     b.box(0, 0.35, 0, 2.54, 0.56, 15.9, 0x353943);
-    b.box(0, 0.85, 0, 2.85, 2.54, 17.42, 0xd3dadb);
+    b.box(
+        0,
+        0.85,
+        0,
+        2.85,
+        2.54,
+        17.42,
+        region.includes('OIII') ? 0xe0c791 : 0xd3dadb
+    );
     b.box(0, 1.63, 0, 2.88, 1.02, 17.48, 0x233349);
     b.box(0, 1.3, 0, 2.9, 0.32, 17.5, trim);
     b.box(0, 3.39, 0, 2.44, 0.22, 16.9, 0x959fa5);
@@ -70,8 +102,8 @@ function track(points, height) {
     return { length, sample };
 }
 
-/** @param {import('./geography.js').Geography} world @param {Record<string,number[][]>} routes */
-export function createParisTrains(world, routes) {
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[][]>} routes @param {{id:string,path:number[][],stop:number}[]} [regional] */
+export function createParisTrains(world, routes, regional = []) {
     const mesh = new THREE.Group(),
         paint = new THREE.MeshLambertMaterial({
             vertexColors: true,
@@ -79,6 +111,8 @@ export function createParisTrains(world, routes) {
         });
     const services = Object.entries(routes).map(([id, path], i) => ({
         ...track(path, world.height),
+        stop: 0,
+        count: 6,
         offset:
             id === 'gare-nord'
                 ? -19
@@ -87,16 +121,26 @@ export function createParisTrains(world, routes) {
                   : [4, -37, 32, -14, 20, -28, -42][i],
         metro: false
     }));
+    for (const { id, path, stop } of regional)
+        services.push({
+            ...track(path, world.crossings.railHeight),
+            stop,
+            count: id === 'luxeuil' ? 3 : id === 'rive-droite' ? 4 : 6,
+            offset: id === 'rive-droite' ? -8 : -16,
+            metro: false
+        });
     for (const path of world.quays?.bridges.metroPaths ?? []) {
         services.push({
             ...track(path, world.height),
+            stop: 0,
+            count: 5,
             offset: services.length % 2 ? -0.46 : -0.32,
             metro: true
         });
     }
     const sets = [false, true].map((metro) => {
         const cars = new THREE.InstancedMesh(
-            coach(metro),
+            coach(metro, world.data?.airfield),
             paint,
             services.length * 6
         );
@@ -118,9 +162,12 @@ export function createParisTrains(world, routes) {
             const cars = sets[Number(s.metro)];
             const distance = s.metro
                 ? ((time * 15 - s.length * s.offset) % (s.length + 320)) - 90
-                : trainDistance(time + s.offset, s.length);
+                : s.stop
+                  ? throughDistance(time + s.offset, s.length, s.stop) -
+                    9 * s.count
+                  : trainDistance(time + s.offset, s.length);
             if (!Number.isFinite(distance)) continue;
-            for (let i = 0; i < (s.metro ? 5 : 6); i++) {
+            for (let i = 0; i < s.count; i++) {
                 const d = distance + 10 + 18 * i;
                 if (
                     !s.sample(d + 7, front) ||

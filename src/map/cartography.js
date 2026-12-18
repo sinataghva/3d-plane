@@ -1,3 +1,4 @@
+import { parcelColor } from '../scenery/regionalLife.js';
 import {
     TEHRAN_SOIL,
     tehranGroundColor,
@@ -134,6 +135,13 @@ export function createGeographicCanvas(
                                 : '#c3baa4';
                 if (frenchGround && kind === 'road')
                     ctx.strokeStyle = frenchRoadColor(f);
+                if (frenchGround && kind === 'road' && (f.width || 0) >= 4) {
+                    ctx.save();
+                    ctx.lineWidth += 1.8 * sx;
+                    ctx.strokeStyle = '#979375';
+                    ctx.stroke();
+                    ctx.restore();
+                }
                 if (tehranGround) paintRoadVerge(ctx, f, sx);
                 ctx.stroke();
                 if (map && f.aeroway === 'helipad') {
@@ -169,6 +177,7 @@ export function createGeographicCanvas(
                 if (frenchGround && kind === 'field')
                     ctx.fillStyle = fieldColor(f.id);
                 if (f.palace) ctx.fillStyle = '#edc979';
+                ctx.fillStyle = parcelColor(f, !!tehranGround, ctx.fillStyle);
                 ctx.fill('evenodd');
             }
         }

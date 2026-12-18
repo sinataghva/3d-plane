@@ -7,7 +7,9 @@ export function pavedAirfieldDefault(data) {
  * @param {import('./geography.js').GeoFeature} f @param {boolean} defaultPaved */
 export function pavedAirfieldSurface(f, defaultPaved) {
     if (f.surface)
-        return /asphalt|asfalt|beton|concrete|paved|paving_stones/.test(f.surface);
+        return /asphalt|asfalt|beton|concrete|paved|paving_stones/.test(
+            f.surface
+        );
     return defaultPaved || f.aeroway === 'apron';
 }
 
@@ -60,7 +62,16 @@ export function bridgeProfile(f, height) {
     if (!f.bridge || f.bridge === 'no' || f.points.length < 2) return undefined;
     const a = f.points[0],
         b = f.points[f.points.length - 1];
-    return [a[0], a[1], b[0], b[1], height(a[0], a[1]), height(b[0], b[1])];
+    const profile = [
+        a[0],
+        a[1],
+        b[0],
+        b[1],
+        height(a[0], a[1]),
+        height(b[0], b[1])
+    ];
+    if (f.deckRise) profile.push(f.deckRise);
+    return profile;
 }
 /** @param {number[] | undefined} profile @param {number} x @param {number} z @param {number} terrain */
 export function surfaceElevation(profile, x, z, terrain) {
@@ -74,5 +85,8 @@ export function surfaceElevation(profile, x, z, terrain) {
                 ((bx - ax) ** 2 + (bz - az) ** 2 || 1)
         )
     );
-    return Math.max(terrain, ay + (by - ay) * t);
+    return (
+        Math.max(terrain, ay + (by - ay) * t) +
+        (profile[6] || 0) * Math.sin(Math.PI * t)
+    );
 }

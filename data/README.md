@@ -3,7 +3,7 @@
 Geographic sources are downloaded during data preparation and reused from
 preserved caches. Development scripts can download missing source files;
 gameplay never calls external map or elevation APIs. Vite packages all four
-regions’ processed map/elevation JSON files, the Paris ground layer, Tehran's POIs and elevation credits
+regions’ processed map, elevation and scenery JSON files, the Paris ground layer, Tehran's POIs and elevation credits
 in the production build. Players load these bundled files from the game's own
 website. This is not a guarantee of browser caching or offline play: the app
 does not include an offline cache.
@@ -103,3 +103,39 @@ not provided by OSM; door facades face the nearest mapped taxiway/apron. Estimat
 heights retain the existing collision envelope. Unknown apron surfaces are treated
 as paved; unknown taxiways use the mission's paved/grass default. Light spacing
 within a mapped row is illustrative. None of this depicts current base operations.
+
+## Regional trees, land cover and trains
+
+The three regional `life.json` files are derived databases under ODbL 1.0.
+They use © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+data from the existing regional caches. Regenerate them from the repository root
+with Python 3, Shapely 2 and pyosmium installed.
+
+```sh
+python3 scripts/scenery/regional-life.py saint-cyr luxeuil tehran
+```
+
+Each argument can also be used alone. Saint-Cyr additionally reads the cached
+[Île-de-France PBF](paris/README.md) for individual tree locations. The script
+makes no network requests. Run it again after changing the corresponding
+processed map or OSM source. Preserve the credits with any redistribution.
+
+Tree keys identify 400 m cells in the local east/south projection. Values encode
+`x + 400 * z` within the cell, plus 160000 for the smaller crown class.
+Lanes, woodland and garden plantings are illustrative, except for the selected
+mapped points at Saint-Cyr. A coordinate is a candidate. The renderer also checks
+runways, modeled grounds, water and buildings. Crowns and small roof accessories
+are decorative. The quality setting controls their display range.
+
+The supplements preserve source heights and levels via an exclusion list,
+classify parcels and filter explicitly underground lines. Untagged buildings
+with the eight-metre fallback can receive estimates based on footprint and use.
+The resulting shell height also drives collision. Architectural models replace
+their named source IDs in both rendering and collision. Open passages and
+elevated canopies use separate volumes, with small ornaments omitted.
+
+Train paths follow connected OSM rail nodes. Each point stores east and south
+metres and whether the incoming segment is hidden. Through services stop at a
+distance along the line. Terminal services reverse after a dwell. Rolling stock,
+intervals, landscape details and bridge elevations are visual interpretations.
+The scenery does not represent live services or operational railway information.

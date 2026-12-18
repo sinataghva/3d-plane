@@ -635,6 +635,12 @@ export function createRoadTraffic(world) {
                     Math.atan2(y2 - y, 0.5),
                     'YXZ'
                 );
+                const van =
+                    (rural ||
+                        tehran ||
+                        world.data.airfield?.includes('LFPZ')) &&
+                    car.id % (rural ? 8 : 13) === 0;
+                dummy.scale.set(van ? 1.17 : 1, van ? 1.38 : 1, van ? 1.06 : 1);
                 dummy.updateMatrix();
                 mesh.setMatrixAt(count, dummy.matrix);
                 mesh.setColorAt(count, palette[car.color]);

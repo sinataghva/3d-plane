@@ -51,9 +51,15 @@ export function parisTrees(world, cells) {
         `
             );
     };
-    const palette = [
-        0x687947, 0x53643b, 0x697e4d, 0x485e3e, 0x586c46, 0x71834d
-    ].map((c) => new THREE.Color(c));
+    const dry = world.data?.airfield?.includes('OIII'),
+        rural = world.data?.airfield?.includes('LFSX');
+    const palette = (
+        dry
+            ? [0x697940, 0x596339, 0x718045, 0x44633f, 0x788948]
+            : rural
+              ? [0x425e40, 0x557043, 0x3c563f, 0x63814b, 0x476744]
+              : [0x687947, 0x53643b, 0x697e4d, 0x485e3e, 0x586c46, 0x71834d]
+    ).map((c) => new THREE.Color(c));
     /** @type {Map<string, THREE.InstancedMesh>} */
     const active = new Map();
     const matrix = new THREE.Matrix4();
@@ -61,8 +67,13 @@ export function parisTrees(world, cells) {
         lastZ = Infinity;
     /** @param {{x:number,z:number}} camera @param {string} quality */
     function update({ x, z }, quality) {
-        const radius =
-            quality === 'high' ? 1250 : quality === 'low' ? 740 : 1000;
+        const radius = (
+            rural
+                ? [600, 800, 1000]
+                : dry
+                  ? [650, 850, 1100]
+                  : [740, 1000, 1250]
+        )[quality === 'high' ? 2 : quality === 'low' ? 0 : 1];
         if (range.value === radius && Math.hypot(x - lastX, z - lastZ) < 90)
             return;
         lastX = x;
@@ -95,7 +106,9 @@ export function parisTrees(world, cells) {
                     cell.length
                 );
                 let n = 0;
-                for (const p of cell) {
+                for (const code of cell) {
+                    const street = code >= 160000,
+                        p = code % 160000;
                     const u = i * 400 + (p % 400),
                         v = j * 400 + Math.floor(p / 400),
                         y = world.height(u, v);
@@ -107,8 +120,14 @@ export function parisTrees(world, cells) {
                         continue;
                     const seed =
                         (Math.imul(u, 73856093) ^ Math.imul(v, 19349663)) >>> 0;
-                    const h = 8 + (seed % 9),
-                        w = h * (0.77 + (seed % 31) * 0.01);
+                    const h = street ? 5.5 + (seed % 6) : 8 + (seed % 9),
+                        w =
+                            h *
+                            (street
+                                ? 0.64
+                                : rural && seed % 4 === 0
+                                  ? 0.51
+                                  : 0.77 + (seed % 31) * 0.01);
                     matrix.makeScale(w, h, w).setPosition(u, y - 0.22, v);
                     mesh.setMatrixAt(n, matrix);
                     mesh.setColorAt(
