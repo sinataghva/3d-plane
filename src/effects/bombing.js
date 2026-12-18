@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
     BOMB_CONFIG,
     BOMB_CAPACITY,
@@ -15,8 +14,9 @@ import { createBombGeometry } from '../aircraft/bombModel.js';
 
 /** @param {THREE.Scene} scene @param {THREE.Group} airplane
  * @param {import('../scenery/geography.js').Geography} world
- * @param {(kind:string,distance:number)=>void} sound */
-export function createBombing(scene, airplane, world, sound) {
+ * @param {(kind:string,distance:number)=>void} sound
+ * @param {ReturnType<import('./impacts.js').createImpacts>} impacts */
+export function createBombing(scene, airplane, world, sound, impacts) {
     const surfaces = createBombSurfaces(world);
     const sim = createBombSimulation(surfaces.sweep, surfaces.inside);
     const group = new THREE.Group();
@@ -43,51 +43,6 @@ export function createBombing(scene, airplane, world, sound) {
         return mesh;
     });
     const marker = createBombMarker(scene, surfaces);
-    const effectLifetime = 6;
-    const smokeColor = new THREE.Color(0x42464b);
-    const sphere = new THREE.SphereGeometry(1, 10, 6),
-        wave = new THREE.RingGeometry(0.8, 1, 24);
-    wave.rotateX(-Math.PI / 2);
-    const smokeParts = [
-        [0, 0.35, 0],
-        [-0.4, -0.2, 0.1],
-        [0.4, -0.2, -0.1]
-    ].map(([x, y, z]) => {
-        const part = sphere.clone();
-        part.scale(0.7, 0.7, 0.7);
-        part.translate(x, y, z);
-        return part;
-    });
-    const smokeGeometry = mergeGeometries(smokeParts);
-    smokeParts.forEach((part) => part.dispose());
-    const effects = Array.from({ length: 16 }, () => {
-        const cloud = new THREE.Mesh(
-            /** @type {THREE.BufferGeometry} */ (sphere),
-            new THREE.MeshBasicMaterial({
-                color: 0xffa637,
-                transparent: true,
-                depthWrite: false
-            })
-        );
-        const ripple = new THREE.Mesh(
-            wave,
-            new THREE.MeshBasicMaterial({
-                color: 0xffd17a,
-                transparent: true,
-                side: THREE.DoubleSide,
-                depthWrite: false
-            })
-        );
-        cloud.visible = ripple.visible = false;
-        group.add(cloud, ripple);
-        return {
-            cloud,
-            ripple,
-            age: effectLifetime,
-            water: false,
-            surfaceY: 0
-        };
-    });
     const hud = document.createElement('div');
     hud.id = 'bomb-readout';
     hud.className = 'bomb-readout';
@@ -138,10 +93,7 @@ export function createBombing(scene, airplane, world, sound) {
         nextPreview = elapsed = 0;
         marker.hide();
         for (const mesh of falling) mesh.visible = false;
-        for (const e of effects) {
-            e.age = effectLifetime;
-            e.cloud.visible = e.ripple.visible = false;
-        }
+        impacts.clear();
         stores.forEach((mesh) => (mesh.visible = true));
         if (state) publish(state);
     }
@@ -159,18 +111,13 @@ export function createBombing(scene, airplane, world, sound) {
                 dt,
                 pulse
             )) {
-                const e =
-                    effects.find((e) => e.age >= effectLifetime) ||
-                    effects.reduce((a, b) => (a.age > b.age ? a : b));
-                e.age = 0;
-                e.water = hit.kind === 'water';
-                e.cloud.position.copy(hit.position);
-                e.surfaceY = hit.position.y;
-                e.cloud.position.y += e.water ? 4 : 8;
-                e.ripple.position.copy(hit.position);
-                e.ripple.position.y += 0.15;
-                e.cloud.material.color.setHex(e.water ? 0xc1e7ef : 0xff6d19);
-                e.ripple.material.color.setHex(e.water ? 0xaadce8 : 0xffcc72);
+                const { x, z } = hit.position;
+                impacts.hit(
+                    hit.position,
+                    hit.kind === 'ground' && world.onRunway(x, z)
+                        ? 'runway'
+                        : hit.kind
+                );
                 sound(
                     hit.kind,
                     hit.position.distanceTo(
@@ -182,10 +129,10 @@ export function createBombing(scene, airplane, world, sound) {
                     )
                 );
             }
-            for (const e of effects) e.age += dt;
+            impacts.advance(dt);
             if (state.isCrashed) {
                 prediction = preview = null;
-                for (const e of effects) e.age = effectLifetime;
+                impacts.clear();
             }
             publish(state);
         },
@@ -208,32 +155,6 @@ export function createBombing(scene, airplane, world, sound) {
                     mesh.quaternion.setFromUnitVectors(forward, direction);
                 }
             });
-            for (const e of effects) {
-                const t = e.age / effectLifetime,
-                    visible = t < 1 && !state.isCrashed;
-                e.cloud.visible = e.ripple.visible = visible;
-                if (!visible) continue;
-                const expansion = Math.min(1, e.age / 2.4);
-                const smoke = THREE.MathUtils.smoothstep(e.age, 0.5, 1.8);
-                e.cloud.geometry =
-                    !e.water && smoke > 0.5 ? smokeGeometry : sphere;
-                e.cloud.scale.set(
-                    8 + expansion * 20,
-                    e.water ? 6 + expansion * 28 : 8 + expansion * 16,
-                    8 + expansion * 20
-                );
-                e.cloud.position.y =
-                    e.surfaceY + (e.water ? 4 : 8 + smoke * e.age * 3);
-                e.cloud.material.color.setHex(e.water ? 0xc1e7ef : 0xff8b26);
-                if (!e.water) e.cloud.material.color.lerp(smokeColor, smoke);
-                e.cloud.material.opacity = e.water
-                    ? Math.max(0, 1 - e.age / 2.4) * 0.9
-                    : (0.95 - smoke * 0.35) *
-                      (1 -
-                          THREE.MathUtils.smoothstep(e.age, 4, effectLifetime));
-                e.ripple.scale.setScalar(8 + t * 44);
-                e.ripple.material.opacity = (1 - t) * 0.65;
-            }
             if (state.isCrashed) {
                 marker.hide();
                 publish(state);
@@ -299,13 +220,11 @@ export function createBombing(scene, airplane, world, sound) {
                 bombsRemaining: sim.remaining,
                 bombReloadSeconds: sim.reload,
                 bombPredictionKind: prediction?.kind ?? null,
-                bombSplashCount: effects.filter(
-                    (e) => e.age < effectLifetime && e.water
-                ).length,
-                bombEffects: effects.filter((e) => e.age < effectLifetime)
+                bombSplashCount: impacts.bombs.filter((e) => e.kind === 'water')
                     .length,
-                bombSmokeCount: effects.filter(
-                    (e) => !e.water && e.age >= 1.8 && e.age < effectLifetime
+                bombEffects: impacts.bombs.length,
+                bombSmokeCount: impacts.bombs.filter(
+                    (e) => e.kind !== 'water' && e.age >= 1.8 && e.age < 11
                 ).length,
                 bombPredictionMs: workMs,
                 bombPredictionPeakMs: peakWorkMs
@@ -321,13 +240,6 @@ export function createBombing(scene, airplane, world, sound) {
             geometry.dispose();
             material.dispose();
             marker.dispose();
-            sphere.dispose();
-            smokeGeometry.dispose();
-            wave.dispose();
-            effects.forEach((e) => {
-                e.cloud.material.dispose();
-                e.ripple.material.dispose();
-            });
         }
     };
 }

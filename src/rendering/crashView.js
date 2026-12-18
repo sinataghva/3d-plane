@@ -1,0 +1,153 @@
+import * as THREE from 'three';
+import { createWreckage } from '../effects/wreckage.js';
+
+/** @param {THREE.Scene} scene @param {import('../scenery/geography.js').Geography} world
+ * @param {THREE.PerspectiveCamera} camera @param {import('three/addons/controls/OrbitControls.js').OrbitControls} controls
+ * @param {HTMLElement} overlay */
+export function createCrashView(scene, world, camera, controls, overlay) {
+    /** @type {ReturnType<typeof createWreckage>|null} */
+    let wreck = null;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const target = new THREE.Vector3();
+    const retry = document.getElementById('crash-retry');
+    const change = document.getElementById('crash-switch');
+    const title = document.getElementById('crash-title');
+    const reason = document.getElementById('crash-reason');
+    change?.addEventListener('click', () =>
+        document.getElementById('golden-crown-return')?.click()
+    );
+    let manual = false;
+    const takeOver = () => {
+        if (wreck) manual = true;
+    };
+    controls.addEventListener('start', takeOver);
+    let previous = {
+        maxPolarAngle: controls.maxPolarAngle,
+        minDistance: controls.minDistance,
+        enablePan: controls.enablePan
+    };
+    function clear() {
+        if (!wreck) return;
+        wreck.dispose();
+        wreck = null;
+        overlay.hidden = true;
+        document.body.classList.remove('crash-view');
+        Object.assign(controls, previous);
+        camera.userData.flightMode = '';
+    }
+    return {
+        get event() {
+            return wreck?.event ?? null;
+        },
+        get model() {
+            return wreck?.model;
+        },
+        get count() {
+            return wreck?.root.children.length ?? 0;
+        },
+        clear,
+        /** @param {THREE.Object3D} model @param {import('../flight/physics.js').PlaneState} state
+         * @param {ReturnType<import('../flight/impact.js').impactMotion>} motion @param {string} description */
+        begin(model, state, motion, description) {
+            clear();
+            wreck = createWreckage(scene, world, model, state, motion);
+            manual = false;
+            previous = {
+                maxPolarAngle: controls.maxPolarAngle,
+                minDistance: controls.minDistance,
+                enablePan: controls.enablePan
+            };
+            controls.enablePan = false;
+            controls.maxPolarAngle = Math.PI * 0.489;
+            controls.minDistance = 5 * wreck.event.scale;
+            const key = state.aircraft;
+            const next =
+                key === 'golden-crown'
+                    ? 'Return to F-4'
+                    : key === 'alpha-jet'
+                      ? 'Fly A400M Atlas'
+                      : key === 'atlas'
+                        ? 'Return to Rafale'
+                        : '';
+            if (retry) retry.hidden = !!next;
+            if (change) {
+                change.hidden = !next;
+                change.textContent = next;
+            }
+            if (title)
+                title.textContent =
+                    wreck.event.kind === 'water'
+                        ? 'Water impact'
+                        : wreck.event.kind === 'building'
+                          ? 'Building impact'
+                          : wreck.event.severity === 2
+                            ? 'Aircraft lost'
+                            : 'Crash landing';
+            if (reason)
+                reason.textContent =
+                    key === 'atlas'
+                        ? 'Returning to flight…'
+                        : next
+                          ? 'Formation lead down.'
+                          : description;
+            document.body.classList.add('crash-view');
+            overlay.hidden = false;
+            window.dispatchEvent(new Event('flight-input-clear'));
+        },
+        /** @param {number} delta */
+        update(delta) {
+            if (!wreck) return;
+            wreck.model.visible = false;
+            wreck.advance(delta);
+            const { event, heading } = wreck;
+            const { age: t, position, scale: s, source } = event;
+            const ease = THREE.MathUtils.smoothstep(t, 0, 2.1);
+            const focus = target.copy(position);
+            if (source)
+                focus.lerp(
+                    source,
+                    0.63 * THREE.MathUtils.smoothstep(t, 0.12, 2)
+                );
+            focus.y =
+                Math.max(world.height(focus.x, focus.z), focus.y) +
+                s * (1.3 + ease);
+            if (manual) {
+                camera.position.add(focus).sub(controls.target);
+                controls.target.copy(focus);
+                controls.update();
+                return;
+            }
+            const arc = reduced.matches
+                ? 1.12
+                : 0.23 +
+                  ease * 0.83 +
+                  0.24 * THREE.MathUtils.smoothstep(t, 1.8, 5.4);
+            const shake = reduced.matches ? 0 : Math.exp(-t * 8) * s;
+            const radius = s * (reduced.matches ? 32 : 23 + ease * 9);
+            camera.position
+                .set(
+                    -Math.cos(heading + arc) * radius +
+                        shake * Math.sin(t * 74),
+                    s * (reduced.matches ? 12 : 8 + ease * 4) +
+                        shake * Math.cos(t * 92),
+                    Math.sin(heading + arc) * radius
+                )
+                .add(focus);
+            camera.position.y = Math.max(
+                camera.position.y,
+                world.height(camera.position.x, camera.position.z) + 2
+            );
+            if (camera.fov !== 56) {
+                camera.fov = 56;
+                camera.updateProjectionMatrix();
+            }
+            camera.up.set(0, 1, 0);
+            camera.lookAt(focus);
+            controls.target.copy(focus);
+        },
+        dispose() {
+            clear();
+            controls.removeEventListener('start', takeOver);
+        }
+    };
+}

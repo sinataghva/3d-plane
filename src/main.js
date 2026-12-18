@@ -1,3 +1,6 @@
+import { createImpacts, BOMB_LIFETIME } from './effects/impacts.js';
+import { impactMotion } from './flight/impact.js';
+import { createCrashView } from './rendering/crashView.js';
 import { createParisJet } from './aircraft/parisJets.js';
 import { regionalLandmarks } from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
@@ -106,100 +109,6 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
     reportRuntimeError(event.reason);
 });
-
-const CRASH_RESTART_DELAY = 2.2;
-
-/**
- * @param {THREE.Scene} scene
- */
-function createCrashEffect(scene) {
-    const group = new THREE.Group();
-    group.visible = false;
-    scene.add(group);
-
-    const shockwaveGeometry = new THREE.RingGeometry(0.5, 0.58, 40);
-    const shockwaveMaterial = new THREE.MeshBasicMaterial({
-        color: 0xffd166,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide
-    });
-    const shockwave = new THREE.Mesh(shockwaveGeometry, shockwaveMaterial);
-    shockwave.rotation.x = -Math.PI / 2;
-    group.add(shockwave);
-
-    const particleGeometry = new THREE.SphereGeometry(0.16, 10, 8);
-    /** @type {THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>[]} */
-    const particles = [];
-    const directions = [
-        new THREE.Vector3(1, 0.35, 0),
-        new THREE.Vector3(-1, 0.28, 0.15),
-        new THREE.Vector3(0.5, 0.5, 0.75),
-        new THREE.Vector3(0.2, 0.38, -0.95),
-        new THREE.Vector3(-0.6, 0.45, -0.65),
-        new THREE.Vector3(0.85, 0.25, -0.45),
-        new THREE.Vector3(-0.25, 0.6, 0.9),
-        new THREE.Vector3(0.05, 0.85, -0.1)
-    ];
-
-    for (const direction of directions) {
-        const material = new THREE.MeshBasicMaterial({
-            color: direction.y > 0.5 ? 0xfff3a1 : 0xff7a24,
-            transparent: true,
-            opacity: 0
-        });
-        const particle = new THREE.Mesh(particleGeometry, material);
-        particle.userData.direction = direction.normalize();
-        group.add(particle);
-        particles.push(particle);
-    }
-
-    return {
-        /**
-         * @param {THREE.Vector3} position
-         */
-        trigger(position) {
-            group.position.copy(position);
-            group.position.y = position.y;
-            group.visible = true;
-            shockwave.scale.setScalar(0.4);
-            shockwaveMaterial.opacity = 0.85;
-
-            for (const particle of particles) {
-                particle.position.set(0, 0.22, 0);
-                particle.scale.setScalar(1);
-                particle.material.opacity = 0.95;
-            }
-        },
-
-        /**
-         * @param {number} elapsed
-         */
-        update(elapsed) {
-            if (!group.visible) return;
-
-            const progress = Math.min(elapsed / CRASH_RESTART_DELAY, 1);
-            shockwave.scale.setScalar(0.4 + progress * 6);
-            shockwaveMaterial.opacity = Math.max(0, 0.85 * (1 - progress));
-
-            for (const particle of particles) {
-                /** @type {THREE.Vector3} */
-                const direction = particle.userData.direction;
-                particle.position
-                    .copy(direction)
-                    .multiplyScalar(progress * 3.8);
-                particle.position.y +=
-                    0.22 + Math.sin(progress * Math.PI) * 0.9;
-                particle.scale.setScalar(Math.max(0.12, 1 - progress * 0.78));
-                particle.material.opacity = Math.max(0, 0.95 * (1 - progress));
-            }
-        },
-
-        hide() {
-            group.visible = false;
-        }
-    };
-}
 
 /** @param {ReturnType<import('./ui/missions.js').missionFor>} mission
  * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading */
@@ -431,15 +340,28 @@ export async function startApp(mission, sceneryLoading) {
     if (restoreRandom) {
         restoreRandom();
     }
-    const crashEffect = createCrashEffect(scene);
+    const impacts = createImpacts(scene);
+    const crashView = createCrashView(
+        scene,
+        world,
+        camera,
+        controls,
+        crashOverlayElement
+    );
     const machineGun =
         capabilities.weapon === 'gun' ? createMachineGun(scene) : null;
     const blueSmoke =
-        capabilities.weapon === 'smoke' ? createBlueSmoke(scene, airplane.pivot) : null;
+        capabilities.weapon === 'smoke'
+            ? createBlueSmoke(scene, airplane.pivot)
+            : null;
     const bombing =
         capabilities.weapon === 'bomb'
-            ? createBombing(scene, airplane, world, (kind, distance) =>
-                  flightAudio.bombImpact(kind, distance)
+            ? createBombing(
+                  scene,
+                  airplane,
+                  world,
+                  (kind, distance) => flightAudio.bombImpact(kind, distance),
+                  impacts
               )
             : null;
     const machTransition = createMachTransition();
@@ -466,6 +388,8 @@ export async function startApp(mission, sceneryLoading) {
     const timer = new THREE.Timer();
     timer.connect(document);
     disposeFlight = () => {
+        crashView.dispose();
+        impacts.dispose();
         goldenPlayable?.dispose();
         atlasDisplay?.jumpers.dispose();
         goldenReview?.dispose();
@@ -514,8 +438,9 @@ export async function startApp(mission, sceneryLoading) {
         renderer.dispose();
         renderer.forceContextLoss();
     };
-    let crashElapsed = 0;
-    let wasCrashed = false;
+    let motion = impactMotion(planeState);
+    let displayMotion = motion;
+    let crashDescription = '';
     let crashSoundPending = false;
 
     const resetFlight = () => {
@@ -535,11 +460,11 @@ export async function startApp(mission, sceneryLoading) {
         flightAudio.reset();
         window.dispatchEvent(new Event('flight-input-clear'));
         resetPlaneState(planeState);
-        crashElapsed = 0;
-        wasCrashed = false;
+        motion = impactMotion(planeState);
+        crashDescription = '';
         crashSoundPending = false;
-        crashOverlayElement.hidden = true;
-        crashEffect.hide();
+        crashView.clear();
+        impacts.clear();
         machineGun?.clear();
         blueSmoke?.reset();
         bombing?.reset(planeState);
@@ -710,12 +635,6 @@ export async function startApp(mission, sceneryLoading) {
             );
         }
 
-        if (visualScenario.showCrash) {
-            crashOverlayElement.hidden = false;
-            crashEffect.trigger(airplane.position);
-            crashEffect.update(CRASH_RESTART_DELAY * 0.32);
-        }
-
         updateAirplaneControlSurfaces({
             airplane,
             keyboard,
@@ -731,6 +650,33 @@ export async function startApp(mission, sceneryLoading) {
         parisClip(cameraMode.getMode() === 'chase');
         updateCamera({ camera, controls, airplane, cameraMode });
         updateMirage(airplane, planeState, keyboard, 0);
+        if (visualScenario.showCrash) {
+            const params = new URLSearchParams(location.search);
+            const requested = params.get('airframe');
+            const alternate =
+                requested === 'atlas'
+                    ? atlasDisplay?.root
+                    : requested === goldenCrown?.pilot.flight.aircraft
+                      ? goldenCrown?.jets[0].jet
+                      : null;
+            const subject = alternate || airplane;
+            if (alternate) airplane.visible = false;
+            const state = {
+                ...planeState,
+                aircraft:
+                    alternate && requested ? requested : planeState.aircraft
+            };
+            const time = Number(params.get('impactTime') ?? 0.7);
+            crashView.begin(
+                subject,
+                state,
+                { ...impactMotion(state), speed: 105, sink: 24 },
+                'Reduce descent rate and level your wings before touchdown.'
+            );
+            crashView.update(
+                Number.isFinite(time) ? THREE.MathUtils.clamp(time, 0, 20) : 0.7
+            );
+        }
         if (visualScenario.name === 'mach') {
             machEffect?.trigger();
             machEffect?.advance(0.2);
@@ -1011,7 +957,7 @@ export async function startApp(mission, sceneryLoading) {
                     name === 'bombs-smoke'
                         ? 240
                         : name === 'bombs-expired'
-                          ? 370
+                          ? BOMB_LIFETIME * 60 + 10
                           : 12;
                 for (let i = 0; i < effectTicks; i++)
                     bombing.step(planeState, false, 1 / 60);
@@ -1125,7 +1071,7 @@ export async function startApp(mission, sceneryLoading) {
         destinationBeacon.update(
             camera,
             viewedState.position,
-            !photoMode.active
+            !photoMode.active && !crashView.model
         );
         scene.userData.followSun(
             goldenPlayable?.active
@@ -1178,6 +1124,7 @@ export async function startApp(mission, sceneryLoading) {
             );
         }
         goldenCrown?.prepareCamera(camera);
+        impacts.render(camera, crashView.event);
         renderer.render(scene, camera);
         finishLoading();
         if (import.meta.env.DEV)
@@ -1188,6 +1135,7 @@ export async function startApp(mission, sceneryLoading) {
                 ...roadStructures.stats(),
                 ...groundDetail.stats(),
                 ...groundTexture.stats(),
+                wreckParts: crashView.count,
                 ...bombing?.stats(),
                 ...airbase.userData.summary
             });
@@ -1204,6 +1152,8 @@ export async function startApp(mission, sceneryLoading) {
         const before = planeState.isAirborne
             ? { ...planeState, position: { ...planeState.position } }
             : null;
+        const flying = !planeState.isCrashed;
+        if (flying) motion = impactMotion(planeState);
         updatePlanePhysics({ planeState, keyboard, planePhysics, delta });
         machEffect?.advance(delta);
         if (machTransition.update(planeState, delta)) {
@@ -1216,24 +1166,11 @@ export async function startApp(mission, sceneryLoading) {
                 flightAudio.touchdown(getVerticalSpeed(before) * 60);
         }
 
-        if (planeState.isCrashed) {
-            if (!wasCrashed) {
-                crashElapsed = 0;
-                wasCrashed = true;
-                crashSoundPending = true;
-                crashOverlayElement.hidden = false;
-                const reason = document.getElementById('crash-reason');
-                if (reason)
-                    reason.textContent = describeTouchdown(
-                        before || planeState,
-                        planeState
-                    );
-                crashEffect.trigger(airplane.position);
-            }
-
-            crashElapsed += delta;
-            crashEffect.update(crashElapsed);
-        }
+        if (flying && planeState.isCrashed)
+            crashDescription = describeTouchdown(
+                before || planeState,
+                planeState
+            );
 
         updateAirplaneControlSurfaces({
             airplane,
@@ -1476,8 +1413,11 @@ export async function startApp(mission, sceneryLoading) {
             !goldenReview?.active
         ) {
             simulationClock.update(timer.getDelta(), (delta) => {
-                if (goldenPlayable?.active) goldenPlayable.advanceF4(delta);
-                else simulate(delta, keyboard);
+                if (goldenPlayable?.active) {
+                    if (!planeState.isCrashed)
+                        motion = impactMotion(planeState);
+                    goldenPlayable.advanceF4(delta);
+                } else simulate(delta, keyboard);
             });
             document.querySelector('.automation-status')?.remove();
         }
@@ -1506,17 +1446,26 @@ export async function startApp(mission, sceneryLoading) {
             propeller,
             isCockpit: !goldenPlayable?.active && mode === 'cockpit'
         });
-        if (atlasDisplay && !experience.paused && !photoMode.active && !document.hidden) {
+        if (goldenPlayable?.active && !goldenPlayable.flight.isCrashed)
+            displayMotion = impactMotion(goldenPlayable.flight);
+        if (
+            atlasDisplay &&
+            !experience.paused &&
+            !photoMode.active &&
+            !document.hidden
+        ) {
             const pilot = atlasDisplay.pilot;
             const crashed = pilot.flight.isCrashed;
             atlasDisplay.update(timer.getDelta(), keyboard);
             if (pilot.flight.isCrashed && !crashed) {
-                crashSoundPending = true;
                 goldenPlayable?.atlasCrash();
-            } else if (crashed && !pilot.flight.isCrashed) goldenPlayable?.atlasRespawn();
+            } else if (crashed && !pilot.flight.isCrashed)
+                goldenPlayable?.atlasRespawn();
         }
         if (atlasDisplay)
-            atlasDisplay.root.visible = !(atlasDisplay.pilot.mode === 'player' && mode === 'cockpit');
+            atlasDisplay.root.visible = !(
+                atlasDisplay.pilot.mode === 'player' && mode === 'cockpit'
+            );
         goldenPlayable?.consumeCommands();
         goldenCrown?.update(
             timer.getDelta(),
@@ -1529,7 +1478,35 @@ export async function startApp(mission, sceneryLoading) {
             goldenCrown.jets[0].jet.visible = !(
                 goldenPlayable?.leading && mode === 'cockpit'
             );
-        if (goldenReview?.active) goldenReview.update();
+        const viewedState = goldenPlayable?.active
+            ? goldenPlayable.flight
+            : planeState;
+        const viewedModel = goldenPlayable?.active
+            ? (goldenPlayable.leading
+                  ? goldenCrown?.jets[0].jet
+                  : atlasDisplay?.root) || airplane
+            : airplane;
+        if (
+            crashView.model &&
+            (!viewedState.isCrashed || crashView.model !== viewedModel)
+        )
+            crashView.clear();
+        if (viewedState.isCrashed && !crashView.model) {
+            crashView.begin(
+                viewedModel,
+                viewedState,
+                goldenPlayable?.active ? displayMotion : motion,
+                crashDescription || describeTouchdown(viewedState, viewedState)
+            );
+            crashSoundPending = true;
+        }
+        if (crashView.model)
+            crashView.update(
+                experience.paused || document.hidden
+                    ? 0
+                    : Math.min(0.25, timer.getDelta())
+            );
+        else if (goldenReview?.active) goldenReview.update();
         else if (photoMode.active) photoMode.update();
         else
             updateCamera({
@@ -1545,18 +1522,15 @@ export async function startApp(mission, sceneryLoading) {
         bombing?.projectMarker(
             camera,
             planeState,
-            !photoMode.active && !goldenPlayable?.active
+            !photoMode.active && !goldenPlayable?.active && !crashView.model
         );
-        const viewedState = goldenPlayable?.active
-            ? goldenPlayable.flight
-            : planeState;
         camera.getWorldQuaternion(audioCameraOrientation);
         audioRight.set(1, 0, 0).applyQuaternion(audioCameraOrientation);
         flightAudio.update(
             viewedState,
             keyboard,
             experience.paused || !!goldenReview?.active || !document.hasFocus(),
-            mode === 'cockpit',
+            mode === 'cockpit' && !crashView.model,
             {
                 crash: crashSoundPending,
                 right: audioRight,
@@ -1648,7 +1622,7 @@ export async function startApp(mission, sceneryLoading) {
         destinationBeacon.update(
             camera,
             viewedState.position,
-            !photoMode.active
+            !photoMode.active && !crashView.model
         );
         scene.userData.followSun(
             goldenPlayable?.active
@@ -1680,6 +1654,7 @@ export async function startApp(mission, sceneryLoading) {
         );
         const trafficMs = performance.now() - trafficStarted;
         goldenCrown?.prepareCamera(camera);
+        impacts.render(camera, crashView.event);
         renderer.render(scene, camera);
         finishLoading();
         fpsCounter.update(timestamp);
@@ -1693,6 +1668,7 @@ export async function startApp(mission, sceneryLoading) {
                 geometries: renderer.info.memory.geometries,
                 textures: renderer.info.memory.textures,
                 machTransitions: machTransition.count,
+                wreckParts: crashView.count,
                 ...bombing?.stats(),
                 ...roadTraffic.stats(),
                 ...roadStructures.stats(),

@@ -70,6 +70,18 @@ In chase view on a phone, the throttle and aircraft action sit on the left. The 
 
 **Space** toggles the Robin’s smoke, fires the Mirage cannon while held, drops one bomb per press in the F-4, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
 
+## After an impact
+
+The camera pulls back to show the crash site. Drag to orbit and scroll or pinch
+to zoom. A shallow landing can leave the fuselage mostly intact. A severe impact
+can scatter wings, engines and tail sections. Water impacts produce spray and
+sinking wreckage. Enable reduced motion on your device to skip camera shake
+and the automatic sweep.
+
+Choose **Return to runway** at any time. In the F-5E or Alpha Jet, the button
+switches to the next aircraft. The Atlas still returns to flight automatically
+after two seconds. **F** also works in Tehran and Paris.
+
 ## Adaptive music
 
 Turn on **Music** beside **Sound** in the flight picker. Selecting another flight crossfades to its theme. Press **Play** and the same music continues through loading and into the cockpit. Music starts off and your choice is saved on this device. On a return visit, select a flight or tap the menu to let your browser start audio.

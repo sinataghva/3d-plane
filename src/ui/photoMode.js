@@ -71,7 +71,7 @@ export function createPhotoMode({
         window.dispatchEvent(new Event('flight-input-clear'));
     }
     button.onclick = () => {
-        if (active || document.querySelector('dialog[open]')) return;
+        if (active || document.querySelector('dialog[open], body.crash-view')) return;
         saved = snapshot();
         active = true;
         onPause(true);

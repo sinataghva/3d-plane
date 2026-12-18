@@ -290,17 +290,20 @@ seconds**, including while landed. The HUD shows remaining bombs and the reload
 countdown. Pausing or backgrounding freezes the simulation; reset restores the
 loadout and clears falling bombs/effects.
 
-Solid impacts produce a large stylized flash/fire followed by rising smoke over
-six simulation seconds. Water produces a splash with lingering ripples, not fire.
+Solid impacts flash and throw up fire, fragments and drifting smoke. Runway
+and soil hits leave a scorch mark that fades within 16 simulation seconds.
+Building hits produce grey dust and fragments. Water throws up a column of
+spray and expanding ripples that fade within six seconds. Up to 16 impact
+effects can coexist. A new hit replaces the oldest when the pool is full.
 Impact audio fades gradually with distance to silence at 6 km; at most four bomb
 impact voices overlap. Audible impacts briefly lower engine, wind and afterburner
 volume so the boom stands out; bomb release itself does not alter the mix.
-Mute and pause still apply. There is **no damage or destruction**.
+Mute and pause still apply. Bombs leave scenery and aircraft undamaged.
 Prediction and flight share one trajectory model. Nearby ground uses the rendered
 terrain triangles; building hits use the game's simplified static collision
 envelopes, not architectural detail. Prediction work and effect pools are bounded.
 Bombs outside the mapped region or older than 120 seconds are discarded. At the
-30-active-bomb limit, new releases are refused without consuming a store.
+120-active-bomb limit, new releases are refused without consuming a store.
 This gameplay choice is not a claim that all real Phantom variants were gunless.
 The Mirage retains its cannon; the Saint-Cyr light aircraft uses blue aerobatic
 smoke.
@@ -313,7 +316,7 @@ smoke.
 - Cockpit overlay with analog-style attitude instrument
 - Heading-up radar/minimap centered on the plane
 - Warning banners for low altitude, stall risk, and crash states
-- Crash handling with visual feedback and restart flow
+- Aircraft-specific crash effects and a drag-to-orbit wreckage view
 - Blue aerobatic smoke on the Saint-Cyr light aircraft, toggled with Space;
   Mirage cannon fire while Space is held
 - Saint-Cyr–Versailles, Luxeuil and Tehran scenery from cached OpenStreetMap geometry and regional elevation

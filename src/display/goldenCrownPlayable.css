@@ -50,7 +50,7 @@
 .golden-crown-playing #warning-banner,
 .golden-crown-playing #bomb-readout,
 .golden-crown-playing #guide-mode,
-.golden-crown-playing #crash-overlay,
+.golden-crown-playing:not(.crash-view) #crash-overlay,
 .golden-crown-playing:not(.atlas-playing) #instructions-panel {
     display: none !important;
 }

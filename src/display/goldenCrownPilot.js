@@ -613,8 +613,8 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
         if (!out && !rolls && matched && formationError() < 14) settled += dt;
         else settled = 0;
         if (settled > 1) soloStart = -1;
-        states.forEach((s) => {
-            s.smoke = true;
+        states.forEach((s, i) => {
+            s.smoke = i !== 0 || mode !== 'player' || !flight.isCrashed;
         });
         if (mode === 'player') {
             syncFlight();
