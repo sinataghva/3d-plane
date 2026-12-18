@@ -11,7 +11,10 @@ import {
     goldenCrownSerial
 } from '../aircraft/goldenCrownSerial.js';
 import { createGoldenCrownNumber } from '../aircraft/goldenCrownNumber.js';
-import { createGoldenCrown } from '../aircraft/goldenCrown.js';
+import {
+    createGoldenCrown,
+    goldenCrownControls
+} from '../aircraft/goldenCrown.js';
 import {
     sampleDisplay as sampleGoldenCrown,
     DISPLAY_DURATION,
@@ -58,7 +61,15 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     /** @type {THREE.Mesh[]} */
     const numbers = [];
     original.airplane.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || o.parent?.userData.athosNumber)
+        if (o instanceof THREE.Group && o.userData.f5Control) {
+            body.add(o.clone());
+            return;
+        }
+        if (
+            !(o instanceof THREE.Mesh) ||
+            o.parent?.userData.athosNumber ||
+            o.parent?.userData.f5Control
+        )
             return;
         let parent = o.parent;
         while (parent && parent !== original.gear) parent = parent.parent;
@@ -80,10 +91,16 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     for (const { material, geometries } of batches.values()) {
         const merged = mergeGeometries(geometries);
         if (!merged) throw new Error('Unable to batch display aircraft');
-        body.add(new THREE.Mesh(merged, material));
+        const skin = new THREE.Mesh(merged, material);
+        skin.receiveShadow = !patrouille;
+        body.add(skin);
         geometries.forEach((g) => g.dispose());
     }
-    const lightGeometry = new THREE.SphereGeometry(0.16, 8, 6);
+    const lightGeometry = new THREE.SphereGeometry(
+        patrouille ? 0.16 : 0.074,
+        8,
+        6
+    );
     const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xfff5ca });
     const jets = Array.from({ length: aircraftCount }, (_, i) => {
         const jet = body.clone();
@@ -113,12 +130,18 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
         const lights = new THREE.Group();
         for (const z of [-0.55, 0.55]) {
             const light = new THREE.Mesh(lightGeometry, lightMaterial);
-            light.position.set(1.8, 1.15, z);
+            if (patrouille) light.position.set(1.8, 1.15, z);
+            else light.position.set(-1.54, 1.14, Math.sign(z) * 1.78);
             lights.add(light);
         }
         jet.add(lights);
         root.add(jet);
-        return { jet, gear, lights };
+        return {
+            jet,
+            gear,
+            lights,
+            controls: patrouille ? null : goldenCrownControls(jet)
+        };
     });
     const count = 320,
         history = 20;
@@ -209,6 +232,14 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
         },
         patrouille
     );
+    /** @param {number} dt @param {number} [pedal] */
+    function updateControls(dt, pedal = 0) {
+        if (patrouille) return;
+        jets.forEach(({ controls }, i) =>
+            controls?.(pilot.states[i].quaternion, dt, i === 0 ? pedal : 0)
+        );
+    }
+    updateControls(0);
     const clock = createSimulationClock();
     const idleInput = createInputController().state;
     let live = false;
@@ -277,8 +308,8 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     }
     const pivotY = body.pivot?.y ?? 0;
     const nozzleOffset = new THREE.Vector3(
-        patrouille ? -4.3 : -7,
-        (patrouille ? 1.05 : 1.5) - pivotY,
+        patrouille ? -4.3 : -7.03,
+        (patrouille ? 1.05 : 1.56) - pivotY,
         0
     );
     function render(quality = 'high') {
@@ -394,6 +425,7 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             live = false;
             trail = [];
             pilot.script(time);
+            updateControls(0);
             lastSmoke = -Infinity;
             render();
         },
@@ -402,6 +434,14 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             if (!paused && running)
                 clock.update(delta, (dt) => {
                     pilot.update(dt, input);
+                    updateControls(
+                        dt,
+                        pilot.mode === 'player'
+                            ? Number(input.a) -
+                                  Number(input.d) -
+                                  (input.stickRudder || 0)
+                            : 0
+                    );
                     time = pilot.time;
                     smokeTime += dt;
                     if (live) remember();

@@ -26,10 +26,10 @@ export function createGoldenCrownNumber(number, side) {
     );
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshBasicMaterial({
+    return new THREE.MeshStandardMaterial({
         map,
-        transparent: true,
-        depthWrite: false,
+        alphaTest: 0.4,
+        roughness: 0.46,
         side: THREE.DoubleSide
     });
 }

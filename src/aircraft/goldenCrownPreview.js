@@ -87,7 +87,7 @@ document
                     !object.userData.displaySerial)
             )
                 return;
-            const material = /** @type {THREE.MeshBasicMaterial} */ (
+            const material = /** @type {THREE.MeshStandardMaterial} */ (
                 object.material
             );
             material.map?.dispose();

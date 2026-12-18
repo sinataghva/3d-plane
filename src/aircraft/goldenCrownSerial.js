@@ -23,8 +23,8 @@ export function goldenCrownSerial(number, side) {
 export function createGoldenCrownSerial(number, side) {
     const text = goldenCrownSerial(number, side);
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = Math.round((1024 * 0.14) / 0.62);
+    canvas.width = 512;
+    canvas.height = Math.round((512 * 0.14) / 0.62);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Unable to draw aircraft serial');
     ctx.fillStyle = '#172128';
@@ -32,13 +32,18 @@ export function createGoldenCrownSerial(number, side) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `bold ${canvas.height * 0.8}px Arial`;
-    ctx.fillText(text, 512, canvas.height * 0.54, 990);
+    ctx.fillText(
+        text,
+        canvas.width / 2,
+        canvas.height * 0.54,
+        canvas.width - 12
+    );
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshBasicMaterial({
+    const material = new THREE.MeshStandardMaterial({
         map,
-        transparent: true,
-        depthWrite: false,
+        alphaTest: 0.4,
+        roughness: 0.46,
         side: THREE.DoubleSide
     });
     material.userData.serial = text;
