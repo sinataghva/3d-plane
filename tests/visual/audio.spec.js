@@ -45,6 +45,10 @@ test('distant bomb audio uses bounded voices and respects pause/reset', async ({
         const distant = count();
         window.mixTargets.length = 0;
         sound.update(window.state, { space: false }, false, false);
+        const beforeArrival = window.mixTargets.includes(0.4);
+        await new Promise((resolve) => setTimeout(resolve, 680));
+        window.mixTargets.length = 0;
+        sound.update(window.state, { space: false }, false, false);
         const duckedEngine = window.mixTargets.some(
             (value) => Math.abs(value - 0.072) < 1e-6
         );
@@ -57,7 +61,7 @@ test('distant bomb audio uses bounded voices and respects pause/reset', async ({
         sound.update(window.state, { space: false }, false, false);
         sound.bombImpact('water', 3000);
         const resumed = count();
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 1500));
         window.mixTargets.length = 0;
         sound.update(window.state, { space: false }, false, false);
         const restoredEngine = window.mixTargets.includes(0.4);
@@ -69,6 +73,7 @@ test('distant bomb audio uses bounded voices and respects pause/reset', async ({
             paused,
             resumed,
             normalEngine,
+            beforeArrival,
             duckedEngine,
             restoredEngine
         };
@@ -80,6 +85,7 @@ test('distant bomb audio uses bounded voices and respects pause/reset', async ({
         paused: 4,
         resumed: 5,
         normalEngine: true,
+        beforeArrival: true,
         duckedEngine: true,
         restoredEngine: true
     });
@@ -444,4 +450,121 @@ test('the three Overdrive parts share a clock and pause with the simulator', asy
     }
     await page.locator('#close-settings').click();
     await expect.poll(peak).toBeGreaterThan(0.005);
+});
+
+test('overlapping bomb impacts are panned, bounded and peak-limited', async ({
+    page
+}) => {
+    await page.route('**/impact-check', (r) =>
+        r.fulfill({ contentType: 'text/html', body: 'Audio check' })
+    );
+    await page.goto('/impact-check');
+    const result = await page.evaluate(async () => {
+        const { createImpactAudio } =
+            await import('/3d-plane/src/audio/impactAudio.js');
+        const { audioMixer } = await import('/3d-plane/src/audio/menuAudio.js');
+        const ctx = new OfflineAudioContext(2, 48000, 48000);
+        const { master, compressor } = audioMixer(ctx);
+        master.gain.value = 1;
+        const filter = ctx.createBiquadFilter();
+        filter.frequency.value = 14000;
+        filter.connect(compressor);
+        const voices = new Set();
+        const audio = createImpactAudio(ctx, filter, voices);
+        for (let i = 0; i < 8; i++) audio.bombImpact('runway', 400, 0.8);
+        const count = voices.size;
+        const pcm = await ctx.startRendering();
+        const channels = [0, 1].map((c) => {
+            let peak = 0,
+                energy = 0,
+                early = 0;
+            const data = pcm.getChannelData(c);
+            for (let i = 0; i < data.length; i++) {
+                peak = Math.max(peak, Math.abs(data[i]));
+                if (i < 4300) early += data[i] ** 2;
+                energy += data[i] ** 2;
+            }
+            return { peak, energy, early };
+        });
+        return { channels, count };
+    });
+    expect(result.count).toBe(4);
+    const [left, right] = result.channels;
+    expect(right.early + left.early).toBeLessThan(1e-6);
+    expect(right.energy).toBeGreaterThan(left.energy * 2);
+    expect(right.peak).toBeGreaterThan(0.15);
+    expect(Math.max(left.peak, right.peak)).toBeLessThan(0.99);
+});
+
+test('wreckage audio follows contact, pause, recovery and water impacts', async ({
+    page
+}) => {
+    await page.route('**/wreck-audio', (r) =>
+        r.fulfill({ contentType: 'text/html', body: 'Start' })
+    );
+    await page.goto('/wreck-audio');
+    const states = await page.evaluate(async () => {
+        const { createImpactAudio } =
+            await import('/3d-plane/src/audio/impactAudio.js');
+        const ctx = new OfflineAudioContext(2, 48000, 48000);
+        const voices = new Set();
+        const audio = createImpactAudio(ctx, ctx.destination, voices);
+        const wreck = {
+            aircraft: 'phantom',
+            event: {
+                kind: 'runway',
+                scale: 1,
+                severity: 2,
+                age: 0,
+                source: {}
+            },
+            contacts: [],
+            slide: 0
+        };
+        const counts = [];
+        const snapshot = () =>
+            counts.push([
+                voices.size,
+                [...voices].filter((v) => v.loop).length
+            ]);
+        audio.update(wreck, true);
+        snapshot();
+        wreck.event.age = 0.6;
+        wreck.contacts = [
+            { name: 'Wing L', speed: 8 },
+            { name: 'Gear', speed: 2 }
+        ];
+        wreck.slide = 12;
+        audio.update(wreck, false);
+        snapshot();
+        audio.update(wreck, false);
+        snapshot();
+        audio.reset();
+        snapshot();
+        wreck.contacts = [];
+        wreck.slide = 0;
+        audio.update(wreck, false);
+        snapshot();
+        audio.update(null, false);
+        snapshot();
+        wreck.event.kind = 'water';
+        audio.update(wreck, true);
+        snapshot();
+        audio.reset();
+        wreck.event.kind = 'runway';
+        wreck.event.severity = 0;
+        audio.update(wreck, true);
+        snapshot();
+        return counts;
+    });
+    expect(states).toEqual([
+        [2, 0],
+        [6, 3],
+        [6, 3],
+        [0, 0],
+        [2, 2],
+        [0, 0],
+        [1, 0],
+        [1, 0]
+    ]);
 });

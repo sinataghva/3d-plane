@@ -360,7 +360,14 @@ export async function startApp(mission, sceneryLoading) {
                   scene,
                   airplane,
                   world,
-                  (kind, distance) => flightAudio.bombImpact(kind, distance),
+                  (kind, offset) => {
+                      const distance = offset.length();
+                      flightAudio.bombImpact(
+                          kind,
+                          distance,
+                          offset.dot(audioRight) / Math.max(distance, 1)
+                      );
+                  },
                   impacts
               )
             : null;
@@ -1533,6 +1540,8 @@ export async function startApp(mission, sceneryLoading) {
             mode === 'cockpit' && !crashView.model,
             {
                 crash: crashSoundPending,
+                wreck: crashView.sound,
+                listener: camera.position,
                 right: audioRight,
                 formation: goldenPlayable?.leading
                     ? goldenCrown?.pilot.diagnostics

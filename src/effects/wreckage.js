@@ -213,6 +213,11 @@ export function createWreckage(scene, world, model, state, motion) {
         severity,
         source
     };
+    // Keep contact events for this render frame only, including any physics
+    // substeps. A resting part must never retrigger a landing sound.
+    /** @type {{position:THREE.Vector3, speed:number, name:string}[]} */
+    const contacts = [];
+    const sound = { aircraft: type, event, contacts, slide: 0 };
     scene.add(root);
     model.visible = false;
     /** @param {number} dt */
@@ -246,6 +251,13 @@ export function createWreckage(scene, world, model, state, motion) {
                     b.part.visible = p.y + h > floor - 0.25;
                     b.sleep = !b.part.visible;
                 }
+                if (!water && !b.grounded && b.velocity.y < -1.6) {
+                    contacts.push({
+                        position: p.clone(),
+                        speed: -b.velocity.y,
+                        name: b.part.name
+                    });
+                }
                 if (!b.grounded && !water && !b.main && b.velocity.y < -4) {
                     b.velocity.y *= -0.33;
                     b.rate *= 0.53;
@@ -268,16 +280,22 @@ export function createWreckage(scene, world, model, state, motion) {
     }
     return {
         event,
+        sound,
         model,
         root,
         heading,
         /** @param {number} dt */
         advance(dt) {
+            contacts.length = 0;
             while (dt > 1e-8) {
                 const delta = Math.min(dt, 1 / 60);
                 step(delta);
                 dt -= delta;
             }
+            sound.slide =
+                !water && main?.grounded && !main.sleep
+                    ? Math.hypot(main.velocity.x, main.velocity.z)
+                    : 0;
         },
         dispose() {
             scene.remove(root);

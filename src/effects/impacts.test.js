@@ -158,7 +158,23 @@ test('wreckage settles independently, sinks in water and leaves shared paint and
         });
         expect(model.visible).toBe(false);
         expect(wreck.root.children).toHaveLength(3);
-        wreck.advance(10);
+        let contacts = 0;
+        let slide = 0;
+        for (let frame = 0; frame < 120; frame++) {
+            wreck.advance(1 / 30);
+            contacts += wreck.sound.contacts.length;
+            slide = Math.max(slide, wreck.sound.slide);
+        }
+        if (kind === 'water') {
+            expect(contacts).toBe(0);
+            expect(slide).toBe(0);
+        } else {
+            expect(contacts).toBeGreaterThan(0);
+            expect(slide).toBeGreaterThan(0);
+        }
+        wreck.advance(6);
+        expect(wreck.sound.slide).toBe(0);
+        expect(wreck.sound.contacts).toEqual([]);
         const p = wreck.root.children[0].position.clone();
         expect(p.x).toBeGreaterThan(0);
         if (kind === 'water') expect(wreck.event.source?.y).toBeLessThan(0);

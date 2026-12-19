@@ -14,7 +14,7 @@ import { createBombGeometry } from '../aircraft/bombModel.js';
 
 /** @param {THREE.Scene} scene @param {THREE.Group} airplane
  * @param {import('../scenery/geography.js').Geography} world
- * @param {(kind:string,distance:number)=>void} sound
+ * @param {(kind:string,offset:THREE.Vector3)=>void} sound
  * @param {ReturnType<import('./impacts.js').createImpacts>} impacts */
 export function createBombing(scene, airplane, world, sound, impacts) {
     const surfaces = createBombSurfaces(world);
@@ -112,22 +112,16 @@ export function createBombing(scene, airplane, world, sound, impacts) {
                 pulse
             )) {
                 const { x, z } = hit.position;
-                impacts.hit(
-                    hit.position,
+                const kind =
                     hit.kind === 'ground' && world.onRunway(x, z)
                         ? 'runway'
-                        : hit.kind
-                );
-                sound(
-                    hit.kind,
-                    hit.position.distanceTo(
-                        new THREE.Vector3(
-                            state.position.x,
-                            state.position.y,
-                            state.position.z
-                        )
-                    )
-                );
+                        : hit.kind;
+                impacts.hit(hit.position, kind);
+                const offset = hit.position.clone();
+                offset.x -= state.position.x;
+                offset.y -= state.position.y;
+                offset.z -= state.position.z;
+                sound(kind, offset);
             }
             impacts.advance(dt);
             if (state.isCrashed) {

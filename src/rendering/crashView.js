@@ -39,6 +39,9 @@ export function createCrashView(scene, world, camera, controls, overlay) {
         get event() {
             return wreck?.event ?? null;
         },
+        get sound() {
+            return wreck?.sound ?? null;
+        },
         get model() {
             return wreck?.model;
         },

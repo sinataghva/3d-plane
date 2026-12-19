@@ -15,8 +15,7 @@ import {
 import { aircraftCapabilities, isJet } from '../aircraft/capabilities.js';
 import { synthesizeSonicBoom } from './sonicBoom.js';
 import { createNearbyAircraftAudio } from './nearbyAircraft.js';
-import { synthesizeCrash } from './crashSound.js';
-import { bombImpactGain } from './bombImpact.js';
+import { createImpactAudio } from './impactAudio.js';
 /** Audio mix derived from flight state; speed is metres per 60 Hz tick.
  * @param {import('../flight/physics.js').PlaneState} state */
 export function flightMix(state, cockpit = false) {
@@ -62,11 +61,10 @@ export function createFlightAudio(displayEngines = []) {
     let gearSoundUntil = 0;
     let nextShot = 0;
     let boomUntil = 0;
-    let bombImpactUntil = 0;
     /** @type {AudioBuffer} */
     let boom;
-    /** @type {AudioBuffer} */
-    let crashSound;
+    /** @type {ReturnType<typeof createImpactAudio>} */
+    let impacts;
     /** @type {AudioBuffer} */
     let shot;
     /** @type {AudioBuffer} */
@@ -76,7 +74,6 @@ export function createFlightAudio(displayEngines = []) {
     /** @type {Map<string, AudioBuffer>} */
     const nearbyBuffers = new Map();
     const voices = new Set();
-    const bombVoices = new Set();
     const abort = new AbortController();
     /** @param {AudioParam} param @param {number} value */
     const ramp = (param, value, time = 0.08) =>
@@ -170,13 +167,7 @@ export function createFlightAudio(displayEngines = []) {
             engines.gain.value = preferences.engineLevel;
             engines.connect(filter);
             impact = noise(0.35);
-            const crashData = synthesizeCrash(context.sampleRate);
-            crashSound = context.createBuffer(
-                1,
-                crashData.length,
-                context.sampleRate
-            );
-            crashSound.copyToChannel(crashData, 0);
+            impacts = createImpactAudio(context, filter, voices);
             const boomData = synthesizeSonicBoom(context.sampleRate);
             boom = context.createBuffer(1, boomData.length, context.sampleRate);
             boom.copyToChannel(boomData, 0);
@@ -209,11 +200,10 @@ export function createFlightAudio(displayEngines = []) {
         signal: abort.signal
     });
     const stopVoices = () => {
+        impacts?.reset();
         for (const voice of voices) voice.stop();
         voices.clear();
-        bombVoices.clear();
         boomUntil = 0;
-        bombImpactUntil = 0;
     };
     const silence = () => {
         stopVoices();
@@ -295,13 +285,20 @@ export function createFlightAudio(displayEngines = []) {
             }
         },
         /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit
-         * @param {{crash?:boolean, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
+         * @param {{crash?:boolean, wreck?:ReturnType<import('../effects/wreckage.js').createWreckage>['sound']|null, listener?:import('three').Vector3, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
         update(
             state,
             keyboard,
             paused,
             cockpit,
-            { crash = false, right, formation, remaining } = {}
+            {
+                crash = false,
+                wreck = null,
+                listener,
+                right,
+                formation,
+                remaining
+            } = {}
         ) {
             if (!context) return;
             takeOverMusic();
@@ -313,13 +310,14 @@ export function createFlightAudio(displayEngines = []) {
             if ((!audible && voices.size) || (active && state.isCrashed))
                 stopVoices();
             active = audible && !state.isCrashed;
-            if (
-                crash &&
-                state.isCrashed &&
-                audible &&
-                context.state === 'running'
-            )
-                burst(crashSound, 1, crashSound.duration, 1, 0.65);
+            impacts.update(
+                audible && state.isCrashed && context.state === 'running'
+                    ? wreck
+                    : null,
+                crash,
+                listener,
+                right
+            );
             const ownEngineScale = right
                 ? nearby.update(
                       state.position,
@@ -343,16 +341,15 @@ export function createFlightAudio(displayEngines = []) {
                 keyboard.space &&
                 aircraftCapabilities(state.aircraft).weapon === 'gun';
             // Leave room for foreground effects without changing the volume setting.
-            const background =
-                context.currentTime < bombImpactUntil
-                    ? 0.18
-                    : context.currentTime < boomUntil
-                      ? 0.3
-                      : firing
-                        ? 0.4
-                        : gearMoving
-                          ? 0.6
-                          : 1;
+            const background = impacts.ducking()
+                ? 0.18
+                : context.currentTime < boomUntil
+                  ? 0.3
+                  : firing
+                    ? 0.4
+                    : gearMoving
+                      ? 0.6
+                      : 1;
             ramp(
                 master.gain,
                 audible && (active || voices.size > 0)
@@ -447,37 +444,17 @@ export function createFlightAudio(displayEngines = []) {
             boomUntil = context.currentTime + 0.9;
             burst(boom, 0.95, 1.25, 1, 0.16);
         },
-        /** Small procedural impact cue, attenuated with distance. No delayed playback.
-         * @param {string} kind @param {number} distance */
-        bombImpact(kind, distance) {
+        /** @param {string} kind @param {number} distance */
+        bombImpact(kind, distance, pan = 0) {
             if (
                 !context ||
                 !active ||
                 preferences.muted ||
                 document.hidden ||
-                distance >= 6000 ||
-                bombVoices.size >= 4
+                context.state !== 'running'
             )
                 return;
-            const source = burst(
-                kind === 'water' ? impact : boom,
-                bombImpactGain(distance),
-                kind === 'water' ? 0.8 : 1.6,
-                kind === 'water' ? 0.6 : 0.7,
-                0.12
-            );
-            if (source) {
-                // Give audible impacts their own foreground window; releasing
-                // a bomb does not affect engine volume.
-                bombImpactUntil =
-                    context.currentTime + (kind === 'water' ? 0.8 : 1.6);
-                bombVoices.add(source);
-                source.addEventListener(
-                    'ended',
-                    () => bombVoices.delete(source),
-                    { once: true }
-                );
-            }
+            impacts.bombImpact(kind, distance, pan);
         },
         reset() {
             stopVoices();
@@ -499,7 +476,7 @@ export function createFlightAudio(displayEngines = []) {
             nearby.dispose();
             score?.reset();
             for (const layer of loops.values()) layer.source.stop();
-            for (const voice of voices) voice.stop();
+            stopVoices();
             if (context) void context.close();
         }
     };

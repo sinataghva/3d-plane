@@ -295,8 +295,9 @@ and soil hits leave a scorch mark that fades within 16 simulation seconds.
 Building hits produce grey dust and fragments. Water throws up a column of
 spray and expanding ripples that fade within six seconds. Up to 16 impact
 effects can coexist. A new hit replaces the oldest when the pool is full.
-Impact audio fades gradually with distance to silence at 6 km; at most four bomb
-impact voices overlap. Audible impacts briefly lower engine, wind and afterburner
+Impact sounds vary by surface. Distant blasts lose treble and volume, arriving
+up to 0.55 seconds after the flash. They fall silent at 6 km. Up to four bomb
+impacts can sound at once. Audible impacts briefly lower engine, wind and afterburner
 volume so the boom stands out; bomb release itself does not alter the mix.
 Mute and pause still apply. Bombs leave scenery and aircraft undamaged.
 Prediction and flight share one trajectory model. Nearby ground uses the rendered
