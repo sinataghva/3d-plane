@@ -735,15 +735,18 @@ test('Cockpit radio and Follow share a compact row above the sight', async ({
         });
         range.missiles.launch(t);
     });
-    await page.keyboard.press('x');
     const radio = page.locator('.range-radio');
-    await expect(radio).toContainText('AGM-65');
     await expect(page.locator('.range-follow')).toBeVisible();
     for (const [width, height] of [
         [1440, 900],
         [844, 390]
     ]) {
         await page.setViewportSize({ width, height });
+        // The caption lasts two seconds. Trigger it after each resize so a
+        // slow screenshot of the first viewport cannot consume the second.
+        await page.keyboard.press('x');
+        await expect(radio).toBeVisible();
+        await expect(radio).toContainText('AGM-65');
         const [caption, follow] = await page
             .locator('.range-messages > *')
             .evaluateAll((nodes) =>
@@ -756,5 +759,100 @@ test('Cockpit radio and Follow share a compact row above the sight', async ({
         await page.screenshot({
             path: info.outputPath('cockpit-follow-' + width + '.png')
         });
+        await page.keyboard.press('x');
     }
+});
+
+test('Maverick TV pinch preserves ground hold and lock on touch', async ({
+    browser
+}, info) => {
+    test.setTimeout(90000);
+    const page = await browser.newPage({
+        isMobile: true,
+        hasTouch: true,
+        viewport: { width: 844, height: 390 }
+    });
+    await page.goto('/3d-plane/?mission=tehran');
+    await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+        timeout: 60000
+    });
+    await page.locator('[data-loadout=mavericks]').tap();
+    await page.locator('.range-confirm').tap();
+    await page.evaluate(() => {
+        const { range, planeState: s } = window.goldenCrownTest;
+        const p = range.mission.targets[0].position;
+        Object.assign(s, {
+            position: { x: p.x - 5411, y: p.y + 2052, z: p.z },
+            yawAngle: 0,
+            pitchAngle: 0,
+            rollAngle: 0,
+            speed: 1.55,
+            thrust: 0.5,
+            isAirborne: true,
+            gearDown: false,
+            gearExtension: 0,
+            attitude: { x: 0, y: 0, z: 0, w: 1 }
+        });
+    });
+    const fire = page.locator('.touch-fire');
+    await fire.tap();
+    const legend = page.locator('.tv-legend');
+    await expect(legend).toContainText('1× · GROUND HOLD');
+    const focus = () =>
+        page.evaluate(() => window.goldenCrownTest.range.tv.focus.toArray());
+    const before = await focus();
+    const session = await page.context().newCDPSession(page);
+    const pinch = (type, radius) =>
+        session.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: radius
+                ? [
+                      { id: 1, x: 422 - radius, y: 190 },
+                      { id: 2, x: 422 + radius, y: 190 }
+                  ]
+                : []
+        });
+    await pinch('touchStart', 35);
+    for (const [radius, zoom] of [
+        [57, 2],
+        [79, 4],
+        [101, 8],
+        [130, 8]
+    ]) {
+        await pinch('touchMove', radius);
+        await expect(legend).toContainText(zoom + '× · GROUND HOLD');
+    }
+    await pinch('touchEnd');
+    expect(await focus()).toEqual(before);
+    await page.screenshot({ path: info.outputPath('pinch-ground.png') });
+    await pinch('touchStart', 130);
+    await pinch('touchMove', 35);
+    await pinch('touchEnd');
+    await expect(legend).toContainText('1× · GROUND HOLD');
+    expect(await focus()).toEqual(before);
+    await fire.tap();
+    await expect(legend).toContainText('LOCKED · Shed 1');
+    await pinch('touchStart', 35);
+    await pinch('touchMove', 110);
+    await expect(legend).toContainText('8× · LOCKED · Shed 1');
+    await page.screenshot({ path: info.outputPath('pinch-lock.png') });
+    await pinch('touchMove', 40);
+    await pinch('touchCancel');
+    await expect(legend).toContainText('1× · LOCKED · Shed 1');
+    await page.locator('.tv-cancel').tap();
+    await expect(legend).toContainText('GROUND HOLD');
+    const center = await focus();
+    for (const [type, x] of [
+        ['touchStart', 400],
+        ['touchMove', 440],
+        ['touchEnd', null]
+    ])
+        await session.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: x ? [{ id: 1, x, y: 190 }] : []
+        });
+    await expect
+        .poll(async () => (await focus())[2])
+        .toBeGreaterThan(center[2] + 50);
+    await page.close();
 });

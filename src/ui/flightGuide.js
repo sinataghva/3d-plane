@@ -87,5 +87,5 @@ export function updateFlightGuide(aircraft) {
     }
     const mobile = document.getElementById('mobile-guide');
     if (mobile)
-        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${atlas ? ' · Drop jumper to release' : ''}${jet ? ' · Boost for afterburner' : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
+        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${atlas ? ' · Drop jumper to release' : ''}${jet ? ' · Boost for afterburner' : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · pinch to zoom · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
 }

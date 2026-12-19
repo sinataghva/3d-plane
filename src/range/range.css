@@ -250,6 +250,14 @@ body.range-mouse-look * {
 .tv-active .range-radio {
     bottom: 23%;
 }
+/* Pinching moves markers across the display. Keep the zoom readout and
+   touch controls legible when a marker passes underneath. */
+@media (pointer: coarse) {
+    .tv-legend,
+    .tv-actions {
+        z-index: 1;
+    }
+}
 @media (max-width: 1000px), (max-height: 560px) {
     #range-ui {
         font-size: 11px;

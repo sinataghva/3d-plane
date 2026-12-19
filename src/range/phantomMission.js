@@ -122,7 +122,9 @@ export function createPhantomMission({
         suspended = false,
         elapsed = 0,
         blocked = false;
-    /** @type {{id:number,x:number,y:number}|null} */ let drag = null;
+    /** @type {Map<number, T.Vector2>} */
+    const touches = new Map();
+    let pinchSpan = 0;
     const vector = new T.Vector3();
     const edgePan = new T.Vector2();
     const mouseLook = createMouseLook(canvas, abort.signal, () =>
@@ -149,9 +151,9 @@ export function createPhantomMission({
     function releasePan() {
         wheel = 0;
         edgePan.set(0, 0);
-        if (drag && canvas.hasPointerCapture(drag.id))
-            canvas.releasePointerCapture(drag.id);
-        drag = null;
+        for (const id of touches.keys())
+            if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+        touches.clear();
     }
     function clear() {
         mouseLook.update(false);
@@ -380,24 +382,28 @@ export function createPhantomMission({
         'pointerdown',
         (e) => {
             if (
-                e.pointerType === 'touch' &&
-                (wasTV || following()) &&
-                canUse() &&
-                !drag
-            ) {
-                drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-                canvas.setPointerCapture(e.pointerId);
+                e.pointerType !== 'touch' ||
+                (!wasTV && !following()) ||
+                !canUse() ||
+                touches.size >= (following() ? 1 : 2)
+            )
+                return;
+            touches.set(e.pointerId, new T.Vector2(e.clientX, e.clientY));
+            canvas.setPointerCapture(e.pointerId);
+            if (touches.size === 2) {
+                const [a, b] = touches.values();
+                pinchSpan = a.distanceTo(b);
             }
         },
         events
     );
-    canvas.addEventListener(
-        'lostpointercapture',
-        (e) => {
-            if (drag?.id === e.pointerId) drag = null;
-        },
-        events
-    );
+    /** @param {PointerEvent} e */
+    function endTouch(e) {
+        touches.delete(e.pointerId);
+    }
+    canvas.addEventListener('pointerup', endTouch, events);
+    canvas.addEventListener('pointercancel', endTouch, events);
+    canvas.addEventListener('lostpointercapture', endTouch, events);
     // Without native pointer lock the pointer can cross HUD elements or
     // leave the viewport entirely. Keep the last outward pan until it moves
     // back, Esc releases it, or the window loses focus.
@@ -443,16 +449,28 @@ export function createPhantomMission({
     canvas.addEventListener(
         'pointermove',
         (e) => {
-            if (
-                drag?.id !== e.pointerId ||
-                (!wasTV && !following()) ||
-                !canUse()
-            )
-                return;
+            const drag = touches.get(e.pointerId);
+            if (!drag || (!wasTV && !following()) || !canUse()) return;
             const x = e.clientX - drag.x,
                 y = e.clientY - drag.y;
-            drag.x = e.clientX;
-            drag.y = e.clientY;
+            drag.set(e.clientX, e.clientY);
+            if (touches.size === 2) {
+                if (following()) return;
+                // Only change magnification. Keep both positions current so
+                // either finger can resume panning without a jump.
+                const [a, b] = touches.values();
+                const span = a.distanceTo(b);
+                const step = 40; // CSS pixels per zoom stop
+                const stops = Math.trunc((span - pinchSpan) / step);
+                for (let i = 0; i < Math.abs(stops); i++) tv.magnify(stops);
+                pinchSpan += stops * step;
+                if (
+                    (tv.zoom === 8 && span > pinchSpan) ||
+                    (tv.zoom === 1 && span < pinchSpan)
+                )
+                    pinchSpan = span;
+                return;
+            }
             if (following()) latestView.orbit(x * 0.006, y * 0.005);
             else tv.pan(x * 0.002, y * 0.002);
         },
