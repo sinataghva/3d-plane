@@ -199,6 +199,11 @@ export function createFlightAudio(displayEngines = []) {
         capture: true,
         signal: abort.signal
     });
+    const canPlayWeapon = () =>
+        active &&
+        !preferences.muted &&
+        !document.hidden &&
+        context?.state === 'running';
     const stopVoices = () => {
         impacts?.reset();
         for (const voice of voices) voice.stop();
@@ -285,13 +290,14 @@ export function createFlightAudio(displayEngines = []) {
             }
         },
         /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit
-         * @param {{crash?:boolean, wreck?:ReturnType<import('../effects/wreckage.js').createWreckage>['sound']|null, listener?:import('three').Vector3, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
+         * @param {{radio?:boolean, crash?:boolean, wreck?:ReturnType<import('../effects/wreckage.js').createWreckage>['sound']|null, listener?:import('three').Vector3, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
         update(
             state,
             keyboard,
             paused,
             cockpit,
             {
+                radio = false,
                 crash = false,
                 wreck = null,
                 listener,
@@ -396,7 +402,9 @@ export function createFlightAudio(displayEngines = []) {
                       : 0.32;
             ramp(
                 engines.gain,
-                preferences.engineLevel * (1 - (1 - bed) * balance),
+                preferences.engineLevel *
+                    (1 - (1 - bed) * balance) *
+                    (radio ? 0.34 : 1),
                 0.24
             );
             ramp(
@@ -444,17 +452,15 @@ export function createFlightAudio(displayEngines = []) {
             boomUntil = context.currentTime + 0.9;
             burst(boom, 0.95, 1.25, 1, 0.16);
         },
-        /** @param {string} kind @param {number} distance */
-        bombImpact(kind, distance, pan = 0) {
-            if (
-                !context ||
-                !active ||
-                preferences.muted ||
-                document.hidden ||
-                context.state !== 'running'
-            )
-                return;
-            impacts.bombImpact(kind, distance, pan);
+        /** @param {string} kind @param {number} distance
+         * @param {number} [pan] @param {import('../effects/weaponImpacts.js').Weapon} [weapon] */
+        bombImpact(kind, distance, pan = 0, weapon = 'mk82') {
+            if (canPlayWeapon())
+                impacts.bombImpact(kind, distance, pan, weapon);
+        },
+        /** @param {number} side */
+        maverickLaunch(side) {
+            if (canPlayWeapon()) impacts.launch(side);
         },
         reset() {
             stopVoices();

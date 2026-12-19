@@ -2098,3 +2098,71 @@ body #crash-overlay .crash-card button:not([hidden]) {
         align-items: stretch;
     }
 }
+
+.cockpit-overlay.has-phantom-panel .cockpit-instruments,
+.cockpit-overlay:not(.has-phantom-panel) .phantom-panel {
+    display: none;
+}
+.phantom-panel {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* The flight controls sit in front of the Phantom canopy and clear its CRT. */
+body:has(.has-phantom-panel) .hud-panel {
+    z-index: 3;
+}
+@media (pointer: fine) and (min-height: 501px) {
+    body:has(.has-phantom-panel) :is(#flight-data, #mini-map) {
+        top: 76px;
+        bottom: auto;
+        padding: 9px;
+    }
+    body:has(.has-phantom-panel) #mini-map {
+        width: auto;
+    }
+    body:has(.has-phantom-panel) #mini-map-canvas {
+        width: min(17vw, 154px);
+        height: auto;
+    }
+    body:has(.has-phantom-panel) #flight-data {
+        width: min(25vw, 248px);
+        min-width: 207px;
+        background: #101c24e0;
+    }
+    body:has(.has-phantom-panel) #mobile-data-toggle {
+        display: block;
+        border: 0;
+        margin: 0 0 6px;
+        background: transparent;
+        font: 600 12px system-ui;
+        color: #cde2e9;
+        cursor: pointer;
+    }
+    body:has(.has-phantom-panel) #flight-data:not(.mobile-expanded)
+        :is(.secondary-instruments, .instrument-header, .throttle-track) {
+        display: none;
+    }
+    body:has(.has-phantom-panel) #flight-data .instrument-readout {
+        padding: 6px;
+        min-height: 0;
+    }
+    body:has(.has-phantom-panel) #flight-data .instrument-value {
+        font-size: 19px;
+    }
+    body:has(.has-phantom-panel) #flight-data .instrument-label {
+        font-size: 10px;
+    }
+}
+@media (pointer: coarse), (max-width: 900px) and (max-height: 500px) {
+    body:has(.has-phantom-panel) #jet-controls {
+        bottom: max(14px, var(--safe-bottom));
+        left: auto;
+        right: calc(148px + var(--safe-right));
+        transform: none;
+    }
+}

@@ -71,6 +71,7 @@ import { createHud } from './ui/hud.js';
 import { createKeyboardState } from './flight/input.js';
 import { createMachineGun } from './effects/machineGun.js';
 import { createBlueSmoke } from './effects/blueSmoke.js';
+import { createPhantomMission } from './range/phantomMission.js';
 import { createBombing } from './effects/bombing.js';
 import { BOMB_CONFIG } from './flight/bombs.js';
 import { createMiniMap } from './map/minimap.js';
@@ -412,6 +413,7 @@ export async function startApp(mission, sceneryLoading) {
         destinationBeacon.dispose();
         machineGun?.dispose();
         blueSmoke?.dispose();
+        range?.dispose();
         bombing?.dispose();
         controls.dispose();
         timer.dispose();
@@ -475,6 +477,7 @@ export async function startApp(mission, sceneryLoading) {
         machineGun?.clear();
         blueSmoke?.reset();
         bombing?.reset(planeState);
+        range?.reset();
         simulationClock.reset();
     };
     const experience = createExperience({
@@ -517,6 +520,41 @@ export async function startApp(mission, sceneryLoading) {
                   }
               })
             : null;
+    const range =
+        bombing && !visualScenario && !goldenReview
+            ? createPhantomMission({
+                  scene,
+                  airplane,
+                  world,
+                  camera,
+                  canvas: renderer.domElement,
+                  scenery: [
+                      airbase,
+                      roadStructures.group,
+                      parkedAircraft.group,
+                      serviceVehicles.group
+                  ],
+                  traffic: roadTraffic.visibleCars,
+                  state: planeState,
+                  cameraMode,
+                  keyboard,
+                  bombing,
+                  impacts,
+                  launchSound: flightAudio.maverickLaunch,
+                  sound: (kind, offset) =>
+                      flightAudio.bombImpact(
+                          kind,
+                          offset.length(),
+                          offset.dot(audioRight) / Math.max(1, offset.length()),
+                          'agm65'
+                      ),
+                  paused: () => experience.paused,
+                  automated:
+                      new URLSearchParams(location.search).get('automation') ===
+                      '1'
+              })
+            : null;
+    if (range) bombing?.setMission(range.mission);
     const audioRight = new THREE.Vector3();
     const audioCameraOrientation = new THREE.Quaternion();
     if (goldenCrown && formationEngine) {
@@ -547,6 +585,8 @@ export async function startApp(mission, sceneryLoading) {
     if (import.meta.env.DEV && goldenCrown && goldenPlayable)
         Object.assign(window, {
             [mission.id === 'paris' ? 'patrouilleTest' : 'goldenCrownTest']: {
+                range,
+                visibleCars: roadTraffic.visibleCars,
                 display: goldenCrown,
                 playable: goldenPlayable,
                 atlas: atlasDisplay,
@@ -1161,7 +1201,12 @@ export async function startApp(mission, sceneryLoading) {
             : null;
         const flying = !planeState.isCrashed;
         if (flying) motion = impactMotion(planeState);
-        updatePlanePhysics({ planeState, keyboard, planePhysics, delta });
+        updatePlanePhysics({
+            planeState,
+            keyboard: range?.flightInput(keyboard) ?? keyboard,
+            planePhysics,
+            delta
+        });
         machEffect?.advance(delta);
         if (machTransition.update(planeState, delta)) {
             machEffect?.trigger();
@@ -1187,13 +1232,7 @@ export async function startApp(mission, sceneryLoading) {
         });
         machineGun?.update({ planeState, keyboard, delta });
         blueSmoke?.update(planeState, delta);
-        bombing?.step(
-            planeState,
-            keyboard.space,
-            delta,
-            Boolean(keyboard.bombPresses)
-        );
-        if (keyboard.bombPresses) keyboard.bombPresses--;
+        range?.step(delta, keyboard);
         updateMirage(
             airplane,
             planeState,
@@ -1431,6 +1470,8 @@ export async function startApp(mission, sceneryLoading) {
         if (!photoMode.active)
             updateMirage(airplane, planeState, keyboard, timestamp / 1000, 0);
         syncPlaneMesh({ airplane, propeller, planeState });
+        range?.suspend(!!goldenPlayable?.active);
+        range?.available();
         const mode = photoMode.active ? 'orbit' : cameraMode.getMode();
         bombing?.render(
             planeState,
@@ -1525,11 +1566,20 @@ export async function startApp(mission, sceneryLoading) {
                 cameraMode,
                 delta: timer.getDelta()
             });
+        if (range) controls.enabled = mode !== 'maverick' && !range.following;
         if (trafficBench) trafficBench.position();
+        const specialView = range?.render(
+            experience.paused ? 0 : timer.getDelta(),
+            photoMode.active
+        );
         bombing?.projectMarker(
             camera,
             planeState,
-            !photoMode.active && !goldenPlayable?.active && !crashView.model
+            !photoMode.active &&
+                !goldenPlayable?.active &&
+                !crashView.model &&
+                !specialView &&
+                !range?.guided
         );
         camera.getWorldQuaternion(audioCameraOrientation);
         audioRight.set(1, 0, 0).applyQuaternion(audioCameraOrientation);
@@ -1539,6 +1589,7 @@ export async function startApp(mission, sceneryLoading) {
             experience.paused || !!goldenReview?.active || !document.hasFocus(),
             mode === 'cockpit' && !crashView.model,
             {
+                radio: range?.speaking,
                 crash: crashSoundPending,
                 wreck: crashView.sound,
                 listener: camera.position,
@@ -1557,7 +1608,6 @@ export async function startApp(mission, sceneryLoading) {
             flightAudio.sonicBoom();
             machBoomPending = false;
         }
-        cockpitOverlay.update({ planeState: viewedState, cameraMode });
         if (modeChanged || timestamp - lastHudUpdate >= 100) {
             if (!goldenPlayable?.active) {
                 experience.update();
@@ -1605,12 +1655,15 @@ export async function startApp(mission, sceneryLoading) {
             lastRadarUpdate = timestamp;
         }
         // Render at most once per browser frame, including automation substeps.
-        // The F-4 stays parked during display review; stream visible detail
-        // around the spectator camera instead of the player aircraft.
+        // A follow camera can be kilometres from the aircraft. Keep all
+        // ground detail and shadows on the bomb or missile through impact.
+        const followPosition = range?.followPosition;
+        const sceneryPosition = followPosition ?? camera.position;
         const detailPosition =
-            goldenReview?.active || photoMode.active
+            followPosition ??
+            (goldenReview?.active || photoMode.active
                 ? camera.position
-                : viewedState.position;
+                : viewedState.position);
         groundTexture.update(
             detailPosition,
             scene.userData.quality,
@@ -1631,30 +1684,31 @@ export async function startApp(mission, sceneryLoading) {
         destinationBeacon.update(
             camera,
             viewedState.position,
-            !photoMode.active && !crashView.model
+            !photoMode.active && !crashView.model && !specialView
         );
         scene.userData.followSun(
-            goldenPlayable?.active
-                ? goldenPlayable.proxy.position
-                : airplane.position,
+            followPosition ??
+                (goldenPlayable?.active
+                    ? goldenPlayable.proxy.position
+                    : airplane.position),
             camera.position
         );
-        parkedAircraft.update(camera.position, scene.userData.quality);
-        updateRegionDetail(airbase, camera.position, scene.userData.quality);
-        roadStructures.update(camera.position, scene.userData.quality);
+        parkedAircraft.update(sceneryPosition, scene.userData.quality);
+        updateRegionDetail(airbase, sceneryPosition, scene.userData.quality);
+        roadStructures.update(sceneryPosition, scene.userData.quality);
         const surfaceChanges = roadStructures.consumeSurfaceChange();
         if (surfaceChanges) groundTexture.invalidate(surfaceChanges);
-        serviceVehicles.update(camera.position, scene.userData.quality);
+        serviceVehicles.update(sceneryPosition, scene.userData.quality);
         const trafficStarted = performance.now();
         trains?.update(
-            camera.position,
+            sceneryPosition,
             scene.userData.quality,
             experience.paused || document.hidden
                 ? 0
                 : Math.min(timer.getDelta(), 0.1)
         );
         roadTraffic.update(
-            camera.position,
+            sceneryPosition,
             scene.userData.quality,
             experience.paused || document.hidden
                 ? 0
@@ -1664,7 +1718,17 @@ export async function startApp(mission, sceneryLoading) {
         const trafficMs = performance.now() - trafficStarted;
         goldenCrown?.prepareCamera(camera);
         impacts.render(camera, crashView.event);
-        renderer.render(scene, camera);
+        cockpitOverlay.update({
+            planeState: viewedState,
+            cameraMode,
+            picture:
+                mode === 'cockpit' && !crashView.model && !goldenPlayable?.active
+                    ? range?.cockpitPicture(renderer)
+                    : null
+        });
+        if (range && mode === 'maverick' && !range.following)
+            range.tv.render(renderer, scene, camera);
+        else renderer.render(scene, camera);
         finishLoading();
         fpsCounter.update(timestamp);
         if (trafficBench) trafficBench.sample(timestamp, trafficMs);

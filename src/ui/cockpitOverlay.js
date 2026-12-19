@@ -1,3 +1,4 @@
+import { createPhantomPanel } from '../aircraft/phantomPanel.js';
 import {
     usesMetricSpeed,
     getAltitude,
@@ -35,6 +36,8 @@ function updateNeedle(needle, value, maxValue) {
 }
 
 export function createCockpitOverlay() {
+    /** @type {ReturnType<typeof createPhantomPanel> | undefined} */
+    let phantom;
     const overlay = document.getElementById('cockpit-overlay');
     const speedNeedle = document.getElementById('cockpit-speed-needle');
     const altitudeNeedle = document.getElementById('cockpit-altitude-needle');
@@ -51,17 +54,25 @@ export function createCockpitOverlay() {
 
     return {
         /**
-         * @param {{ planeState: PlaneState, cameraMode: CameraMode }} args
+         * @param {{ planeState: PlaneState, cameraMode: CameraMode, picture?: HTMLCanvasElement|null }} args
          */
-        update({ planeState, cameraMode }) {
+        update({ planeState, cameraMode, picture = null }) {
             const isCockpit = cameraMode.getMode() === 'cockpit';
             overlay.hidden = !isCockpit;
+            const inPhantom = isCockpit && planeState.aircraft === 'phantom';
+            overlay.classList.toggle('has-phantom-panel', inPhantom);
+
             overlay.classList.toggle(
                 'has-robin-panel',
                 planeState.aircraft === 'cessna'
             );
 
             if (!isCockpit) return;
+            if (inPhantom) {
+                phantom ??= createPhantomPanel(overlay);
+                phantom(planeState, picture);
+                return;
+            }
 
             const altitude = getAltitude(planeState);
             const speedKmh = Math.max(

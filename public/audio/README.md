@@ -42,6 +42,7 @@ Start a flight and tap/click or press a control if audio has not started. Browse
 | Gun / cannon       | In the Mirage, hold Space or the touch Fire button                          | The Mirage fires rapid bursts. Release stops new shots, with a short tail. |
 | Robin smoke | At Saint-Cyr, press Space or tap Smoke | Blue smoke toggles. The propeller remains audible throughout. |
 | Phantom weapon input | Choose Tehran and press Space or tap Drop bomb at least 10 m above ground | One bomb per press, without gunfire sound or engine-volume ducking on release. |
+| Maverick launch | With the AGM-65 selected, lock and fire in Maverick TV | A synthesized rail clack, ignition and fading motor roar pan toward the releasing wing. Locking, cancelling and empty racks stay silent. |
 | Bomb impact | Drop a Phantom bomb onto solid ground/buildings or water | Runways reflect a sharp blast, soil gives a softer thump, buildings shed rattling fragments, and water splashes. Distance reduces treble and volume, with silence at 6 km. The sound arrives up to 0.55 s after the flash. Engine, wind and afterburner briefly drop to 18% of their normal mix during impacts, then recover smoothly. Release does not duck the engine. At most four impact voices overlap. Mute/pause/background suppress playback without replaying missed sounds. |
 | Gear motor         | Mirage, Phantom, or Rafale: press G or mobile Gear button in flight                   | Mechanical noise only while gear is moving; stops at either end.                                    |
 | Touchdown          | Land successfully                                                            | Brief thump, stronger for harder landings. No repeated thumps while taxiing.                        |
@@ -89,3 +90,11 @@ In Golden Crown, steady formation flight can trigger the Iranian Imperial Anthem
 During steady formation flight with the Patrouille de France, Tricolore can transition into La Marseillaise. The full first verse and refrain play through. Éclatement adds a drum accent without interrupting the melody. Once the final chord fades, the music follows the current maneuver. An early break before the first verse moves the full performance to the rejoin. A later rejoin can bring back the refrain, unless the anthem is still playing.
 
 An aircraft switch clears pending flight cues. The current score continues during decoding. On the next shared downbeat, the two themes crossfade for one bar (1.875 seconds in Tehran, 2 seconds in Paris). A missing score leaves engine and effects playback available.
+
+## Southern Range radio
+
+The nine English calls in `range/` use OpenAI’s AI-generated Cedar voice.
+Each line was recorded once with [OpenAI.fm](https://www.openai.fm/) and mixed
+locally with synthesized push-to-talk clicks, static, bandwidth filtering,
+compression, carrier variation and squelch. The simulator plays local MP3 files.
+No text or audio is sent to a speech service during flight.

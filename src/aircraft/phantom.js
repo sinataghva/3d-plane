@@ -20,6 +20,7 @@ export function createPhantom() {
     airplane.userData.chaseDistance = 30;
     airplane.userData.chaseReference = [-5.4, 1.2];
     airplane.userData.cockpitPosition = [4.4, 2.55, 0];
+    airplane.userData.cockpitLookDown = 2.08;
     const paint = new THREE.MeshStandardMaterial({
         map: createPhantomPaint(),
         roughness: 0.78,

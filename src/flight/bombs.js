@@ -13,7 +13,7 @@ export const BOMB_CONFIG = Object.freeze({
     lifetime: 120,
     maxActive: BOMB_CAPACITY * 5
 });
-/** @typedef {{position:THREE.Vector3,velocity:THREE.Vector3,age:number}} Bomb */
+/** @typedef {{position:THREE.Vector3,velocity:THREE.Vector3,age:number,impact?:THREE.Vector3}} Bomb */
 /** @param {import('./physics.js').PlaneState} state @param {number} mount */
 export function bombLaunch(state, mount) {
     const q = state.attitude
@@ -67,11 +67,31 @@ export function createBombSimulation(sweep, inside, options = {}) {
     const config = { ...BOMB_CONFIG, ...options };
     /** @type {Bomb[]} */ const active = [];
     const previous = new THREE.Vector3();
-    let remaining = BOMB_CAPACITY,
+    // Hold the most recent release by identity. Earlier impacts reorder
+    // the active array, and the final contact is a refined sweep point.
+    /** @type {Bomb|null} */ let latest = null;
+    function clearActive() {
+        active.length = 0;
+        latest = null;
+    }
+    let capacity = BOMB_CAPACITY,
+        remaining = capacity,
         reload = 0,
         held = false;
     return {
         active,
+        clearActive,
+        get latest() {
+            return latest;
+        },
+        /** @param {number} count */
+        setCapacity(count) {
+            capacity = count;
+            this.reset();
+        },
+        get capacity() {
+            return capacity;
+        },
         get remaining() {
             return remaining;
         },
@@ -79,8 +99,8 @@ export function createBombSimulation(sweep, inside, options = {}) {
             return reload;
         },
         reset() {
-            active.length = 0;
-            remaining = BOMB_CAPACITY;
+            clearActive();
+            remaining = capacity;
             reload = 0;
             held = false;
         },
@@ -93,7 +113,7 @@ export function createBombSimulation(sweep, inside, options = {}) {
                 [];
             if (dt <= 0) return impacts;
             if (state.isCrashed) {
-                active.length = 0;
+                clearActive();
                 remaining = 0;
                 reload = 0;
                 held = pressed;
@@ -103,7 +123,7 @@ export function createBombSimulation(sweep, inside, options = {}) {
                 reload = Math.max(0, reload - dt);
                 if (reload < 1e-8) {
                     reload = 0;
-                    remaining = BOMB_CAPACITY;
+                    remaining = capacity;
                 }
             }
             const release = pulse || (pressed && !held);
@@ -114,7 +134,8 @@ export function createBombSimulation(sweep, inside, options = {}) {
                 agl >= config.minimumReleaseHeight &&
                 active.length < config.maxActive
             ) {
-                active.push(bombLaunch(state, BOMB_CAPACITY - remaining));
+                latest = bombLaunch(state, capacity - remaining);
+                active.push(latest);
                 remaining--;
                 if (!remaining) reload = config.reloadSeconds;
             }
@@ -123,13 +144,18 @@ export function createBombSimulation(sweep, inside, options = {}) {
                 previous.copy(bomb.position);
                 advanceBomb(bomb, dt);
                 const hit = sweep(previous, bomb.position);
-                if (hit) impacts.push(hit);
+                if (hit) {
+                    impacts.push(hit);
+                    if (bomb === latest) bomb.impact = hit.position;
+                }
                 if (
                     hit ||
                     bomb.age >= config.lifetime ||
                     !inside(bomb.position)
-                )
+                ) {
+                    if (!hit && bomb === latest) latest = null;
                     active.splice(i, 1);
+                }
             }
             return impacts;
         }

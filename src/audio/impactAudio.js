@@ -1,6 +1,8 @@
+import { weaponImpacts } from '../effects/weaponImpacts.js';
 import { bombPerspective } from './bombImpact.js';
 import {
     impactRate,
+    maverickLaunch,
     explosion,
     fracture,
     debris,
@@ -31,6 +33,7 @@ export const crashProfiles = {
 
 /** @type {Record<string,()=>Float32Array>} */
 const generators = {
+    launch: maverickLaunch,
     ground: () => explosion('ground'),
     runway: () => explosion('runway'),
     building: () => explosion('building'),
@@ -126,14 +129,16 @@ export function createImpactAudio(context, output, voices) {
         return { source, gain: gain.gain, pan: stereo.pan };
     }
 
-    /** @param {string} surface @param {number} distance @param {number} pan */
-    function bombImpact(surface, distance, pan) {
+    /** @param {string} surface @param {number} distance @param {number} pan
+     * @param {import('../effects/weaponImpacts.js').Weapon} [weapon] */
+    function bombImpact(surface, distance, pan, weapon = 'mk82') {
+        const {gain, rate} = weaponImpacts[weapon];
         const mix = bombPerspective(distance, pan);
         if (!mix.level || bombs.size >= 4) return;
         const voice = play(
             sample(surface),
-            mix.level,
-            0.96 + Math.random() * 0.08,
+            mix.level * gain,
+            rate * (0.96 + Math.random() * 0.08),
             {
                 ...mix,
                 bomb: true
@@ -143,7 +148,7 @@ export function createImpactAudio(context, output, voices) {
             const start = context.currentTime + mix.delay;
             bombs.set(voice.source, {
                 start,
-                end: start + (surface === 'water' ? 0.74 : 1.28)
+                end: start + (surface === 'water' ? 0.74 : 1.28) / rate
             });
         }
     }
@@ -280,6 +285,12 @@ export function createImpactAudio(context, output, voices) {
 
     return {
         bombImpact,
+        /** @param {number} side */
+        launch(side) {
+            play(sample('launch'), 0.81, 0.965 + Math.random() * 0.07, {
+                pan: side * 0.42
+            });
+        },
         ducking,
         /** @param {WreckSound|null} wreck @param {boolean} crash
          * @param {Vector3} [listener] @param {Vector3} [right] */

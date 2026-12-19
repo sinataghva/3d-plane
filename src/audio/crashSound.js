@@ -250,3 +250,31 @@ export function pop() {
     }
     return finish();
 }
+
+// A rail clack and ignition pulse, then a moving band of exhaust noise.
+// The upper frequencies drop away first as the motor recedes.
+export function maverickLaunch() {
+    const { strike, layer, finish } = sound(2.15, 6502);
+    strike(0, 620, 0.59, 0.016);
+    strike(0.012, 312, 0.48, 0.028);
+    layer(0.024, 0.36, (t, low, mid, high) => {
+        const phase = tau * (56 * t + 3.2 * (1 - Math.exp(-37 * t)));
+        return (
+            (low + 1.15 * mid + high) * Math.exp(-t * 44) +
+            0.84 * Math.sin(phase) * Math.exp(-t * 12)
+        );
+    });
+    let body = 0,
+        ring = 0;
+    layer(0.031, 2.11, (t, low, mid, high) => {
+        const near = Math.exp(-t * 3.3);
+        const sweep = 0.065 + 0.39 * near;
+        ring += sweep * (mid - body - 0.46 * ring);
+        body += sweep * ring;
+        const flutter = 1 + 0.1 * Math.sin(131 * t) + 0.08 * Math.sin(197 * t);
+        const roar =
+            0.74 * low + 0.42 * body + near * (0.53 * mid + 0.32 * high);
+        return roar * flutter * (1 - Math.exp(-t * 29)) * Math.exp(-t * 2.23);
+    });
+    return finish();
+}

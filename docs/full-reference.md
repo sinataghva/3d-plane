@@ -4,7 +4,7 @@ For the one-click game link, basic controls, and local setup, start with the [ma
 
 An educational browser-based 3D airplane simulator built with Three.js and Vite.
 
-Choose a Robin DR400/140B Dauphin 4 at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, an IIAF-liveried F-4 Phantom at Tehran Mehrabad, or a Rafale C at the Paris Air Show. Explore cached, real-world-inspired scenery with arcade flight physics, three camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
+Choose a Robin DR400/140B Dauphin 4 at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, an IIAF-liveried F-4 Phantom at Tehran Mehrabad, or a Rafale C at the Paris Air Show. Explore cached, real-world-inspired scenery with arcade flight physics, three standard camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
 
 ## Choose your flight
 
@@ -14,7 +14,7 @@ The startup screen offers four visual cards captured from the game itself:
 | ---------------------- | --------------------------- | -------------------------------------------------------- |
 | Saint-Cyr · Versailles | Robin DR400/140B | Relaxed sightseeing, gardens and villages                |
 | Luxeuil · Haute-Saône  | Mirage 2000                 | Jet flight, banked turns and optional navigation circuit |
-| Tehran · Mehrabad | IIAF F-4 Phantom · Golden Crown F-5s | Jet flight, formation handoff and city/desert exploration |
+| Tehran · Mehrabad | IIAF F-4 Phantom · Golden Crown F-5s | Southern Range, Maverick TV, formation handoff and city/desert exploration |
 | Paris Air Show · Le Bourget | Rafale C · Patrouille de France Alpha Jets | Display flying, formation changes and sightseeing along the Seine |
 
 Select a card for its full-screen preview, then press **Play**. **Change flight** returns to selection with a
@@ -231,14 +231,17 @@ airport operations.
 The procedural F-4E model has a shaped fuselage and radome, the F-4E's long
 under-nose gun fairing, detailed side intakes, a continuous framed two-seat canopy, twin
 exhausts, swept wings, raised outer wing panels, drooped stabilators, retractable
-gear and airbrakes. The gun fairing is visual detail; the game's F-4E action
-remains bomb release. Its stylized pre-1979 Imperial Iranian Air Force livery
+gear and airbrakes. The gun fairing is visual detail. Its stylized pre-1979 Imperial Iranian Air Force livery
 uses tan/brown/green camouflage, a pale underside, green-white-red roundels,
 a compact tricolor fin flash and black IIAF lettering on the tan intake sides.
 A dark green band crosses the fuselage behind the lettering. The small red and
 amber cockpit markings follow the shapes visible in the period photograph.
 The wing camouflage and panel lines are an interpretation. The game generates
 the paint and markings locally.
+
+The front-seat view uses a fixed pilot-eye panel inspired by [Alexander Z.’s F-4E cockpit photograph at Flugwerft Schleißheim](https://commons.wikimedia.org/wiki/File:Phantom_II_Cockpit.jpg). The instruments show airspeed in knots, Mach, height above terrain in feet, vertical speed in thousands of feet per minute, G, attitude and heading. Flight Data retains the metric readings. The paired engine gauges illustrate the game’s shared engine power and afterburner state. The switches and smaller green scope are visual details.
+
+The central scope shows **STBY** on the ground or when no Maverick is selected and available. In flight it previews the camera’s initial forward and downward view at up to eight frames per second. It has no separate controls. Use the full-screen TV for ground hold, pan and zoom.
 
 The airframe was studied against [USAF F-4E photographs](<https://commons.wikimedia.org/wiki/File:F-4E_Phantom_II_of_the_469th_TFS_at_Korat_Royal_Thai_Air_Force_Base,_in_1970_(176246932).jpg>)
 and an [underside view](https://commons.wikimedia.org/wiki/File:F-4E_Phantom_II_armed_with_missiles_in_1985.JPEG).
@@ -263,9 +266,38 @@ night. These visual effects leave thrust unchanged.
 The F-4 shares the Mirage's arcade jet handling, afterburner, G gear toggle,
 airbrakes, instruments, jet audio and camera modes. The same takeoff/landing
 guidance above applies; this is not real-world flight guidance. The Phantom has
-**no gun in this game**. Each **Space** press or mobile **Drop bomb** tap releases
-one of twenty-four visible, procedural Mk-82 stores; holding the control does not repeat.
-The loadout uses six bombs on each outer multiple ejector rack and three on
+**no gun in this game**.
+
+#### Southern Range
+
+This optional arcade mission starts automatically at Mehrabad. You can fly elsewhere at any time. Choose with a tap, click or number key and confirm with **Enter** or **Ready to fly**. Applying thrust also accepts the selection. The aircraft preview changes with the selection.
+
+| Key | Preset | Mk-82 | AGM-65 |
+| --- | --- | ---: | ---: |
+| 1 | Bombs | 24 | 0 |
+| 2 | Mixed | 12 | 4 |
+| 3 | Mavericks | 0 | 6 |
+
+The presets are game options. With Mixed, press **X** or tap **Weapons** in Flight Data to switch. An arrow marks the selected row. Each row shows the remaining count or its own reload countdown. The amber map diamond marks the current objective independently of any destination pin. Zoom in for individual markers. Destroy two sheds, two parked vehicles and two patrols on a continuous loop, in any order. Wrecks stay put until the next round. A direct hit destroys any practice target. A ground impact within 7 game metres of a target’s outline counts for the Mk-82, or within 3 metres for the AGM-65. Moving vehicles use their position and orientation at impact. These margins apply only to the six practice targets.
+
+After the sixth target, guidance moves to **Pasteur**, a stylized representation of the Office of the Supreme Leader of Iran in an alternate-history scenario. Either weapon can complete both stages. The six building sections share 60 damage points. A Mk-82 scores 23 points and an AGM-65 scores 10. Each hit damages all six buildings together. Roofs buckle, walls darken and debris builds up until the whole compound collapses. The Mk-82 has a broader, longer blast. The Maverick has a tighter burst and a sharper sound. Five seconds after mission success, the range resets while you keep flying with your current ammunition. A crash and runway retry restore the chosen loadout and restart practice. Golden Crown temporarily suspends the exercise. The nine English radio calls use local recordings of OpenAI’s AI-generated Cedar voice with radio effects and subtitles. They follow the game’s volume and mute settings.
+
+**Follow camera** works for both Mk-82 bombs and AGM-65 missiles. Hold **U** or the on-screen **Follow** button to watch the most recent release. Move the mouse or drag to orbit. Ground detail follows the camera, and the view pulls back for impact. Keep holding to see the explosion for **1.5 seconds**, or release early to return to the previous view.
+
+**Maverick TV** appears between cockpit and orbit in the **V** or camera-button cycle when an AGM-65 is selected and available. Pressing **Space** outside TV also opens it. Ground hold keeps a patch centered as the aircraft moves. The optional **Level** button steadies the aircraft until manual steering or camera exit.
+
+- Move the mouse or drag on touch to pan. Hold **Shift** for fine movement. Scroll down to zoom in and up to zoom out. The **1×, 2×, 4× and 8×** settings keep the same center point. The camera pans more slowly at higher magnification.
+- The TV and follow cameras hide the desktop pointer and request continuous mouse movement. Press **Esc** to show the cursor and use the controls, then click the view to resume panning. If the browser blocks capture, panning continues at the screen edge until you move back.
+- The practice site appears within **8 km** in normal view. TV shows the six practice targets out to **30 km**. A lock requires a straight-line distance **under 25 km** from the aircraft. At or beyond 25 km the readout shows **Out of range** when the TV has a ground point. These distances and zoom settings are game choices.
+- Center the bracket and press **Space** or tap **Lock**. Check the name, distance and green frame. The selected mission marker turns green with a solid diamond. Other active markers stay amber, including when you lock a ground point. Right-click or tap **Cancel** to release. Passing the camera travel limit or leaving lock range breaks the lock.
+- Press **Space** again or tap **Launch**. TV stays open for the next shot until the last missile leaves.
+- Visible buildings, moving road traffic, terrain and water are also selectable. Ordinary buildings show impact effects and stay intact. Only mission targets advance the exercise. City building visibility depends on graphics quality, with maximum distances of 3 km on Low, 6 km on Balanced and 10 km on High. Traffic appears within 1.5 km horizontally on Balanced and High.
+
+#### Mk-82 release
+
+With bombs selected, each **Space** press or mobile **Drop bomb** tap releases
+one visible Mk-82. Holding the control does not repeat.
+The Bombs preset uses six bombs on each outer multiple ejector rack and three on
 each inner triple ejector rack, plus six on a centerline multiple ejector rack
 in place of the drop tank. This 24-store arrangement follows the
 [Heatblur F-4E loadout table](https://f4.manuals.heatblur.se/stores/overview.html).
@@ -285,8 +317,7 @@ Gravity is 9.81 m/s². Arcade tuning retains full horizontal and downward veloci
 but only 25% of upward velocity at release, with linear drag of 0.08/s to shorten
 forward travel. Both values are configurable in `BOMB_CONFIG`; prediction uses
 the same tuned motion as the falling bombs.
-After the twenty-fourth release, all twenty-four stores return together after **30 simulation
-seconds**, including while landed. The HUD shows remaining bombs and the reload
+Each type refills independently **30 simulation seconds** after its last release, including while landed. Partially used stores stay depleted. The HUD shows remaining bombs and the reload
 countdown. Pausing or backgrounding freezes the simulation; reset restores the
 loadout and clears falling bombs/effects.
 
@@ -299,7 +330,7 @@ Impact sounds vary by surface. Distant blasts lose treble and volume, arriving
 up to 0.55 seconds after the flash. They fall silent at 6 km. Up to four bomb
 impacts can sound at once. Audible impacts briefly lower engine, wind and afterburner
 volume so the boom stands out; bomb release itself does not alter the mix.
-Mute and pause still apply. Bombs leave scenery and aircraft undamaged.
+Mute and pause still apply. Only the marked mission props can be destroyed.
 Prediction and flight share one trajectory model. Nearby ground uses the rendered
 terrain triangles; building hits use the game's simplified static collision
 envelopes, not architectural detail. Prediction work and effect pools are bounded.
@@ -478,7 +509,7 @@ http://127.0.0.1:4173/3d-plane/
 - **Arrow Up**: Pitch nose down
 - **Space**: Toggle blue smoke on the Saint-Cyr light aircraft (each puff lasts
   eight seconds, fading after two), hold for Mirage cannon fire, or release one
-  bomb per press on the F-4 (minimum 10 m above ground). In the Atlas, each press releases one jumper when the aft door is at least 150 m above terrain. Clicking game buttons
+  bomb per press on the F-4 (minimum 10 m above ground). In Maverick TV, press once to lock and again to launch. In the Atlas, each press releases one jumper when the aft door is at least 150 m above terrain. Clicking game buttons
   does not keep keyboard focus; Space remains the aircraft action input during flight.
   Use Enter to activate a keyboard-focused minimap.
 - **G**: Toggle jet landing gear in flight

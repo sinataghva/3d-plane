@@ -4,6 +4,7 @@ import { airframes } from '../effects/wreckageParts.js';
 import { bombPerspective } from './bombImpact.js';
 import {
     impactRate,
+    maverickLaunch,
     explosion,
     fracture,
     debris,
@@ -30,6 +31,7 @@ test('surface, fracture and ambient buffers have bounded, distinct waveforms wit
     const samples = [
         ...['ground', 'building', 'runway', 'water'].map(explosion),
         ...['wood', 'metal', 'propellers'].map(fracture),
+        maverickLaunch(),
         grinding(),
         fireBed(true),
         fireBed(false),

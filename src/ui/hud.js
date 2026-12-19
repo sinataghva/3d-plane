@@ -36,6 +36,7 @@ export function formatHeading(yawAngle) {
  * @returns {string}
  */
 function formatCameraMode(mode) {
+    if (mode === 'maverick') return 'Maverick TV';
     return mode.charAt(0).toUpperCase() + mode.slice(1);
 }
 

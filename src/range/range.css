@@ -1,0 +1,510 @@
+#range-ui {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 24;
+    color: #edf6f5;
+    font:
+        600 13px/1.35 system-ui,
+        sans-serif;
+    --gold: #ffd183;
+    --navy: #0a202bee;
+}
+#range-ui [hidden],
+#range-ui[hidden],
+.golden-crown-playing #range-ui,
+.settings-open #range-ui {
+    display: none !important;
+}
+#range-ui button {
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    color: inherit;
+    background: #173540;
+    border: 1px solid #76929680;
+    border-radius: 9px;
+    padding: 9px 14px;
+    font: inherit;
+    min-height: 40px;
+}
+#range-ui button:disabled {
+    cursor: default;
+}
+#range-ui button:is(:hover, :focus-visible):enabled {
+    border-color: var(--gold);
+}
+#range-ui button[aria-pressed='true'] {
+    color: var(--gold);
+    background: #473e2b;
+    border-color: var(--gold);
+}
+.range-picker,
+.range-radio,
+.range-status,
+.tv-legend,
+.tv-actions,
+.range-follow {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+.range-picker,
+.range-radio,
+.range-status,
+.tv-legend {
+    border: 1px solid #96b5ba66;
+    background: var(--navy);
+    box-shadow: 0 6px 25px #001c2e38;
+    border-radius: 12px;
+}
+.range-picker {
+    bottom: 11%;
+    width: min(510px, 60vw);
+    padding: 16px;
+    box-sizing: border-box;
+}
+.range-picker header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    flex-direction: row-reverse;
+}
+.range-picker header span {
+    letter-spacing: 0.14em;
+    color: #93c2cc;
+    font-size: 10px;
+}
+.range-picker strong {
+    font-size: 18px;
+}
+.range-picker > div {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+}
+#range-ui .range-picker [data-loadout] {
+    display: grid;
+    gap: 6px;
+    text-align: left;
+    padding: 10px;
+}
+.range-picker small {
+    display: inline-block;
+    margin-right: 8px;
+    opacity: 0.72;
+}
+.range-picker button span {
+    font-size: 11px;
+}
+#range-ui .range-confirm {
+    width: 100%;
+    margin-top: 11px;
+    color: #0d2430;
+    background: var(--gold);
+    border: 0;
+}
+.range-status {
+    top: calc(16px + var(--safe-top, 0px));
+    display: flex;
+    align-items: center;
+    padding: 8px 13px;
+    gap: 10px;
+    color: var(--gold);
+}
+#range-ui .range-change {
+    min-height: 25px;
+    padding: 3px 8px;
+    font-size: 11px;
+}
+.range-radio {
+    bottom: max(16%, 126px);
+    padding: 10px 15px;
+    max-width: min(540px, 45vw);
+    white-space: normal;
+    text-align: center;
+}
+.range-radio:before {
+    content: 'RANGE  /  ';
+    color: var(--gold);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+}
+
+#range-ui .range-follow {
+    top: 14%;
+    background: #10242ae6;
+}
+/* Free the centre of the TV controls for Level and Cancel. */
+#range-ui.tv-active .range-follow {
+    top: calc(66px + var(--safe-top, 0px));
+    left: calc(50% + 78px);
+    transform: none;
+}
+.range-pins span {
+    position: absolute;
+    transform: translate(-50%, -115%);
+    color: #ffdc86;
+    font: bold 15px/1.2 system-ui;
+    text-shadow:
+        0 1px 3px black,
+        0 0 4px #130a03;
+    background: #231f175e;
+    padding: 3px 5px;
+    border-radius: 5px;
+    white-space: nowrap;
+}
+.range-pins span.distant-target {
+    background: none;
+    padding: 0;
+    transform: translate(-50%, -50%);
+    font-size: 12px;
+}
+/* Match the selected marker to the green frame and leave the
+   center clear for a car, building or unmarked ground point. */
+.range-pins span.locked-target {
+    z-index: 2;
+    transform: translate(-50%, calc(-100% - 5vmin - 5px));
+    color: #052b22;
+    background: #8bffbd;
+    box-shadow: 0 1px 4px #001c16ab;
+    text-shadow: none;
+    padding: 2px 6px;
+}
+.tight-targets .range-pins span:not(.locked-target, .distant-target) {
+    padding: 1px 3px;
+    font-size: clamp(10px, 1.65vmin, 12px);
+}
+#range-ui.tv-locked .tv-legend {
+    top: 68%;
+}
+.tv-active.tv-locked .range-radio {
+    bottom: 13%;
+}
+.tv-locked .tv-reticle,
+.tv-locked .tv-legend {
+    z-index: 1;
+}
+.tv-locked .tv-reticle::before {
+    content: '';
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    box-shadow: 0 0 2px #001c16;
+}
+.tv-picture {
+    filter: grayscale(1) contrast(1.22);
+    touch-action: none;
+}
+body.range-mouse-look,
+body.range-mouse-look * {
+    cursor: none !important;
+}
+.tv-frame {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(#031d170e 0 1px, transparent 1px 4px);
+    box-shadow: inset 0 0 12vmin #00171388;
+    color: #f6fff4;
+}
+.tv-active .tv-frame {
+    display: block;
+}
+.tv-reticle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 10vmin;
+    height: 10vmin;
+    border: 2px solid currentColor;
+    box-shadow:
+        0 0 2px #111,
+        inset 0 0 2px #111;
+    display: grid;
+    place-items: center;
+}
+.tv-reticle:after {
+    content: '+';
+    font: 22px monospace;
+    text-shadow: 0 1px 3px black;
+}
+.tv-locked .tv-frame {
+    color: #8bffbd;
+}
+.tv-legend {
+    top: 59%;
+    padding: 5px 10px;
+    font: 600 13px monospace;
+}
+.tv-actions {
+    top: calc(66px + var(--safe-top, 0px));
+    display: flex;
+    gap: 6px;
+}
+.tv-active .range-radio {
+    bottom: 23%;
+}
+@media (max-width: 1000px), (max-height: 560px) {
+    #range-ui {
+        font-size: 11px;
+    }
+    .range-picker {
+        bottom: calc(12px + var(--safe-bottom, 0px));
+        padding: 10px;
+        width: min(420px, 56vw);
+    }
+    .range-picker header {
+        margin-bottom: 6px;
+    }
+    .range-picker strong {
+        font-size: 14px;
+    }
+    .range-picker header span {
+        font-size: 8px;
+    }
+    #range-ui .range-picker [data-loadout] {
+        padding: 6px;
+        gap: 2px;
+    }
+    .range-picker button span {
+        font-size: clamp(8px, 1.3vw, 11px);
+    }
+    #range-ui .range-confirm {
+        margin-top: 6px;
+    }
+    .range-status {
+        top: calc(7px + var(--safe-top, 0px));
+        padding: 5px 8px;
+        gap: 5px;
+    }
+
+    .range-radio {
+        bottom: 21%;
+        max-width: 40vw;
+        padding: 5px 9px;
+    }
+    .tv-actions {
+        top: calc(41px + var(--safe-top, 0px));
+    }
+    .tv-legend {
+        font-size: 11px;
+    }
+    .range-pins span {
+        font-size: 12px;
+    }
+}
+@media (max-width: 600px) {
+    .range-picker {
+        width: 94vw;
+        bottom: 32%;
+    }
+    .range-status {
+        top: 24%;
+    }
+    .tv-actions {
+        top: 30%;
+    }
+}
+body:has(#range-ui:not([hidden]) .range-picker:not([hidden])) #jet-controls {
+    visibility: hidden;
+}
+body:has(.warning-banner:not([hidden])) #range-ui .range-status {
+    visibility: hidden;
+}
+@media (pointer: coarse), (max-width: 1000px), (max-height: 560px) {
+    #range-ui .range-radio {
+        bottom: auto;
+        top: 26%;
+        max-width: 40vw;
+    }
+    #range-ui:has(.range-change:not([hidden])) .range-radio {
+        top: 31%;
+    }
+    #range-ui .range-status {
+        left: 37.5%;
+        max-width: 19vw;
+        white-space: normal;
+        text-align: center;
+        padding: 4px 6px;
+    }
+    #range-ui .range-follow {
+        top: 18%;
+    }
+    #range-ui .tv-legend {
+        top: 57%;
+    }
+    #range-ui .tv-actions,
+    #range-ui.tv-active .range-follow {
+        top: 15%;
+    }
+    #range-ui.tv-active .range-follow {
+        left: calc(50% + 68px);
+        min-height: 36px;
+        padding: 5px 8px;
+    }
+    #range-ui .tv-actions button {
+        min-height: 36px;
+        padding: 5px 12px;
+    }
+    #range-ui .range-picker small {
+        display: none;
+    }
+}
+body:has(#range-ui.following) #cockpit-overlay,
+body:has(#range-ui.following) #warning-banner[data-level='info'] {
+    visibility: hidden;
+}
+body:has(#range-ui.following) #jet-controls {
+    bottom: 12px;
+}
+#range-ui.following .range-radio {
+    display: none;
+}
+@media (max-height: 500px) {
+    body:has(#range-ui:not([hidden])) #warning-banner {
+        top: 55px;
+        max-width: 38vw;
+        min-height: 26px;
+        font-size: 10px;
+        padding: 4px 8px;
+    }
+    body:has(#range-ui.tv-active) #warning-banner[data-level='info'] {
+        display: none;
+    }
+}
+
+/* The flight controls yield to the existing rotate-device screen. */
+@media (orientation: portrait) and (max-width: 900px) {
+    #range-ui {
+        display: none;
+    }
+}
+
+#flight-data:has(.range-weapon:not([hidden])) #bomb-readout {
+    display: none;
+}
+#flight-data .range-weapon:not([hidden]) {
+    display: grid;
+    width: 100%;
+    margin-top: 8px;
+    padding: 7px 0 0;
+    border: 0;
+    border-top: 1px solid #ffffff36;
+    background: transparent;
+    color: #e6eef1;
+    text-align: left;
+    touch-action: manipulation;
+    pointer-events: auto;
+    font:
+        600 14px/1.45 ui-monospace,
+        monospace;
+}
+.range-weapon:enabled {
+    cursor: pointer;
+}
+.range-weapon .stores-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-transform: uppercase;
+    color: #bdc9cd;
+    font:
+        700 11px/1.45 Arial,
+        sans-serif;
+    letter-spacing: 0.05em;
+}
+.stores-heading small {
+    font-size: 10px;
+    color: #99d9ee;
+}
+.range-weapon:disabled small {
+    display: none;
+}
+.stores-row:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1.25em 1fr auto;
+    padding-right: 4px;
+    align-items: center;
+}
+.stores-row:before {
+    content: '';
+}
+.stores-row.selected {
+    color: #ffd58b;
+}
+.stores-row.selected:before {
+    content: '▶';
+    font-size: 0.76em;
+}
+.stores-row b {
+    font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse), (max-width: 900px), (max-height: 560px) {
+    #flight-data .range-weapon:not([hidden]) {
+        margin-top: 3px;
+        padding-top: 3px;
+        font-size: 12px;
+        line-height: 1.28;
+    }
+    .range-weapon .stores-heading {
+        font-size: 9px;
+    }
+    .range-weapon:enabled small {
+        font-size: 0;
+    }
+    .range-weapon:enabled small:before {
+        content: 'Tap to switch';
+        font-size: 9px;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    #range-ui.following .range-follow {
+        visibility: hidden;
+    }
+}
+
+.range-picker .range-credit {
+    text-align: center;
+    font-size: 10px;
+    font-weight: 400;
+    color: #b7cbd0;
+    margin-top: 6px;
+}
+
+/* Keep captions and Follow together above the sight. Only the container
+   is positioned so a wrapping caption can never stretch or cover the button. */
+body:has(.has-phantom-panel) #range-ui:not(.following) .range-messages {
+    position: absolute;
+    top: calc(72px + var(--safe-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: min(660px, 46vw);
+}
+body:has(.has-phantom-panel) #range-ui:not(.following) .range-messages > * {
+    position: static;
+    transform: none;
+    min-width: 0;
+}
+body:has(.has-phantom-panel) #range-ui:not(.following) .range-follow {
+    flex: none;
+}
+@media (max-height: 500px) {
+    body:has(.has-phantom-panel) #range-ui:not(.following) .range-messages {
+        top: calc(82px + var(--safe-top, 0px));
+        width: 43vw;
+    }
+    body:has(.has-phantom-panel) #range-ui:not(.following) .range-follow {
+        padding: 4px 7px;
+    }
+}

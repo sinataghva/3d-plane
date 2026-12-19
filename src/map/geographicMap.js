@@ -11,6 +11,7 @@ const PARIS_OVERVIEW_TOWNS = new Set([
 /** @typedef {{position:{x:number,z:number},yawAngle:number,aircraft:'atlas',active?:boolean}} AtlasContact */
 /** @typedef {FormationContact | AtlasContact} AirContact */
 const ATLAS_COLOR = '#67efac';
+import { drawRange, reserveRangeLabels } from '../range/map.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
 import {
@@ -261,6 +262,7 @@ export function drawOverview(
           ]
         : [];
     ctx.font = `${height < 400 ? 11 : 13}px system-ui`;
+    reserveRangeLabels(boxes, world, scale, project);
     const rich = detail?.metrics.style === 'rich';
     const styledLabels =
         Boolean(detail) || world.data.airfield?.includes('OIII');
@@ -461,6 +463,7 @@ export function drawOverview(
         const p = project([destination.x, destination.z]);
         drawDestinationPin(ctx, p[0], p[1]);
     }
+    drawRange(ctx, world, scale, project);
     const pilot = contacts.find((c) => c.active) ?? state;
     const outside =
         pilot.position.x < world.minX ||
@@ -536,6 +539,25 @@ export function drawRadar(
         y *= factor;
         drawDestinationPin(ctx, size / 2 + x, size / 2 + y);
     }
+    drawRange(
+        ctx,
+        world,
+        scale,
+        ([x, z]) => {
+            const angle = state.yawAngle - Math.PI / 2,
+                dx = (x - state.position.x) * scale,
+                dz = (z - state.position.z) * scale;
+            const f = Math.min(
+                1,
+                (size / 2 - 12) / Math.max(1, Math.hypot(dx, dz))
+            );
+            return [
+                size / 2 + (dx * Math.cos(angle) - dz * Math.sin(angle)) * f,
+                size / 2 + (dx * Math.sin(angle) + dz * Math.cos(angle)) * f
+            ];
+        },
+        true
+    );
     for (const contact of contacts) {
         const atlas = 'aircraft' in contact;
         const dx = (contact.position.x - state.position.x) * scale;

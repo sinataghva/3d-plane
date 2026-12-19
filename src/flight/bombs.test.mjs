@@ -94,6 +94,7 @@ test('pause, crash and restart do not leak bombs or countdown', () => {
     s.isCrashed = true;
     sim.step(s, true, 100);
     expect(sim.active).toHaveLength(0);
+    expect(sim.latest).toBeNull();
     expect(sim.remaining).toBe(0);
     sim.reset();
     expect(sim.remaining).toBe(24);
@@ -164,6 +165,8 @@ test('lifetime and world bounds remove unsupported bombs', () => {
     timed.step(s, true, 100);
     timed.step(s, false, 100);
     expect(timed.active).toHaveLength(0);
+    expect(sim.latest).toBeNull();
+    expect(timed.latest).toBeNull();
     expect(BOMB_CONFIG.maxActive).toBe(120);
 });
 test('quick taps survive between physics ticks; repeats and input clearing do not queue drops', () => {

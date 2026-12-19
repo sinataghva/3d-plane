@@ -60,6 +60,9 @@ npm test
 npm run build
 ```
 
+Always check rendered scenery for z-fighting, including during motion, at low
+viewing angles and from a distance. Inspect overlapping surfaces and decals.
+
 For rendering, layout, or input changes, run the affected Playwright tests in
 `tests/visual/` and inspect screenshots. Install Chromium with
 `npx playwright install chromium` if needed. Update screenshot baselines only

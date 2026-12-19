@@ -56,6 +56,7 @@ export function createPhantomRacks() {
         return mesh;
     }
     for (const rack of BOMB_RACKS) {
+        const start = group.children.length;
         const yOffset = rack.z === 0 ? -0.2 : 0;
         add(
             new THREE.BoxGeometry(1.1, 0.35, 0.13),
@@ -83,9 +84,18 @@ export function createPhantomRacks() {
                 'Lower ejector'
             );
         }
+        for (const mesh of group.children.slice(start))
+            mesh.userData.rack = rack.name;
     }
     return {
         group,
+        /** @param {number} count */
+        configure(count) {
+            for (const mesh of group.children)
+                mesh.visible =
+                    count === 24 ||
+                    (count === 12 && mesh.userData.rack === 'Outer MER');
+        },
         dispose() {
             geometries.forEach((geometry) => geometry.dispose());
             material.dispose();

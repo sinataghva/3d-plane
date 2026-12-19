@@ -3,8 +3,9 @@ import { createRenderedHeight } from './groundDetail.js';
 
 /** Bombs use the rendered terrain triangles and the game's static obstacle envelopes.
  * No scenery damage or changes to flight collision rules.
- * @param {import('./geography.js').Geography} world */
-export function createBombSurfaces(world) {
+ * @param {import('./geography.js').Geography} world
+ * @param {(x:number,z:number)=>number} [roof] */
+export function createBombSurfaces(world, roof = undefined) {
     const height = createRenderedHeight(world);
     /** @param {THREE.Vector3} p */
     const inside = (p) =>
@@ -14,6 +15,7 @@ export function createBombSurfaces(world) {
         p.z <= world.maxZ;
     /** @param {THREE.Vector3} p */
     const contact = (p) => {
+        if (p.y <= (roof?.(p.x, p.z) ?? -Infinity)) return 'building';
         const obstacle = world.obstacle(p.x, p.z, p.y, 0);
         if (obstacle === 'building') return obstacle;
         if (p.y <= height(p.x, p.z) + 0.05)
@@ -50,7 +52,7 @@ export function createBombSurfaces(world) {
      * ignore tiny architectural details; live collision still uses sweep().
      * @param {number} x @param {number} z @param {number} ceiling */
     function markerHeight(x, z, ceiling) {
-        const ground = height(x, z);
+        const ground = Math.max(height(x, z), roof?.(x, z) ?? -Infinity);
         const top = Math.max(ground + 1, ceiling);
         let high = top;
         for (let i = 0; i <= 12; i++) {

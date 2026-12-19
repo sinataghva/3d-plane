@@ -1,3 +1,4 @@
+import { weaponImpacts } from './weaponImpacts.js';
 import * as THREE from 'three';
 
 export const BOMB_LIFETIME = 16;
@@ -125,7 +126,7 @@ void main(){
     gl_FragColor=vec4(col,a*fx.z);
 }`;
 
-/** @typedef {{position:THREE.Vector3,kind:string,age:number,scale:number,seed:number,severity:number,source?:THREE.Vector3}} Impact */
+/** @typedef {{position:THREE.Vector3,kind:string,age:number,scale:number,seed:number,severity:number,rate?:number,source?:THREE.Vector3}} Impact */
 /** @param {THREE.Scene} scene */
 export function createImpacts(scene) {
     const noiseMap = turbulence();
@@ -474,15 +475,18 @@ export function createImpacts(scene) {
     return {
         bombs,
         render,
-        /** @param {THREE.Vector3} point @param {string} kind */
-        hit(point, kind) {
+        /** @param {THREE.Vector3} point @param {string} kind
+         * @param {import('./weaponImpacts.js').Weapon} [weapon] */
+        hit(point, kind, weapon = 'mk82') {
+            const {scale, severity, rate} = weaponImpacts[weapon];
             if (bombs.length === MAX_IMPACTS) bombs.shift();
             bombs.push({
                 position: point.clone(),
                 kind,
                 age: 0,
-                scale: 1.55,
-                severity: 2,
+                scale,
+                severity,
+                rate,
                 seed: (++serial * 0.618) % 1
             });
         },
@@ -490,7 +494,7 @@ export function createImpacts(scene) {
         advance(dt) {
             for (let i = bombs.length - 1; i >= 0; i--) {
                 const e = bombs[i];
-                e.age += dt;
+                e.age += dt * (e.rate ?? 1);
                 if (e.age >= (e.kind === 'water' ? 6 : BOMB_LIFETIME))
                     bombs.splice(i, 1);
             }

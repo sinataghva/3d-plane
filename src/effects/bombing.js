@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {
     BOMB_CONFIG,
-    BOMB_CAPACITY,
     BOMB_MOUNTS,
     bombLaunch,
     advanceBomb,
@@ -17,7 +16,13 @@ import { createBombGeometry } from '../aircraft/bombModel.js';
  * @param {(kind:string,offset:THREE.Vector3)=>void} sound
  * @param {ReturnType<import('./impacts.js').createImpacts>} impacts */
 export function createBombing(scene, airplane, world, sound, impacts) {
-    const surfaces = createBombSurfaces(world);
+    /** @typedef {ReturnType<typeof import('../range/mission.js').createMission>} Mission */
+    /** @type {Mission|undefined} */
+    let mission;
+    const surfaces = createBombSurfaces(
+        world,
+        (x, z) => mission?.roof(x, z) ?? -Infinity
+    );
     const sim = createBombSimulation(surfaces.sweep, surfaces.inside);
     const group = new THREE.Group();
     group.name = 'Bombs and impact effects';
@@ -76,13 +81,15 @@ export function createBombing(scene, airplane, world, sound, impacts) {
         };
         const readout =
             sim.reload > 0
-                ? `Bombs 0/${BOMB_CAPACITY} · Reloading ${Math.ceil(sim.reload)} s`
-                : `Bombs ${sim.remaining}/${BOMB_CAPACITY}${state.position.y - surfaces.height(state.position.x, state.position.z) < BOMB_CONFIG.minimumReleaseHeight ? ' · Below release height' : ''}`;
+                ? `Bombs 0/${sim.capacity} · Reloading ${Math.ceil(sim.reload)} s`
+                : `Bombs ${sim.remaining}/${sim.capacity}${state.position.y - surfaces.height(state.position.x, state.position.z) < BOMB_CONFIG.minimumReleaseHeight ? ' · Below release height' : ''}`;
         if (hud.textContent !== readout) hud.textContent = readout;
         stores.forEach(
             (mesh, i) =>
                 (mesh.visible =
-                    !state.isCrashed && i >= BOMB_CAPACITY - sim.remaining)
+                    !state.isCrashed &&
+                    i < sim.capacity &&
+                    i >= sim.capacity - sim.remaining)
         );
     }
     /** @param {import('../flight/physics.js').PlaneState} [state] */
@@ -94,14 +101,25 @@ export function createBombing(scene, airplane, world, sound, impacts) {
         marker.hide();
         for (const mesh of falling) mesh.visible = false;
         impacts.clear();
-        stores.forEach((mesh) => (mesh.visible = true));
+        stores.forEach((mesh, i) => (mesh.visible = i < sim.capacity));
         if (state) publish(state);
     }
     return {
         sim,
+        /** @param {Mission} next */
+        setMission(next) {
+            mission = next;
+        },
+        /** @param {number} count @param {import('../flight/physics.js').PlaneState} state */
+        configure(count, state) {
+            sim.setCapacity(count);
+            racks.configure(count);
+            clear(state);
+            hud.hidden = count === 0;
+        },
         reset: clear,
-        /** @param {import('../flight/physics.js').PlaneState} state @param {boolean} pressed @param {number} dt @param {boolean} [pulse] */
-        step(state, pressed, dt, pulse = false) {
+        /** @param {import('../flight/physics.js').PlaneState} state @param {boolean} pressed @param {number} dt @param {boolean} [pulse] @param {THREE.Vector3} [listener] */
+        step(state, pressed, dt, pulse = false, listener) {
             elapsed += dt;
             for (const hit of sim.step(
                 state,
@@ -116,12 +134,12 @@ export function createBombing(scene, airplane, world, sound, impacts) {
                     hit.kind === 'ground' && world.onRunway(x, z)
                         ? 'runway'
                         : hit.kind;
+                mission?.impact(hit.position);
                 impacts.hit(hit.position, kind);
-                const offset = hit.position.clone();
-                offset.x -= state.position.x;
-                offset.y -= state.position.y;
-                offset.z -= state.position.z;
-                sound(kind, offset);
+                sound(
+                    kind,
+                    hit.position.clone().sub(listener ?? state.position)
+                );
             }
             impacts.advance(dt);
             if (state.isCrashed) {
@@ -138,7 +156,8 @@ export function createBombing(scene, airplane, world, sound, impacts) {
                     (mesh.visible =
                         !cockpit &&
                         !state.isCrashed &&
-                        i >= BOMB_CAPACITY - sim.remaining)
+                        i < sim.capacity &&
+                        i >= sim.capacity - sim.remaining)
             );
             falling.forEach((mesh, i) => {
                 const bomb = sim.active[i];
@@ -154,10 +173,10 @@ export function createBombing(scene, airplane, world, sound, impacts) {
                 publish(state);
                 return;
             }
-            if (!preview && elapsed >= nextPreview) {
+            if (sim.capacity && !preview && elapsed >= nextPreview) {
                 preview = bombLaunch(
                     state,
-                    sim.remaining ? BOMB_CAPACITY - sim.remaining : 0
+                    sim.remaining ? sim.capacity - sim.remaining : 0
                 );
                 previewAge = elapsed;
                 nextPreview = elapsed + 0.1;

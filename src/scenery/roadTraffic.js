@@ -257,7 +257,8 @@ function random(seed) {
     n = Math.imul(n ^ (n >>> 16), 0xc2b2ae35);
     return ((n ^ (n >>> 13)) >>> 0) / 4294967296;
 }
-/** @typedef {{id:number,edge:number,path:TrafficPath,distance:number,speed:number,color:number,turn:number,joining:boolean,previousEdge?:number}} TrafficCar */
+/** @typedef {{id:number,position:THREE.Vector3,removed:boolean,available:boolean}} TrafficContact */
+/** @typedef {{contact?:TrafficContact,id:number,edge:number,path:TrafficPath,distance:number,speed:number,color:number,turn:number,joining:boolean,previousEdge?:number}} TrafficCar */
 /** @param {TrafficCar} car @param {ReturnType<typeof buildTrafficNetwork>} network @param {number} delta */
 export function advanceTrafficCar(car, network, delta) {
     car.distance += car.speed * delta;
@@ -394,6 +395,9 @@ export function createRoadTraffic(world) {
     const dummy = new THREE.Object3D();
     /** @type {TrafficCar[]} */
     let cars = [];
+    // Instance indices change as the camera moves. Keep a stable reference
+    // to the vehicle itself for the Phantom TV view.
+    /** @type {TrafficContact[]} */ const visibleCars = [];
     let nextId = 1,
         initialized = false,
         count = 0,
@@ -410,11 +414,13 @@ export function createRoadTraffic(world) {
     return {
         mesh,
         paths,
+        visibleCars,
         preview() {
             const bucket = cells.values().next().value;
             return bucket?.[0] || null;
         },
         reset() {
+            visibleCars.length = 0;
             cars = [];
             nextId = 1;
             initialized = false;
@@ -469,6 +475,9 @@ export function createRoadTraffic(world) {
                           )
                         : TRAFFIC_LIMITS)[quality] || 0) * (rural ? 0.5 : 1)
                 );
+            visibleCars.length = 0;
+            for (const car of cars)
+                if (car.contact) car.contact.available = false;
             mesh.visible = limit > 0;
             if (!limit) {
                 cars = [];
@@ -484,6 +493,7 @@ export function createRoadTraffic(world) {
                 Math.hypot(p.x - position.x, p.z - position.z);
             cars = cars.filter(
                 (car) =>
+                    !car.contact?.removed &&
                     Number.isFinite(car.distance) &&
                     distanceTo(sampleTrafficPath(car.path, car.distance)) < 1800
             );
@@ -624,10 +634,21 @@ export function createRoadTraffic(world) {
                       : 0.08;
                 const y = roadHeight(p) + clearance,
                     y2 = roadHeight(q) + clearance;
+                if (tehran) {
+                    const contact = (car.contact ??= {
+                        id: car.id,
+                        position: new THREE.Vector3(),
+                        removed: false,
+                        available: false
+                    });
+                    contact.position.set(p.x, y + 0.9, p.z);
+                    contact.available = true;
+                }
                 if (tehran && camera) {
                     sphere.center.set(p.x, y + 1, p.z);
                     if (!frustum.intersectsSphere(sphere)) continue;
                 }
+                if (car.contact) visibleCars.push(car.contact);
                 dummy.position.set(p.x, y, p.z);
                 dummy.rotation.set(
                     0,

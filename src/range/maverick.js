@@ -1,0 +1,429 @@
+import * as T from 'three';
+import { TV_LOCK_RANGE, TV_VIEW_RANGE } from './mission.js';
+import { createFollowView, IMPACT_HOLD } from './weaponFollow.js';
+import { maverickModel } from './models.js';
+
+/** @typedef {ReturnType<typeof import('./mission.js').createMission>['targets'][number]} MissionTarget */
+/** @typedef {MissionTarget | import('./sceneryLock.js').SceneryTarget} Target */
+const clamp = T.MathUtils.clamp;
+const vec = () => new T.Vector3();
+
+// Stabilize a world point until the pilot pans or reaches an aircraft-relative stop.
+/** @param {(x:number,z:number)=>number} height
+ * @param {(camera:T.PerspectiveCamera,ground:T.Vector3|null,mission:MissionTarget|null)=>Target|null} [pick] */
+export function createTV(height, pick) {
+    const origin = vec(),
+        focus = vec(),
+        direction = vec(),
+        ray = vec(),
+        up = new T.Vector3(0, 1, 0),
+        right = vec(),
+        local = vec(),
+        inverse = new T.Quaternion();
+    let anchored = false,
+        active = false,
+        limited = false,
+        nearLimit = false;
+    /** @type {Target|null} */ let lock = null;
+    let zoom = 1;
+    let dx = 0,
+        dy = 0;
+    /** @param {T.Vector3} point */
+    const tooFar = (point) =>
+        origin.distanceToSquared(point) >= TV_LOCK_RANGE ** 2;
+    function cancel() {
+        if (lock) focus.copy(lock.position);
+        dx = dy = 0;
+        lock = null;
+        anchored = true;
+    }
+    function reset() {
+        lock = null;
+        active = anchored = limited = nearLimit = false;
+        zoom = 1;
+        dx = dy = 0;
+    }
+    /** @param {number} x @param {number} y */
+    function pan(x, y) {
+        if (!active || lock) return;
+        x /= zoom;
+        y /= zoom;
+        // Preserve fast swipes between frames without letting the camera
+        // continue to travel indefinitely after the pointer has stopped.
+        dx = clamp((x * dx < 0 ? 0 : dx) + x, -0.55, 0.55);
+        dy = clamp((y * dy < 0 ? 0 : dy) + y, -0.55, 0.55);
+    }
+    /** @param {T.PerspectiveCamera} camera @param {T.Object3D} airplane @param {number} dt */
+    function update(camera, airplane, dt) {
+        origin.copy(airplane.position);
+        const q = airplane.quaternion;
+        const eye = camera.position
+            .set(11, 0, 0)
+            .applyQuaternion(q)
+            .add(airplane.position);
+        if (!active) {
+            active = true;
+            direction.set(1, -0.38, 0).normalize().applyQuaternion(q);
+        }
+        const invalid =
+            !!lock && (lock.damage === lock.max || tooFar(lock.position));
+        if (lock) {
+            if (invalid) cancel();
+            else focus.copy(lock.position).y += lock.top * 0.55;
+        }
+        if (anchored) direction.subVectors(focus, eye).normalize();
+        if ((dx || dy) && dt > 0) {
+            const step = Math.min(1, (2.5 * dt) / Math.hypot(dx, dy));
+            right.crossVectors(direction, up).normalize();
+            direction
+                .addScaledVector(right, dx * step)
+                .addScaledVector(ray.crossVectors(right, direction), -dy * step)
+                .normalize();
+            anchored = false;
+            dx *= 1 - step;
+            dy *= 1 - step;
+        }
+        local.copy(direction).applyQuaternion(inverse.copy(q).invert());
+        const a = Math.atan2(local.z, local.x),
+            b = Math.asin(clamp(local.y, -1, 1));
+        const h = clamp(a, -1.34, 1.34),
+            v = clamp(b, -1.45, 0.42);
+        nearLimit = Math.abs(a) > 1.21 || b < -1.32 || b > 0.33;
+        limited = h !== a || v !== b;
+        const lost = invalid || (limited && !!lock);
+        if (limited) {
+            if (h !== a) dx = 0;
+            if (v !== b) dy = 0;
+            direction
+                .set(
+                    Math.cos(v) * Math.cos(h),
+                    Math.sin(v),
+                    Math.cos(v) * Math.sin(h)
+                )
+                .applyQuaternion(q);
+            lock = null;
+            anchored = false;
+        }
+        if (!anchored && direction.y < 0) {
+            let lo = 0,
+                hi = 0;
+            for (
+                let d = 5;
+                lo < TV_VIEW_RANGE;
+                d = Math.min(TV_VIEW_RANGE, d * 1.24)
+            ) {
+                ray.copy(eye).addScaledVector(direction, d);
+                if (ray.y <= height(ray.x, ray.z)) {
+                    hi = d;
+                    break;
+                }
+                lo = d;
+            }
+            if (hi) {
+                for (let i = 0; i < 15; i++) {
+                    const mid = (lo + hi) / 2;
+                    ray.copy(eye).addScaledVector(direction, mid);
+                    if (ray.y <= height(ray.x, ray.z)) hi = mid;
+                    else lo = mid;
+                }
+                focus.copy(eye).addScaledVector(direction, hi);
+                anchored = true;
+            }
+        }
+        camera.up.copy(up);
+        camera.lookAt(ray.copy(eye).add(direction));
+        // Magnify about the reticle without changing the stabilized world point.
+        camera.fov =
+            2 *
+            T.MathUtils.radToDeg(
+                Math.atan(Math.tan(T.MathUtils.degToRad(13.5)) / zoom)
+            );
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        camera.userData.flightMode = 'maverick';
+        return lost;
+    }
+    // The cockpit's 10 cm near plane leaves metres of depth uncertainty
+    // between distant walls. Use the clear space below the TV camera for
+    // precision, keeping the near plane well short of the point in view.
+    // Scope both overrides to this draw so picking and other views stay intact.
+    /** @param {Pick<T.WebGLRenderer, 'render'>} renderer
+     * @param {T.Scene} scene @param {T.PerspectiveCamera} camera */
+    function render(renderer, scene, camera) {
+        const { x, y, z } = camera.position;
+        const clearance = y - height(x, z);
+        const near = camera.near;
+        const fog = scene.fog instanceof T.FogExp2 ? scene.fog : null;
+        const density = fog?.density;
+        camera.near = Math.max(
+            near,
+            Math.min(
+                1000,
+                clearance * 0.25,
+                anchored ? camera.position.distanceTo(focus) * 0.1 : Infinity
+            )
+        );
+        camera.updateProjectionMatrix();
+        if (fog) fog.density = 0.000026;
+        try {
+            renderer.render(scene, camera);
+        } finally {
+            if (fog && density !== undefined) fog.density = density;
+            camera.near = near;
+            camera.updateProjectionMatrix();
+        }
+    }
+    /** @param {T.PerspectiveCamera} camera @param {MissionTarget[]} targets */
+    function select(camera, targets) {
+        if (!active || limited) return null;
+        let best = 0.093;
+        /** @type {MissionTarget|null} */ let candidate = null;
+        for (const t of targets) {
+            if (t.damage === t.max) continue;
+            ray.copy(t.position);
+            ray.y += t.top * 0.5;
+            ray.project(camera);
+            if (Math.abs(ray.z) > 1) continue;
+            const score = Math.hypot(ray.x * camera.aspect, ray.y);
+            if (score < best) {
+                best = score;
+                candidate = t;
+            }
+        }
+        lock = pick
+            ? pick(camera, anchored ? focus : null, candidate)
+            : candidate;
+        if (lock && tooFar(lock.position)) lock = null;
+        if (lock) {
+            anchored = true;
+            dx = dy = 0;
+            focus.copy(lock.position).y += lock.top * 0.55;
+        }
+        return lock;
+    }
+    return {
+        get lock() {
+            return lock;
+        },
+        get zoom() {
+            return zoom;
+        },
+        /** @param {number} step */
+        magnify(step) {
+            zoom = clamp(zoom * (step > 0 ? 2 : 0.5), 1, 8);
+        },
+        get focus() {
+            return anchored ? focus : null;
+        },
+        get status() {
+            return limited
+                ? 'GIMBAL LIMIT'
+                : nearLimit
+                  ? 'NEAR LIMIT'
+                  : !anchored
+                    ? 'NO GROUND'
+                    : lock
+                      ? 'LOCKED'
+                      : tooFar(focus)
+                        ? 'OUT OF RANGE'
+                        : 'GROUND HOLD';
+        },
+        reset,
+        cancel,
+        pan,
+        update,
+        render,
+        select
+    };
+}
+
+// Arcade flight animation between the visible store and the selected prop.
+/** @param {T.Scene} scene @param {T.Object3D} airplane @param {(target:Target,p:T.Vector3)=>void} onArrival
+ * @param {(side:number)=>void} [onLaunch] */
+export function createMavericks(scene, airplane, onArrival, onLaunch) {
+    const template = maverickModel();
+    /** @type {T.Mesh[]} */ const mounts = [];
+    /** @typedef {{mesh:T.Mesh,trail:T.Line,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number}} Flight */
+    /** @type {Flight[]} */ const flights = [];
+    const rails = new T.Group();
+    airplane.add(rails);
+    const railGeo = new T.BoxGeometry(2.1, 0.14, 0.8);
+    const railPaint = new T.MeshStandardMaterial({ color: 0x757b73 });
+    for (const side of [-1, 1]) {
+        const rail = new T.Mesh(railGeo, railPaint);
+        rail.position.set(0.03, 0.43, side * 2.35);
+        rails.add(rail);
+    }
+    for (const offset of [-0.38, 0.38, 0])
+        for (const side of [-1, 1]) {
+            const mesh = template.clone();
+            mesh.position.set(
+                0.25,
+                offset === 0 ? -0.19 : 0.14,
+                side * (2.35 + offset)
+            );
+            rails.add(mesh);
+            mounts.push(mesh);
+        }
+    const axis = new T.Vector3(1, 0, 0);
+    for (let i = 0; i < 6; i++) {
+        const mesh = template.clone(),
+            fire = new T.Mesh(
+                new T.ConeGeometry(0.15, 1.7, 8),
+                new T.MeshBasicMaterial({ color: 0xffcb71 })
+            );
+        fire.rotation.z = Math.PI / 2;
+        fire.position.x = -2;
+        mesh.add(fire);
+        const trail = new T.Line(
+            new T.BufferGeometry().setAttribute(
+                'position',
+                new T.BufferAttribute(new Float32Array(24 * 3), 3)
+            ),
+            new T.LineBasicMaterial({
+                color: 0xfff8db,
+                transparent: true,
+                opacity: 0.68
+            })
+        );
+        trail.frustumCulled = false;
+        scene.add(mesh, trail);
+        flights.push({
+            mesh,
+            trail,
+            target: null,
+            start: vec(),
+            forward: vec(),
+            age: 0,
+            duration: 0
+        });
+    }
+    let count = 0,
+        capacity = 0,
+        reload = 0;
+    /** @type {Flight|null} */ let last = null;
+    const impact = vec();
+    const view = createFollowView();
+    let linger = 0;
+    function reset(n = capacity) {
+        linger = 0;
+        view.reset();
+        capacity = count = n;
+        reload = 0;
+        last = null;
+        for (const f of flights) {
+            f.target = null;
+            f.mesh.visible = f.trail.visible = false;
+        }
+        rails.visible = !!n;
+    }
+    /** @param {boolean} hide */
+    function render(hide) {
+        rails.visible = capacity > 0 && !hide;
+        mounts.forEach(
+            (m, i) => (m.visible = i < capacity && i >= capacity - count)
+        );
+    }
+    /** @param {Target} t */
+    function launch(t) {
+        const f = flights.find((p) => !p.target);
+        if (!count || !f || !t) return false;
+        const mount = mounts[capacity - count];
+        mount.getWorldPosition(f.start);
+        f.age = 0;
+        f.target = t;
+        f.duration = clamp(f.start.distanceTo(t.position) / 310, 2.1, 8);
+        f.forward.copy(axis).applyQuaternion(airplane.quaternion);
+        f.mesh.position.copy(f.start);
+        f.trail.visible = f.mesh.visible = true;
+        const attr = f.trail.geometry.attributes.position;
+        for (let i = 0; i < 24; i++)
+            attr.setXYZ(i, f.start.x, f.start.y, f.start.z);
+        last = f;
+        linger = 0;
+        view.reset();
+        if (!--count) reload = 30;
+        onLaunch?.(Math.sign(mount.position.z));
+        return true;
+    }
+    const next = vec(),
+        dir = vec();
+    /** @param {number} dt */
+    function step(dt) {
+        linger = Math.max(0, linger - dt);
+        if (reload > 0) {
+            reload -= dt;
+            if (reload < 1e-8) {
+                reload = 0;
+                count = capacity;
+            }
+        }
+        for (const f of flights) {
+            const t = f.target;
+            if (!t) continue;
+            f.age += dt;
+            const u = Math.min(1, f.age / f.duration);
+            next.lerpVectors(f.start, t.position, u).addScaledVector(
+                f.forward,
+                Math.sin(Math.PI * u) * 45
+            );
+            next.y += Math.sin(Math.PI * u) * 22 + t.top * u * 0.38;
+            dir.subVectors(next, f.mesh.position).normalize();
+            f.mesh.quaternion.setFromUnitVectors(axis, dir);
+            f.mesh.position.copy(next);
+            const attr = f.trail.geometry.attributes.position;
+            attr.array.copyWithin(0, 3);
+            attr.setXYZ(23, next.x, next.y, next.z);
+            attr.needsUpdate = true;
+            if (u === 1 || t.damage === t.max) {
+                f.target = null;
+                f.mesh.visible = f.trail.visible = false;
+                if (u === 1 && t.damage < t.max) {
+                    if (f === last) {
+                        impact.copy(next);
+                        linger = IMPACT_HOLD;
+                    }
+                    onArrival(t, next.clone());
+                }
+            }
+        }
+    }
+    // The camera orbits this point. Scenery must stay centered on it even
+    // when the camera pulls back or the missile mesh disappears on impact.
+    const followPosition = () =>
+        last?.target ? last.mesh.position : linger > 0 ? impact : null;
+    /** @param {T.PerspectiveCamera} camera */
+    function follow(camera) {
+        const center = followPosition();
+        if (!last || !center) return false;
+        // Pull back for the blast, preserving the pilot's orbit angle.
+        const remaining = last.target ? last.duration - last.age : 0;
+        dir.copy(axis).applyQuaternion(last.mesh.quaternion);
+        view.aim(camera, center, dir, remaining);
+        return true;
+    }
+    reset();
+    return {
+        get count() {
+            return count;
+        },
+        get reload() {
+            return reload;
+        },
+        orbit: view.orbit,
+        get followPosition() {
+            return followPosition();
+        },
+        get canFollow() {
+            return followPosition() !== null;
+        },
+        get flying() {
+            return !!last?.target;
+        },
+        reset,
+        render,
+        step,
+        launch,
+        follow
+    };
+}

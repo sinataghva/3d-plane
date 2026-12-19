@@ -47,7 +47,17 @@ export function updateFlightGuide(aircraft) {
         ...(aircraft === 'rafale' || atlas
             ? [['F', 'Cycle Rafale → Patrouille → A400M Atlas']]
             : aircraft === 'phantom'
-              ? [['F', 'Switch aircraft with the display team']]
+              ? [
+                    ['F', 'Switch aircraft with the display team'],
+                    ['X', 'Mixed loadout · change weapon'],
+                    ['V', 'Maverick TV · pan with mouse or drag'],
+                    ['Space', 'TV · lock, then press again to launch'],
+                    ['Right click', 'Cancel lock'],
+                    ['Wheel', 'TV · down to zoom in, up to zoom out'],
+                    ['Shift', 'Fine pan in TV'],
+                    ['Esc', 'Free cursor · click view to recapture'],
+                    ['Hold U', 'Follow bomb or missile · mouse to orbit']
+                ]
               : []),
         ['P', 'Settings and pause'],
         ['Hold M', 'Full map']
@@ -72,10 +82,10 @@ export function updateFlightGuide(aircraft) {
     if (weapon === 'bomb') {
         const note = document.createElement('p');
         note.className = 'bomb-guide-note';
-        note.textContent = `6 bombs · ${BOMB_CONFIG.reloadSeconds} s reload · minimum height ${BOMB_CONFIG.minimumReleaseHeight} m`;
+        note.textContent = `${BOMB_CONFIG.reloadSeconds} s per empty weapon type · bomb minimum ${BOMB_CONFIG.minimumReleaseHeight} m`;
         list.after(note);
     }
     const mobile = document.getElementById('mobile-guide');
     if (mobile)
-        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${atlas ? ' · Drop jumper to release' : ''}${jet ? ' · Boost for afterburner' : ''}${weapon === 'bomb' ? ' · Drop bomb to release' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
+        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${atlas ? ' · Drop jumper to release' : ''}${jet ? ' · Boost for afterburner' : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
 }

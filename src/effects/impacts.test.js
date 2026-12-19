@@ -205,3 +205,26 @@ test('multi-material canards retain both sides of their paint', async () => {
     expect(parts.get('Canard R')?.children).toHaveLength(6);
     expect(canard.material).toBe(skins);
 });
+
+test('Maverick effects have a smaller flash and fade sooner than Mk-82 effects', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const fx = createImpacts(scene);
+    const light = /** @type {THREE.PointLight} */ (scene.children[1]);
+    const point = new THREE.Vector3(0, 0, -80);
+    fx.hit(point, 'building');
+    fx.render(camera, null);
+    const flash = light.intensity;
+    const size = fx.bombs[0].scale;
+    fx.clear();
+    fx.hit(point, 'building', 'agm65');
+    fx.render(camera, null);
+    expect(light.intensity).toBeGreaterThan(0);
+    expect(light.intensity).toBeLessThan(flash);
+    expect(fx.bombs[0].scale).toBeLessThan(size);
+    fx.hit(point, 'building', 'mk82');
+    fx.advance(BOMB_LIFETIME * 0.9);
+    expect(fx.bombs).toHaveLength(1);
+    expect(fx.bombs[0].scale).toBe(size);
+    fx.dispose();
+});

@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+/** @param {number} distance Distance from the aircraft in metres. */
+export function formatBeaconDistance(distance) {
+    return distance >= 1000
+        ? (distance / 1000).toFixed(1) + ' km'
+        : Math.round(distance) + ' m';
+}
 /** @typedef {{x:number,y:number,z:number}} Destination */
 /** @type {Destination|null} */
 let destination = null;
@@ -150,7 +156,7 @@ export function createDestinationBeacon(scene) {
             arrow.hidden = visible;
             arrow.style.transform = `rotate(${(Math.atan2(y, x) * 180) / Math.PI + 90}deg)`;
             label.dataset.edge = String(!visible);
-            text.textContent = `Destination · ${distance >= 1000 ? (distance / 1000).toFixed(1) + ' km' : Math.round(distance) + ' m'}`;
+            text.textContent = `Destination · ${formatBeaconDistance(distance)}`;
         },
         dispose() {
             label.remove();

@@ -28,6 +28,10 @@ Follow Enghelab to City Theatre, then fly south past Golestan Palace and Rah Aha
 
 Start in the IIAF F-4 Phantom at Mehrabad. Fly over Azadi Tower and the city toward the Alborz, or choose **Fly Golden Crown** to take the lead of six F-5Es already in the air. When the team is ready, press **Space** or tap **Maneuver** to send the solos into their break. **Return to F-4** hands control back to the Phantom.
 
+Press **V** once from chase view for the Phantom’s front cockpit. Its analog instruments move with the aircraft. In flight, selecting an available AGM-65 brings up a live preview on the central TV. Press **V** again for the full-screen camera.
+
+The optional **Southern Range** mission starts automatically. Pick **1** for 24 Mk-82s, **2** for 12 Mk-82s and four AGM-65s, or **3** for six AGM-65s. Press **Enter** or tap **Ready to fly**. On Mixed, use **X** or tap **Weapons** in Flight Data to switch. **V** cycles to Maverick TV when a missile is selected and available. Pan with the mouse or drag on touch. Scroll to zoom from **1× to 8×**. TV shows practice targets out to **30 km**. Inside **25 km**, press **Space** once to lock and again to launch. Hold **U** or the on-screen **Follow** button to watch the latest bomb or missile through impact. Move the mouse or drag to orbit. **Esc** frees the cursor. [Range, reloads and camera controls](docs/full-reference.md#southern-range)
+
 <p>
   <img src="public/previews/tehran-loading/phantom-azadi.webp" width="375" alt="The F-4 Phantom over Azadi Tower and its gardens">
   <img src="public/previews/tehran-loading/golden-crown.webp" width="375" alt="Six Golden Crown F-5Es trailing green, white and red smoke over Tehran">
@@ -62,13 +66,13 @@ Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or
 | Map | Hold **M** or select the radar | Tap the radar ([map screenshot](docs/images/regional-map.webp)) |
 | Settings and pause | **P** | Settings button |
 | Jet landing gear | **G** | Gear button |
-| Aircraft action | **Space** | Smoke, Fire, Drop bomb, Maneuver, Éclatement, or Drop jumper |
+| Aircraft action | **Space** | Smoke, Fire, Drop bomb, Lock, Launch, Maneuver, Éclatement, or Drop jumper |
 
 In chase view on a phone, the throttle and aircraft action sit on the left. The flight stick and yaw pedals sit on the right, below the radar. Tap the video-camera button to cycle through chase, cockpit, and orbit views.
 
 ![Landscape touch controls in flight, with the throttle and smoke button on the left and the radar, stick and pedals on the right](docs/images/touch-flight.webp)
 
-**Space** toggles the Robin’s smoke, fires the Mirage cannon while held, drops one bomb per press in the F-4, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
+**Space** toggles the Robin’s smoke, fires the Mirage cannon while held, operates the F-4’s selected weapon, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
 
 ## After an impact
 

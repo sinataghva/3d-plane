@@ -7,6 +7,7 @@ import { isEditableTarget } from '../flight/input.js';
  * @property {() => string} getMode
  * @property {(mode: string) => void} setMode
  * @property {() => void} [cycle]
+ * @property {(enabled:boolean)=>void} [enableTV]
  */
 
 const CHASE_FOV = 60;
@@ -29,9 +30,10 @@ function setCameraFov(camera, fov) {
  * @returns {CameraMode}
  */
 export function createCameraModeToggle(initialMode = 'chase') {
-    let cameraModeIndex = Math.max(0, CAMERA_MODES.indexOf(initialMode));
+    let modes = CAMERA_MODES;
+    let mode = modes.includes(initialMode) ? initialMode : modes[0];
     const cycle = () => {
-        cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
+        mode = modes[(modes.indexOf(mode) + 1) % modes.length];
     };
 
     window.addEventListener('keydown', (event) => {
@@ -54,15 +56,21 @@ export function createCameraModeToggle(initialMode = 'chase') {
             return this.getMode() === 'orbit';
         },
         getMode() {
-            return CAMERA_MODES[cameraModeIndex];
+            return mode;
         },
-        setMode(mode) {
-            const nextIndex = CAMERA_MODES.indexOf(mode);
+        enableTV(enabled) {
+            modes = enabled
+                ? ['chase', 'cockpit', 'maverick', 'orbit']
+                : CAMERA_MODES;
+            if (!enabled && mode === 'maverick') mode = 'chase';
+        },
+        setMode(next) {
+            const nextIndex = modes.indexOf(next);
             if (nextIndex === -1) {
-                throw new Error(`Unknown camera mode: ${mode}`);
+                throw new Error(`Unknown camera mode: ${next}`);
             }
 
-            cameraModeIndex = nextIndex;
+            mode = next;
         }
     };
 }
@@ -127,7 +135,8 @@ export function updateCamera({
             ((distance + (reference?.[0] ?? 0)) * forward +
                 (height - (reference?.[1] ?? 0)) * height) /
             (forward * forward + height * height);
-        const zoom = ORIGINAL_TAN / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const zoom =
+            ORIGINAL_TAN / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
         const shift = depthRatio * (zoom - 1);
         const back = distance + forward * shift;
         offset.set(
@@ -148,6 +157,8 @@ export function updateCamera({
             .applyQuaternion(airplane.quaternion)
             .add(airplane.position);
         camera.lookAt(lookTarget);
+    } else if (activeMode === 'maverick') {
+        return;
     } else if (activeMode === 'cockpit') {
         setCameraFov(camera, 68);
 
@@ -199,7 +210,10 @@ export function updateCamera({
             offset.set(-14, 0, 12).applyQuaternion(airplane.quaternion);
             offset.y = 0;
             if (offset.lengthSq() < 0.01) offset.set(-14, 0, 12);
-            offset.setLength(airplane.userData.orbitDistance ?? (airplane.userData.jet ? 32 : 18));
+            offset.setLength(
+                airplane.userData.orbitDistance ??
+                    (airplane.userData.jet ? 32 : 18)
+            );
             offset.y = airplane.userData.jet ? 12 : 7;
             camera.position.copy(airplane.position).add(offset);
         }
