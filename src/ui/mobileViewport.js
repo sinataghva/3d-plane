@@ -1,3 +1,10 @@
+// Match the landscape HUD, including small windows with a fine pointer.
+export function flightTouchLayout() {
+    return matchMedia(
+        '(orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-width: 900px) and (max-height: 500px)'
+    );
+}
+
 // Scope browser gesture suppression to touch-sized game layouts.
 export function setupMobileViewport() {
     const mobileQuery = matchMedia(

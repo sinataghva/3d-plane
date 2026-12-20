@@ -1,3 +1,4 @@
+import { flightTouchLayout } from './mobileViewport.js';
 import { RAFALE } from '../flight/rafale.js';
 import { bindMenuSounds } from '../audio/menuAudio.js';
 import { isJet } from '../aircraft/capabilities.js';
@@ -14,7 +15,17 @@ export function showLandingFeedback(element, message) {
     clearTimeout(landingTimers.get(element));
     element.textContent = message;
     element.hidden = false;
+    // On touch, CSS pauses the countdown while an alert or radio caption
+    // occupies the same row. Reset the animation for consecutive messages.
+    element.classList.remove('touch-feedback');
     for (const animation of element.getAnimations()) animation.cancel();
+    if (flightTouchLayout().matches) {
+        element.classList.add('touch-feedback');
+        element.onanimationend = () => {
+            element.hidden = true;
+        };
+        return;
+    }
     element.animate(
         [
             { opacity: 1, offset: 0 },
@@ -108,6 +119,10 @@ export function createExperience({
     const caption = document.createElement('div');
     caption.className = 'deck-airfield';
     caption.textContent = airfield;
+    const field = document.createElement('span');
+    field.className = 'deck-field-name';
+    field.textContent = airfield;
+    dialog.querySelector('.deck-stamp .game-wordmark')?.after(field);
     const tabs = dialog.querySelectorAll('.deck-tabs button');
     /** @param {string | null} id */
     function showPanel(id) {
@@ -183,6 +198,7 @@ export function createExperience({
     const throttle = /** @type {HTMLInputElement} */ (
         document.getElementById('touch-throttle')
     );
+    const touch = flightTouchLayout();
     const jet = isJet(planeState.aircraft);
     const rafale = planeState.aircraft === 'rafale';
     const world = getGeography();
@@ -374,11 +390,15 @@ export function createExperience({
             } else if (!planeState.isAirborne) {
                 hint = completed
                     ? 'Circuit complete. Keep exploring or select another guide.'
-                    : rafale
-                      ? 'Use full thrust. At 230 km/h gently pitch up, then retract the gear (G). The canards trim automatically.'
-                      : jet
-                        ? 'Set full thrust; hold W for afterburner. At 260 km/h gently pitch up, then retract gear (G). Mobile: full slider + hold boost.'
-                        : 'Set full thrust, build speed to 100 km/h, then gently pitch up (↓ or pull the stick).';
+                    : touch.matches
+                      ? jet
+                          ? `Full thrust. At ${rafale ? 230 : 260} km/h, pull back gently. Tap Gear after liftoff.`
+                          : 'Full thrust. At 100 km/h, gently pull back on the stick.'
+                      : rafale
+                        ? 'Use full thrust. At 230 km/h gently pitch up, then retract the gear (G). The canards trim automatically.'
+                        : jet
+                          ? 'Set full thrust; hold W for afterburner. At 260 km/h gently pitch up, then retract gear (G). Mobile: full slider + hold boost.'
+                          : 'Set full thrust, build speed to 100 km/h, then gently pitch up (↓ or pull the stick).';
             } else if (guide.value === 'takeoff') {
                 hint =
                     'You’re flying! Ease pitch as you climb. Bank to turn; release to level your wings. Explore as long as you like.';

@@ -856,3 +856,90 @@ test('Maverick TV pinch preserves ground hold and lock on touch', async ({
         .toBeGreaterThan(center[2] + 50);
     await page.close();
 });
+
+test('Mobile F-4 mission status shares the flight header and clears the toolbar', async ({
+    browser
+}, info) => {
+    test.setTimeout(120000);
+    const page = await browser.newPage({
+        viewport: { width: 874, height: 402 },
+        isMobile: true,
+        hasTouch: true
+    });
+    const setScreen = async (width, height, inset) => {
+        await page.setViewportSize({ width, height });
+        await page.evaluate((inset) => {
+            for (const side of ['left', 'right'])
+                document.documentElement.style.setProperty(
+                    '--safe-' + side,
+                    inset + 'px'
+                );
+        }, inset);
+    };
+    await page.goto('/3d-plane/?mission=tehran');
+    await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+        timeout: 60000
+    });
+    await setScreen(874, 402, 62);
+    await page.locator('[data-loadout=mavericks]').tap();
+    await page.locator('.range-confirm').tap();
+    const status = page.locator('#flight-data .range-status');
+    const toggle = page.locator('#mobile-data-toggle');
+    await expect(status).toBeVisible();
+    await expect(status.locator('.range-change')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('parked.png') });
+    await status.locator('.range-change').tap();
+    await expect(status).toBeHidden();
+    await page.locator('.range-confirm').tap();
+    await page.evaluate(() => {
+        const s = window.goldenCrownTest.planeState;
+        s.position.y += 1200;
+        Object.assign(s, {
+            speed: 2.4,
+            thrust: 0.8,
+            gearDown: false,
+            isAirborne: true
+        });
+    });
+    await expect(status.locator('.range-change')).toBeHidden();
+    await expect(status).toHaveText(/Range 0\/6 · [\d.]+ km/);
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    for (const [width, height, inset] of [
+        [874, 402, 62],
+        [812, 375, 44],
+        [667, 375, 0],
+        [568, 320, 0],
+        [740, 360, 48]
+    ]) {
+        await setScreen(width, height, inset);
+        await page.screenshot({
+            path: info.outputPath('hud-' + width + '.png')
+        });
+        const [panel, details, progress, fly, camera] = await Promise.all(
+            [
+                '#flight-data',
+                '#mobile-data-toggle',
+                '.range-status',
+                '#golden-crown-fly',
+                '#camera-shortcut'
+            ].map((sel) => page.locator(sel).boundingBox())
+        );
+        expect(panel.x).toBeGreaterThanOrEqual(inset);
+        expect(details.x + details.width).toBeLessThanOrEqual(progress.x);
+        expect(progress.x + progress.width).toBeLessThanOrEqual(
+            panel.x + panel.width
+        );
+        expect(
+            panel.x + panel.width + 4,
+            'Golden Crown clearance at ' + width
+        ).toBeLessThanOrEqual(fly.x);
+        expect(fly.x + fly.width).toBeLessThanOrEqual(camera.x);
+        expect(progress.y + progress.height).toBeLessThanOrEqual(
+            (await page.locator('.primary-instruments').boundingBox()).y
+        );
+    }
+    await page.close();
+});

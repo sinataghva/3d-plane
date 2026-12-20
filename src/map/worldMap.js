@@ -70,6 +70,9 @@ export function createWorldMap(planeState) {
     dialog
         .querySelector('header')
         ?.insertBefore(clear, document.getElementById('close-world-map'));
+    const touch = matchMedia('(pointer: coarse)');
+    const help = dialog.querySelector('footer span:last-child');
+    const desktopHelp = help?.textContent ?? '';
     const hint = document.createElement('span');
     hint.id = 'destination-map-status';
     hint.textContent = 'Click or tap the map to choose a destination';
@@ -317,6 +320,8 @@ export function createWorldMap(planeState) {
                 ? document.activeElement
                 : null;
         syncSafeArea();
+        if (help)
+            help.textContent = touch.matches ? 'Tap × to close' : desktopHelp;
         dialog.showModal();
         draw();
     }
@@ -371,9 +376,13 @@ export function createWorldMap(planeState) {
         if (!dialog.open) return;
         const destination = getDestination();
         clear.disabled = !destination;
-        hint.textContent = destination
-            ? 'Destination selected · click elsewhere to move it'
-            : 'Click or tap the map to choose a destination';
+        hint.textContent = touch.matches
+            ? destination
+                ? 'Tap elsewhere to move the destination'
+                : 'Tap the map to choose a destination'
+            : destination
+              ? 'Destination selected · click elsewhere to move it'
+              : 'Click or tap the map to choose a destination';
         canvas.dataset.destination = destination
             ? JSON.stringify(destination)
             : '';
@@ -408,7 +417,8 @@ export function createWorldMap(planeState) {
                 world,
                 viewport.view,
                 detailed ? detail : undefined,
-                contacts
+                contacts,
+                touch.matches
             );
             canvas.dataset.detailLevel = String(level);
             canvas.dataset.detailMetrics = JSON.stringify(

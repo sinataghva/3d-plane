@@ -26,6 +26,8 @@ export function createPhotoMode({
     panel.setAttribute('aria-label', 'Photo mode controls');
     panel.innerHTML =
         '<span>Photo mode · paused</span><span class="photo-help">Drag to orbit · scroll/pinch to zoom · right-drag/two fingers to pan. Tap the scene to restore hidden controls; C or Esc returns to flying.</span><div><button id="photo-reset">Reset view</button><button id="photo-hide">Hide controls</button><button id="photo-exit">Return to flying</button></div>';
+    const help = /** @type {HTMLElement} */ (panel.querySelector('.photo-help'));
+    const originalHelp = help.textContent;
     document.body.append(button, panel);
     let active = false;
     const snapshot = () => ({
@@ -72,6 +74,9 @@ export function createPhotoMode({
     }
     button.onclick = () => {
         if (active || document.querySelector('dialog[open], body.crash-view')) return;
+        help.textContent = matchMedia('(pointer: coarse)').matches
+            ? 'Drag to orbit · Pinch to zoom · Pan with two fingers · Tap the scene to restore controls'
+            : originalHelp;
         saved = snapshot();
         active = true;
         onPause(true);

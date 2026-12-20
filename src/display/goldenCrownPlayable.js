@@ -1,3 +1,4 @@
+import { flightTouchLayout } from '../ui/mobileViewport.js';
 import * as THREE from 'three';
 import { createUnattendedFlight } from '../flight/unattendedFlight.js';
 import { dropFeedback, jumperLoad, minimumJumpHeight } from './atlasJumpers.js';
@@ -15,6 +16,7 @@ export function createGoldenCrownPlayable({
     paused,
     onEnter
 }) {
+    const touch = flightTouchLayout();
     const paris = planeState.aircraft === 'rafale';
     const back = paris ? 'Return to Rafale' : 'Return to F-4';
     const button = document.createElement('button');
@@ -195,9 +197,15 @@ export function createGoldenCrownPlayable({
             touchAction.disabled = false;
             touchAction.textContent = 'Drop jumper';
             touchAction.setAttribute('aria-label', 'Drop jumper');
-            touchAction.title = 'Drop jumper (Space)';
+            touchAction.title = touch.matches
+                ? 'Drop jumper'
+                : 'Drop jumper (Space)';
         }
-        notify(`Space · Drop jumper · ${minimumJumpHeight} m above ground`);
+        notify(
+            touch.matches
+                ? `Tap Drop jumper above ${minimumJumpHeight} m`
+                : `Space · Drop jumper · ${minimumJumpHeight} m above ground`
+        );
         if (throttleText) throttleText.textContent = 'Power ';
         throttle?.setAttribute('aria-label', 'Atlas power percent');
         atlas.pilot.takeControl();
@@ -298,20 +306,26 @@ export function createGoldenCrownPlayable({
         if (shownStatus !== label && now - statusSince > 300) {
             shownStatus = label;
             notify(
-                label === 'Release solos'
-                    ? 'Formation ready · release solos with Space'
-                    : label === 'Opposed rolls'
-                      ? 'Press Space for one opposed roll'
-                      : label.startsWith('Queue another roll')
-                        ? `${label} · press Space to queue another`
-                        : label
+                touch.matches &&
+                    (compact === 'Release solos' ||
+                        compact === 'Opposed rolls' ||
+                        compact === 'Queue roll' ||
+                        label === 'Éclatement · Space')
+                    ? 'Formation ready · Tap ' + compact
+                    : label === 'Release solos'
+                      ? 'Formation ready · release solos with Space'
+                      : label === 'Opposed rolls'
+                        ? 'Press Space for one opposed roll'
+                        : label.startsWith('Queue another roll')
+                          ? `${label} · press Space to queue another`
+                          : label
             );
         }
         if (touchAction) {
             if (paris && touchAction instanceof HTMLButtonElement)
                 touchAction.disabled = label !== 'Éclatement · Space';
             touchAction.textContent = compact;
-            touchAction.setAttribute('title', label);
+            touchAction.setAttribute('title', touch.matches ? compact : label);
             touchAction.setAttribute('aria-label', 'Formation maneuver');
         }
     }

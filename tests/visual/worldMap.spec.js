@@ -4,6 +4,7 @@ test('hold M opens, release closes, and repeat or blur cannot leave a stuck map'
     page
 }) => {
     await page.goto('/3d-plane/?automation=1');
+    await page.waitForFunction(() => Boolean(window.planeAutomation));
     await expect(
         page.getByRole('button', { name: 'Take control' })
     ).toBeVisible();
@@ -28,6 +29,7 @@ test('mobile map stays open, updates live telemetry, and closes with X', async (
 }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/3d-plane/?automation=1');
+    await page.waitForFunction(() => Boolean(window.planeAutomation));
     await expect(
         page.getByRole('button', { name: 'Take control' })
     ).toBeVisible();

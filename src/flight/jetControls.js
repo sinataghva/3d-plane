@@ -1,3 +1,4 @@
+import { flightTouchLayout } from '../ui/mobileViewport.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { MACH_REFERENCE_SPEED } from './jetAerodynamics.js';
 import { clearAfterburner } from './jetPhysics.js';
@@ -6,6 +7,7 @@ import { isEditableTarget } from './input.js';
 export function createJetControls(state, takeover) {
     if (!isJet(state.aircraft)) return { update() {} };
     document.body.classList.add('jet-flight');
+    const touch = flightTouchLayout();
     const panel = document.createElement('div');
     panel.id = 'jet-controls';
     panel.innerHTML =
@@ -86,14 +88,29 @@ export function createJetControls(state, takeover) {
     return {
         update() {
             const extension = state.gearExtension ?? (state.gearDown ? 1 : 0);
-            gear.textContent = `Gear: ${extension > 0.001 && extension < 0.999 ? (state.gearDown ? 'extending' : 'retracting') : state.gearDown ? 'down' : 'up'} [G]`;
+            const moving = extension > 0.001 && extension < 0.999;
+            const position = moving
+                ? state.gearDown
+                    ? 'extending'
+                    : 'retracting'
+                : state.gearDown
+                  ? 'down'
+                  : 'up';
+            gear.textContent = touch.matches
+                ? moving
+                    ? position[0].toUpperCase() + position.slice(1)
+                    : 'Gear ' + position
+                : `Gear: ${position} [G]`;
+            if (touch.matches)
+                gear.setAttribute('aria-label', 'Gear: ' + position);
+            else gear.removeAttribute('aria-label');
             gear.setAttribute('aria-pressed', String(state.gearDown));
             brake.textContent = `Airbrake: ${state.airbrake ? 'on' : 'off'}`;
             brake.setAttribute('aria-pressed', String(state.airbrake));
             boost.dataset.active = String(Boolean(state.afterburner));
             const out = document.getElementById('jet-readout');
             if (out)
-                out.textContent = `Mach ${((state.speed * 60) / MACH_REFERENCE_SPEED).toFixed(2)} · ${(state.gForce ?? 1).toFixed(1)} G · ${gear.textContent?.replace(' [G]', '')}${state.airbrake ? ' · BRAKING' : ''}${state.afterburner ? ' · AFTERBURNER' : state.gearDown && state.speed > 2 ? ' · RETRACT GEAR' : extension < 0.98 && state.isAirborne && state.speed < 1.7 ? ' · GEAR UP — CHECK LANDING' : ''}`;
+                out.textContent = `Mach ${((state.speed * 60) / MACH_REFERENCE_SPEED).toFixed(2)} · ${(state.gForce ?? 1).toFixed(1)} G · Gear: ${position}${state.airbrake ? ' · BRAKING' : ''}${state.afterburner ? ' · AFTERBURNER' : state.gearDown && state.speed > 2 ? ' · RETRACT GEAR' : extension < 0.98 && state.isAirborne && state.speed < 1.7 ? ' · GEAR UP — CHECK LANDING' : ''}`;
         }
     };
 }

@@ -11,6 +11,27 @@ const PARIS_OVERVIEW_TOWNS = new Set([
 /** @typedef {{position:{x:number,z:number},yawAngle:number,aircraft:'atlas',active?:boolean}} AtlasContact */
 /** @typedef {FormationContact | AtlasContact} AirContact */
 const ATLAS_COLOR = '#67efac';
+// Negative x anchors the right edge. Zero centres the caption on its marker.
+const PLACE_OFFSETS = [
+    [7, -10],
+    [7, 18],
+    [7, 34]
+];
+const TOUCH_PLACE_OFFSETS = [
+    [7, -10],
+    [7, 18],
+    [-7, -10],
+    [-7, 18],
+    [7, 34]
+];
+const CONTACT_OFFSETS = [
+    [20, -17],
+    [20, 26],
+    [-20, -17],
+    [-20, 26],
+    [0, -30],
+    [0, 40]
+];
 import { drawRange, reserveRangeLabels } from '../range/map.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
@@ -105,7 +126,7 @@ function drawAtlasContact(ctx, x, y, yaw, scale) {
     }
     ctx.restore();
 }
-/** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] */
+/** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] @param {boolean} [touch] */
 export function drawOverview(
     ctx,
     width,
@@ -114,7 +135,8 @@ export function drawOverview(
     world,
     view,
     detail,
-    contacts = []
+    contacts = [],
+    touch = false
 ) {
     const { scale, w, h, left, top } = destinationProjection(
         width,
@@ -140,7 +162,7 @@ export function drawOverview(
         left + (p[0] - world.minX) * scale,
         top + (p[1] - world.minZ) * scale
     ];
-    /** @type {{name:string,point:number[],priority:number,icon?:string}[]} */
+    /** @type {{name:string,point:number[],priority:number,icon?:string,color?:string}[]} */
     const labels = world.data.places
         .filter(
             (p) =>
@@ -254,15 +276,78 @@ export function drawOverview(
             })
         );
     }
-    labels.sort((a, b) => a.priority - b.priority);
     /** @type {number[][]} */ const boxes = detail
         ? [
               [0, height - 50, 260, height],
               [8, 4, 55, 36]
           ]
         : [];
-    ctx.font = `${height < 400 ? 11 : 13}px system-ui`;
+    const placeFont = `${height < 400 ? 11 : 13}px system-ui`;
+    ctx.font = placeFont;
     reserveRangeLabels(boxes, world, scale, project);
+    const x = Math.max(world.minX, Math.min(world.maxX, state.position.x)),
+        z = Math.max(world.minZ, Math.min(world.maxZ, state.position.z));
+    const p = project([x, z]);
+    const desired = 100 / scale;
+    const power = 10 ** Math.floor(Math.log10(desired));
+    const meters =
+        ([1, 2, 5, 10].find((n) => n * power >= desired) ?? 10) * power;
+    const destination = getDestination();
+    const formation = contacts.filter((c) => 'number' in c);
+    /** @param {number[]} box */
+    const overlaps = (box) =>
+        boxes.some(
+            (b) =>
+                box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
+        );
+    if (touch) {
+        // Keep the map furniture and aircraft clear before placing captions.
+        boxes.push(
+            [8, 4, 55, 36],
+            [6, height - 48, meters * scale + 30, height]
+        );
+        if (parisOverview) boxes.push([6, height - 93, 162, height - 44]);
+        boxes.push([p[0] - 16, p[1] - 16, p[0] + 16, p[1] + 16]);
+        if (destination) {
+            const [dx, dy] = project([destination.x, destination.z]);
+            boxes.push([dx - 10, dy - 22, dx + 10, dy + 3]);
+        }
+        const paris = world.data.airfield?.includes('LFPB');
+        const individual = (view?.zoom ?? 1) >= 32;
+        let groupX = 0,
+            groupY = 0;
+        for (const contact of contacts) {
+            const [cx, cy] = project([contact.position.x, contact.position.z]);
+            const atlas = 'aircraft' in contact;
+            const r = atlas ? 13 : contact.active ? 10 : 7;
+            boxes.push([cx - r, cy - r, cx + r, cy + r]);
+            if (atlas || individual)
+                labels.push({
+                    name: atlas
+                        ? 'A400M Atlas' + (contact.active ? ' · You' : '')
+                        : (paris ? 'Athos ' : 'F-5 ') + contact.number,
+                    point: [contact.position.x, contact.position.z],
+                    priority: -1,
+                    color: atlas ? ATLAS_COLOR : '#69d2ff'
+                });
+            else {
+                groupX += contact.position.x;
+                groupY += contact.position.z;
+            }
+        }
+        if (formation.length && !individual)
+            labels.push({
+                name:
+                    (paris ? 'Patrouille' : 'Golden Crown') +
+                    ' · ' +
+                    formation.length +
+                    (formation.some((c) => c.active) ? ' · You lead' : ''),
+                point: [groupX / formation.length, groupY / formation.length],
+                priority: -1,
+                color: '#69d2ff'
+            });
+    }
+    labels.sort((a, b) => a.priority - b.priority);
     const rich = detail?.metrics.style === 'rich';
     const styledLabels =
         Boolean(detail) || world.data.airfield?.includes('OIII');
@@ -277,16 +362,25 @@ export function drawOverview(
     for (const label of labels) {
         const street = label.priority >= 6;
         if (street && streetCount >= streetLimit) continue;
-        if (styledLabels)
+        if (label.color) ctx.font = 'bold 11px system-ui';
+        else if (styledLabels)
             ctx.font = `${label.priority < 2 ? '600 ' : ''}${height < 400 ? (street ? 10 : 12) : street ? 12 : 14}px system-ui`;
+        else if (touch) ctx.font = placeFont;
         ctx.direction = /[\u0600-\u06ff]/.test(label.name) ? 'rtl' : 'ltr';
         const [x, y] = project(label.point),
             textWidth =
                 ctx.measureText(label.name).width + (label.icon ? 16 : 0);
         if (x < 0 || x > width || y < 0 || y > height) continue;
-        const tx = Math.max(4, Math.min(width - textWidth - 8, x + 7));
-        for (const offset of [-10, 18, 34]) {
-            const ty = y + offset,
+        const offsets = label.color
+            ? CONTACT_OFFSETS
+            : touch
+              ? TOUCH_PLACE_OFFSETS
+              : PLACE_OFFSETS;
+        for (const [dx, dy] of offsets) {
+            const leftEdge =
+                x + dx - (dx < 0 ? textWidth : dx === 0 ? textWidth / 2 : 0);
+            const tx = Math.max(4, Math.min(width - textWidth - 8, leftEdge));
+            const ty = y + dy,
                 box = [
                     tx - 4,
                     ty - (styledLabels && !street ? 15 : 13),
@@ -296,13 +390,8 @@ export function drawOverview(
             if (
                 ty < 15 ||
                 ty > height - 10 ||
-                boxes.some(
-                    (b) =>
-                        box[0] < b[2] &&
-                        box[2] > b[0] &&
-                        box[1] < b[3] &&
-                        box[3] > b[1]
-                )
+                (touch && box[2] > width) ||
+                overlaps(box)
             )
                 continue;
             ctx.fillStyle = styledLabels && street ? '#eee8dbeb' : '#10242de8';
@@ -318,21 +407,27 @@ export function drawOverview(
                 );
             }
             ctx.fillStyle =
-                styledLabels && street
+                label.color ??
+                (styledLabels && street
                     ? '#24383d'
                     : label.priority < 2
                       ? '#ffe3a0'
                       : label.icon
                         ? '#bfe8ff'
-                        : '#fff';
+                        : '#fff');
             ctx.textAlign = 'left';
             ctx.direction = /[\u0600-\u06ff]/.test(label.name) ? 'rtl' : 'ltr';
             ctx.fillText(label.name, tx + (label.icon ? 16 : 0), ty);
             ctx.direction = 'ltr';
             if (label.icon) ctx.fillText(label.icon, tx, ty);
-            ctx.beginPath();
-            ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-            ctx.fill();
+            if (
+                !touch ||
+                (!label.color && !overlaps([x - 3, y - 3, x + 3, y + 3]))
+            ) {
+                ctx.beginPath();
+                ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
             boxes.push(
                 street
                     ? [
@@ -348,11 +443,11 @@ export function drawOverview(
         }
     }
     ctx.direction = 'ltr';
-    const formation = contacts.filter((c) => 'number' in c);
     for (const contact of contacts) {
         const p = project([contact.position.x, contact.position.z]);
         if ('aircraft' in contact) {
             drawAtlasContact(ctx, p[0], p[1], contact.yawAngle, 0.62);
+            if (touch) continue;
             ctx.textAlign = 'left';
             ctx.font = 'bold 11px system-ui';
             ctx.strokeStyle = '#10242d';
@@ -371,7 +466,7 @@ export function drawOverview(
             contact.active ? 0.64 : 0.38,
             contact.active ? '#ffffff' : '#69d2ff'
         );
-        if (view && view.zoom >= 32) {
+        if (!touch && view && view.zoom >= 32) {
             ctx.fillStyle = '#fff';
             ctx.font = '11px system-ui';
             ctx.textAlign = 'left';
@@ -383,11 +478,8 @@ export function drawOverview(
             );
         }
     }
-    const x = Math.max(world.minX, Math.min(world.maxX, state.position.x)),
-        z = Math.max(world.minZ, Math.min(world.maxZ, state.position.z));
-    const p = project([x, z]);
     drawAircraft(ctx, p[0], p[1], state.yawAngle, height < 400 ? 0.75 : 1);
-    if (formation.length && (!view || view.zoom < 32)) {
+    if (!touch && formation.length && (!view || view.zoom < 32)) {
         const centre = formation.reduce(
             (sum, contact) => [
                 sum[0] + contact.position.x,
@@ -445,10 +537,6 @@ export function drawOverview(
         ctx.restore();
     }
 
-    const desired = 100 / scale;
-    const power = 10 ** Math.floor(Math.log10(desired));
-    const meters =
-        ([1, 2, 5, 10].find((n) => n * power >= desired) ?? 10) * power;
     ctx.fillStyle = '#10242ddd';
     ctx.fillRect(10, height - 44, meters * scale + 16, 36);
     ctx.fillStyle = '#edf5f1';
@@ -458,7 +546,6 @@ export function drawOverview(
         18,
         height - 24
     );
-    const destination = getDestination();
     if (destination) {
         const p = project([destination.x, destination.z]);
         drawDestinationPin(ctx, p[0], p[1]);

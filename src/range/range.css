@@ -119,6 +119,71 @@
     padding: 3px 8px;
     font-size: 11px;
 }
+.range-mobile-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.range-mobile-header #mobile-data-toggle {
+    flex: 1;
+    white-space: nowrap;
+}
+#flight-data .range-status {
+    position: static;
+    transform: none;
+    padding: 0;
+    gap: 6px;
+    border: 0;
+    box-shadow: none;
+    background: none;
+    color: #ffda84;
+    font:
+        600 11px/1.2 system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-line;
+    text-align: right;
+    text-wrap: balance;
+}
+#flight-data .range-status[hidden],
+.settings-open #flight-data .range-status {
+    display: none;
+}
+#flight-data .range-change {
+    pointer-events: auto;
+    touch-action: manipulation;
+    min-height: 28px;
+    padding: 0 6px;
+    background: #173540;
+    border: 1px solid #76929680;
+    border-radius: 6px;
+    color: inherit;
+    font:
+        600 10px system-ui,
+        sans-serif;
+}
+/* Leave a gap between the flight panel and the first toolbar button even
+   when a phone reserves both edges for the camera cutout. */
+body:has(.range-mobile-header) #golden-crown-fly {
+    max-width: calc(100vw - var(--hud-left) - 278px - var(--safe-right));
+}
+@media (max-width: 650px) {
+    body:has(.range-mobile-header) #golden-crown-fly {
+        justify-content: center;
+        width: 44px;
+        font-size: 0;
+        gap: 0;
+    }
+}
+@media (max-height: 340px) {
+    #flight-data:has(.range-mobile-header) .instrument-value {
+        font-size: 14px;
+    }
+    body:has(.range-mobile-header) .touch-throttle {
+        gap: 4px;
+        padding-block: 6px;
+    }
+}
 .range-radio {
     bottom: max(16%, 126px);
     padding: 10px 15px;
@@ -331,7 +396,7 @@ body:has(.warning-banner:not([hidden])) #range-ui .range-status {
         top: 26%;
         max-width: 40vw;
     }
-    #range-ui:has(.range-change:not([hidden])) .range-radio {
+    body:has(.range-change:not([hidden])) #range-ui .range-radio {
         top: 31%;
     }
     #range-ui .range-status {
@@ -368,14 +433,15 @@ body:has(#range-ui.following) #cockpit-overlay,
 body:has(#range-ui.following) #warning-banner[data-level='info'] {
     visibility: hidden;
 }
-body:has(#range-ui.following) #jet-controls {
+body:not(:has(.range-mobile-header)):has(#range-ui.following) #jet-controls {
     bottom: 12px;
 }
 #range-ui.following .range-radio {
     display: none;
 }
 @media (max-height: 500px) {
-    body:has(#range-ui:not([hidden])) #warning-banner {
+    body:not(:has(.range-mobile-header)):has(#range-ui:not([hidden]))
+        #warning-banner {
         top: 55px;
         max-width: 38vw;
         min-height: 26px;
@@ -514,5 +580,104 @@ body:has(.has-phantom-panel) #range-ui:not(.following) .range-follow {
     }
     body:has(.has-phantom-panel) #range-ui:not(.following) .range-follow {
         padding: 4px 7px;
+    }
+}
+
+/* One touch action row under the toolbar, then one message row. Keep
+   Follow reachable when another missile is already locked. */
+body:has(.range-mobile-header) #range-ui .tv-actions {
+    top: var(--hud-row);
+    left: var(--hud-center);
+}
+body:has(.range-mobile-header) #range-ui:not([hidden]) .range-messages {
+    position: static;
+    transform: none;
+    display: contents;
+}
+body:has(.range-mobile-header) #range-ui .range-messages .range-follow,
+body:has(.range-mobile-header) #range-ui .range-messages .range-radio {
+    position: absolute;
+    top: var(--hud-row);
+    left: var(--hud-center);
+    transform: translateX(-50%);
+    bottom: auto;
+    max-width: var(--hud-width);
+    z-index: 2;
+}
+body:has(.range-mobile-header) #range-ui .range-messages .range-radio {
+    top: var(--message-row);
+    width: max-content;
+}
+body:has(.range-mobile-header)
+    #range-ui.tv-active
+    .range-messages
+    .range-follow {
+    left: calc(var(--hud-center) + 72px);
+    transform: none;
+}
+body:has(.range-mobile-header)
+    #range-ui.tv-active.following
+    .range-messages
+    .range-follow {
+    left: var(--hud-center);
+    transform: translateX(-50%);
+}
+/* Keep the distant direction label below the toolbar and active message. */
+body:has(.range-mobile-header) {
+    --beacon-top: calc(var(--message-row) + 27px);
+}
+body:has(.range-mobile-header):has(
+    #range-ui .range-radio:not([hidden]),
+    #guide-card:not([hidden]),
+    #flight-feedback:not([hidden]),
+    #warning-banner:not([hidden])
+) {
+    --beacon-top: calc(var(--message-row) + 78px);
+}
+
+/* Retain both weapon rows and their tap target when details expand. */
+#flight-data.mobile-expanded:has(.range-mobile-header) {
+    .primary-instruments {
+        grid-template-columns: 1.15fr 1.05fr 0.8fr;
+        gap: 3px;
+    }
+    .primary-instruments .instrument-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .instrument-readout {
+        padding: 2px 0;
+        text-align: center;
+        line-height: 16px;
+        white-space: nowrap;
+    }
+    .instrument-value {
+        font-size: 14px;
+    }
+    .secondary-instruments {
+        margin-top: 3px;
+        padding: 0;
+        gap: 2px 4px;
+        border: 0;
+    }
+    .secondary-instruments div {
+        font-size: 11px;
+        line-height: 12px;
+    }
+    .secondary-instruments .instrument-label {
+        margin: 0;
+        font:
+            bold 9px/10px Arial,
+            sans-serif;
+    }
+    .range-weapon:not([hidden]) {
+        padding-top: 2px;
+        margin-top: 2px;
+    }
+    #jet-readout {
+        margin-top: 2px;
     }
 }

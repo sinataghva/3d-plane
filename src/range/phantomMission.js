@@ -1,3 +1,4 @@
+import { flightTouchLayout } from '../ui/mobileViewport.js';
 import * as T from 'three';
 import {
     createMission,
@@ -85,6 +86,7 @@ export function createPhantomMission({
     const el = (sel) =>
         /** @type {HTMLButtonElement} */ (root.querySelector(sel));
     const picker = el('.range-picker'),
+        statusBar = el('.range-status'),
         status = el('.range-status span'),
         message = el('output'),
         follow = el('.range-follow'),
@@ -99,9 +101,26 @@ export function createPhantomMission({
     const [bombRow, missileRow] = weapon.querySelectorAll('.stores-row');
     const [bombCount, missileCount] = weapon.querySelectorAll('b');
     document.getElementById('bomb-readout')?.after(weapon);
-    const touchLayout = window.matchMedia(
-        '(orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-width: 900px) and (max-height: 500px)'
-    );
+    const touchLayout = flightTouchLayout();
+    // Share the flight panel's existing header row on phones. Move the
+    // original status and Loadout button together when the layout changes.
+    const details = document.getElementById('mobile-data-toggle');
+    const header = document.createElement('div');
+    header.className = 'range-mobile-header';
+    function restoreHeader() {
+        if (details && header.isConnected) header.replaceWith(details);
+    }
+    function placeStatus() {
+        if (touchLayout.matches && details) {
+            details.before(header);
+            header.append(details, statusBar);
+        } else {
+            restoreHeader();
+            picker.after(statusBar);
+        }
+    }
+    placeStatus();
+    touchLayout.addEventListener('change', placeStatus, events);
     const pins = Array.from({ length: 7 }, () => {
         const n = document.createElement('span');
         el('.range-pins').append(n);
@@ -226,7 +245,13 @@ export function createPhantomMission({
         leaveTV();
         clear();
         available();
-        announce(guided ? 'AGM-65 · V for Maverick TV' : 'Mk-82 · Drop bomb');
+        announce(
+            guided
+                ? touchLayout.matches
+                    ? 'AGM-65 · Tap TV view'
+                    : 'AGM-65 · V for Maverick TV'
+                : 'Mk-82 · Drop bomb'
+        );
     }
     function cancel() {
         if (tv.lock) {
@@ -529,7 +554,11 @@ export function createPhantomMission({
             latestView = missiles;
             tv.cancel();
             if (!missiles.count) leaveTV();
-            announce('Maverick away · Hold U to follow');
+            announce(
+                touchLayout.matches
+                    ? 'Maverick away'
+                    : 'Maverick away · Hold U to follow'
+            );
         } else announce('Launch unavailable');
     }
     /** @param {number} dt @param {import('../flight/input.js').KeyboardState} k */
@@ -624,7 +653,11 @@ export function createPhantomMission({
         const outside = edge && (factor > 1 || behind);
         pin.hidden = false;
         pin.style.left = 50 + (50 * x) / factor + '%';
-        pin.style.top = 50 - (50 * y) / factor + '%';
+        const top = 50 - (50 * y) / factor + '%';
+        // Only the directional beacon can move. Keep target pins on the scene.
+        pin.style.top = edge && touchLayout.matches
+            ? `max(${top}, var(--beacon-top))`
+            : top;
         pin.classList.toggle('distant-target', !text);
         pin.textContent = text ? (outside ? '➤ ' : '◇ ') + text : '◇';
         if (outside) {
@@ -645,6 +678,7 @@ export function createPhantomMission({
                 (!photo && !suspended && cameraMode.getMode() === 'cockpit')
         );
         root.hidden = state.isCrashed || suspended || photo;
+        statusBar.hidden = root.hidden || !picker.hidden;
         weapon.hidden = root.hidden || !preset.missiles;
         const live = !root.hidden;
         const mode = cameraMode.getMode();
@@ -708,26 +742,32 @@ export function createPhantomMission({
         const distance = formatBeaconDistance(d);
         const objectiveLabel =
             (mission.cleared === 6 ? 'Pasteur' : 'Range') + ' · ' + distance;
+        const mobile = touchLayout.matches;
         const name = mission.complete
             ? 'Mission successful'
             : mission.cleared === 6
               ? 'Pasteur'
-              : 'Southern Range · ' + mission.cleared + '/6';
-        status.textContent = name + '  /  ' + distance;
+              : (mobile ? 'Range ' : 'Southern Range · ') +
+                mission.cleared +
+                '/6';
         change.hidden =
             !picker.hidden ||
             state.isAirborne ||
             state.speed > 0.01 ||
             !world.onRunway(state.position.x, state.position.z);
+        const separator = !mobile ? '  /  ' : change.hidden ? ' · ' : '\n';
+        const caption = name + separator + distance;
+        if (status.textContent !== caption) status.textContent = caption;
         if (!picker.hidden && state.speed > 0.01) ready();
-        el('.range-status').hidden = !picker.hidden;
         message.hidden = messageTime <= 0 || !picker.hidden;
         follow.hidden = !latestView.canFollow;
         follow.textContent = tracking
             ? latestView.flying
                 ? 'Follow · Look around'
                 : 'Impact'
-            : 'Hold U · Follow';
+            : mobile
+              ? 'Hold to follow'
+              : 'Hold U · Follow';
         const b = bombing.sim;
         if (preset.missiles) {
             weapon.disabled = preset.id !== 'mixed';
@@ -838,6 +878,8 @@ export function createPhantomMission({
             abort.abort();
             canvas.classList.remove('tv-picture');
             radio.stop();
+            restoreHeader();
+            statusBar.remove();
             weapon.remove();
             root.remove();
             option.remove();
