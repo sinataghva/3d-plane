@@ -130,6 +130,16 @@ for (const [region, airfield] of [
             trains.update(camera, 'low', 0);
             trains.dispose();
             if (region === 'tehran') {
+                // Valiasr platforms tagged building=yes and building=roof.
+                for (const [id, x, z] of [
+                    ['w1332143700-0', 2806, -10284],
+                    ['w1240948364-0', 2275, -2972]
+                ]) {
+                    expect(features.has(id)).toBe(false);
+                    expect(w.obstacle(x, z, w.height(x, z) + 4, 0)).toBe('');
+                }
+                expect(features.has('w1448398312-0')).toBe(true); // Busway
+                expect(features.has('w871857234-0')).toBe(true); // Office
                 const reza = sitesFor(data).find((s) => s.id === 'reza');
                 const local = (u, v) => [
                     reza.x +

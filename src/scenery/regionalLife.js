@@ -1,4 +1,20 @@
 import { tehranBuildingStyle } from './tehranBuildingStyle.js';
+
+// Valiasr bus platforms tagged public_transport=platform, bus=yes and
+// building=yes/roof in the Tehran OSM cache. The map retains only the building.
+const valiasrPlatforms = new Set([
+    'w1332143707-0',
+    'w1332143705-0',
+    'w1332143704-0',
+    'w1332143701-0',
+    'w1258366675-0',
+    'w1332143700-0',
+    'w1332143691-0',
+    'w1114945177-0',
+    'w654160965-0',
+    'w1240948364-0'
+]);
+
 // Merge source attributes before map painting, obstacle indexing and batching.
 // Only the untagged eight-metre fallback is eligible for a height estimate.
 /** @param {import('./geography.js').GeoData} data
@@ -8,7 +24,11 @@ export function prepareRegion(data, life) {
         fixed = new Set(life.fixed);
     const arid = data.airfield?.includes('OIII'),
         rural = data.airfield?.includes('LFSX');
-    data.features = data.features.filter((f) => !buried.has(f.id));
+    data.features = data.features.filter(
+        (f) =>
+            !buried.has(f.id) &&
+            !(arid && f.kind === 'building' && valiasrPlatforms.has(f.id))
+    );
     for (const f of data.features) {
         const key = f.id.split('-')[0];
         if (life.land[key]) f.landUse = life.land[key];
