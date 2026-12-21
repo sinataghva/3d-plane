@@ -136,8 +136,26 @@ function bindAirframe(root, model, name) {
     }
     return panels.length;
 }
+// Resize before the first upload. The environment also determines the size
+// of both floating-point reflection targets created by Three.js.
+/** @param {T.Texture} texture @param {number} limit */
+function fitTexture(texture, limit) {
+    const source = texture.image;
+    if (!source || source.width <= limit) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = limit;
+    canvas.height = Math.round((source.height * limit) / source.width);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    texture.image = canvas;
+    texture.needsUpdate = true;
+    source.close?.();
+}
+
 /** @param {T.Scene} scene @param {[string,T.Object3D[]][]} fleet */
-export async function loadFleet(scene, fleet) {
+export async function loadFleet(scene, fleet, compact = false) {
     const loader = new GLTFLoader();
     const stats = (scene.userData.models =
         /** @type {Record<string,number[]>} */ ({}));
@@ -147,6 +165,13 @@ export async function loadFleet(scene, fleet) {
                 const { scene: model } = await loader.loadAsync(
                     asset + name + '.glb'
                 );
+                if (compact)
+                    model.traverse((mesh) => {
+                        if (!(mesh instanceof T.Mesh)) return;
+                        for (const value of Object.values(mesh.material))
+                            if (value instanceof T.Texture)
+                                fitTexture(value, 1536);
+                    });
                 stats[name] = roots.map((root) => {
                     if (name === 'rafale') {
                         rigRafale(root, model);
@@ -161,9 +186,10 @@ export async function loadFleet(scene, fleet) {
     );
 }
 /** @param {T.Scene} scene */
-export async function lightHangar(scene) {
+export async function lightHangar(scene, compact = false) {
     try {
         const sky = await new T.TextureLoader().loadAsync(asset + 'day.webp');
+        if (compact) fitTexture(sky, 1024);
         sky.colorSpace = T.SRGBColorSpace;
         sky.mapping = T.EquirectangularReflectionMapping;
         scene.environment = sky;

@@ -118,14 +118,17 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 /** @param {ReturnType<import('./ui/missions.js').missionFor>} mission
- * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading */
-export async function startApp(mission, sceneryLoading) {
+ * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading
+ * @param {{compact:boolean,finish:()=>void}} startup */
+export async function startApp(mission, sceneryLoading, startup) {
+    const { compact } = startup;
     let loadingFinished = false;
     /** @type {(()=>void)|undefined} */
     let releaseWarmup;
     const finishLoading = () => {
         if (loadingFinished) return;
         loadingFinished = true;
+        startup.finish();
         releaseWarmup?.();
         releaseWarmup = undefined;
         sceneryLoading?.dispose();
@@ -288,7 +291,15 @@ export async function startApp(mission, sceneryLoading) {
     const restoreRandom = visualScenario ? useSeededRandom(12345) : null;
     const roadStructures = createRoadStructures(world);
     if (sceneryLoading) await sceneryLoading.paint();
-    const airbase = createTerrain(world, life?.trees);
+    const settings = new URLSearchParams(location.search);
+    const useModels =
+        !scene.userData.legacy && settings.get('models') !== 'original';
+    const airbase = createTerrain(
+        world,
+        life?.trees,
+        compact,
+        compact && useModels
+    );
     if (sceneryLoading) await sceneryLoading.paint();
     roadStructures.attachTerrain(
         /** @type {THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>} */ (
@@ -393,12 +404,11 @@ export async function startApp(mission, sceneryLoading) {
                 mission.id === 'paris' ? 'alpha' : 'f5',
                 goldenCrown.jets.map(({ jet }) => jet)
             ]);
-        const settings = new URLSearchParams(location.search);
         await Promise.all([
-            settings.get('models') !== 'original' &&
+            useModels &&
                 Promise.all([
                     import('./scenery/sceneAssets.js'),
-                    loadFleet(scene, fleet)
+                    loadFleet(scene, fleet, compact)
                 ]).then(([{ loadScenery }]) =>
                     loadScenery(
                         scene,
@@ -408,7 +418,8 @@ export async function startApp(mission, sceneryLoading) {
                         fleet
                     )
                 ),
-            settings.get('lighting') !== 'original' && lightHangar(scene)
+            settings.get('lighting') !== 'original' &&
+                lightHangar(scene, compact)
         ]);
     }
     const clouds = addClouds(scene);
@@ -1242,7 +1253,7 @@ export async function startApp(mission, sceneryLoading) {
                 !loadingPhoto && !photoMode.active && !goldenPlayable?.active
             );
         }
-        if (mission.id === 'paris') {
+        if (mission.id === 'paris' || compact) {
             // Local roofs and ground tiles stream after the camera is placed.
             // Let this still use the same neighbourhood as the live flight.
             for (let i = 0; i < 180; i++) {
@@ -1266,7 +1277,7 @@ export async function startApp(mission, sceneryLoading) {
                 airbase,
                 camera.position,
                 scene.userData.quality,
-                performance.now() / 1000 + 1
+                performance.now() / 1000 + (compact ? 2 : 1)
             );
         }
         goldenCrown?.prepareCamera(camera);

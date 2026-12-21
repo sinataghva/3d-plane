@@ -1,3 +1,4 @@
+import { landmarkBase } from './landmarkAssets.js';
 import { versaillesGardens } from './versaillesGardens.js';
 import { invalidesModel } from './invalides.js';
 import { createParisGate } from './parisGates.js';
@@ -1244,7 +1245,7 @@ function geometry(landmark, world) {
     return result;
 }
 /** @param {import('./geography.js').Geography} world */
-export function createParisLandmarks(world) {
+export function createParisLandmarks(world, defer = false) {
     const group = new THREE.Group(),
         paint = new THREE.MeshLambertMaterial({
             vertexColors: true,
@@ -1262,7 +1263,10 @@ export function createParisLandmarks(world) {
             continue;
         }
         const material = l.id === 'sacre' ? whiteStone : paint;
-        const mesh = new THREE.Mesh(geometry(l, world), material);
+        const mesh = new THREE.Mesh(
+            landmarkBase(l.id, defer, () => geometry(l, world)),
+            material
+        );
         mesh.name = l.name;
         mesh.userData.landmark = l.id;
         mesh.rotation.y = l.yaw;

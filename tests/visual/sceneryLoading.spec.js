@@ -30,7 +30,8 @@ for (const mission of Object.values(MISSIONS)) {
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.addInitScript(() => {
-            Math.random = () => 0;
+            // This test renders a flight. A constant random value would
+            // also give Three.js textures and shader nodes identical UUIDs.
             window.loadingStages = [];
             new MutationObserver(() => {
                 const text = document.querySelector(

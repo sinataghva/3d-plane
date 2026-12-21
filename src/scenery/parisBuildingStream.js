@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** Build nearby Paris building batches from the resident map. Collision and the
+/** Build nearby city building batches from the resident map. Collision and the
  * regional ground image stay available when the camera or aircraft changes.
  * @param {Map<string, import('./geography.js').GeoFeature[]>} tiles
  * @param {(features:import('./geography.js').GeoFeature[],deadline:number)=>THREE.Mesh|undefined} build
@@ -19,11 +19,15 @@ export function createParisBuildingStream(tiles, build) {
         update(position, quality, range = Infinity) {
             const x = Math.floor(position.x / 500);
             const z = Math.floor(position.z / 500);
-            const key = x + ',' + z + '/' + quality;
+            // Preload beyond the material's fade distance, including the
+            // diagonal span across the camera and building cells.
+            const radius = Math.max(
+                quality === 'low' ? 6 : quality === 'high' ? 11 : 9,
+                Number.isFinite(range) ? Math.ceil(range / 500 + Math.SQRT2) : 0
+            );
+            const key = x + ',' + z + '/' + quality + '/' + radius;
             if (key !== last) {
                 last = key;
-                const radius =
-                    quality === 'low' ? 6 : quality === 'high' ? 11 : 9;
                 const wanted = new Map();
                 for (let dz = -radius; dz <= radius; dz++)
                     for (let dx = -radius; dx <= radius; dx++) {

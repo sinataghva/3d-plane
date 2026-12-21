@@ -2,19 +2,7 @@ import { focalPixels } from './projectedDetail.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const sizes = new Map(
-    Object.entries({
-        azadi: 60,
-        stadium: 300,
-        milad: 435,
-        tabiat: 270,
-        eiffel: 330,
-        triomphe: 50,
-        sacre: 85,
-        notre: 128,
-        pyramid: 36
-    })
-);
+import { landmarkSizes, landmarkFallback } from './landmarkAssets.js';
 
 /** @param {T.Scene} scene @param {T.PerspectiveCamera} camera
  * @param {HTMLCanvasElement} canvas @param {boolean} range
@@ -65,7 +53,7 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
     }
     scene.traverse((mesh) => {
         const key = mesh.userData.landmark,
-            size = sizes.get(key);
+            size = landmarkSizes.get(key);
         if (!size || !(mesh instanceof T.Mesh)) return;
         tasks.push(
             (async () => {
@@ -75,7 +63,10 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
                 ]);
                 const near = hi?.getObjectByName('base'),
                     far = lo?.getObjectByName('base');
-                if (!(near instanceof T.Mesh && far instanceof T.Mesh)) return;
+                if (!(near instanceof T.Mesh && far instanceof T.Mesh)) {
+                    mesh.geometry = landmarkFallback(mesh.geometry);
+                    return;
+                }
                 mesh.geometry.dispose();
                 mesh.geometry = near.geometry;
                 mesh.material = near.material;

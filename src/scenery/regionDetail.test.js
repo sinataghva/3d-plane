@@ -72,3 +72,25 @@ it('switches the shadows of resident Paris blocks without rebuilding them', asyn
         expect(block.castShadow).toBe(quality !== 'low');
     }
 });
+
+it('preloads streamed Tehran blocks beyond their fade range, then evicts them', async () => {
+    const { createParisBuildingStream } =
+        await import('./parisBuildingStream.js');
+    const stream = createParisBuildingStream(new Map([['12,0', []]]), () => {
+        const geometry = new THREE.BoxGeometry(10, 10, 10).translate(
+            6250,
+            0,
+            0
+        );
+        geometry.computeBoundingSphere();
+        return new THREE.Mesh(geometry);
+    });
+    stream.update({ x: 0, z: 0 }, 'balanced', 6000);
+    expect(stream.group.children.length).toBe(1);
+    stream.update({ x: 0, z: 0 }, 'balanced', 6000);
+    expect(stream.group.children[0].visible).toBe(false);
+    stream.update({ x: 500, z: 0 }, 'balanced', 6000);
+    expect(stream.group.children[0].visible).toBe(true);
+    stream.update({ x: -3000, z: 0 }, 'balanced', 6000);
+    expect(stream.group.children.length).toBe(0);
+});

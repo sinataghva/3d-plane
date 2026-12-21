@@ -179,7 +179,9 @@ export function getRoadStructures(world) {
     const tabiat = world.data.origin
         ? tehranLandmarks(world.data).find((l) => l.id === 'tabiat')
         : undefined;
-    for (const f of roads) {
+    // Only Tehran resolves connected deck heights and tunnel portals.
+    // Other maps still need the road list, but never query these node maps.
+    for (const f of tehran ? roads : []) {
         for (const p of f.points) {
             const key = nodeKey(p);
             if (!allNodes.has(key)) allNodes.set(key, []);
@@ -191,7 +193,6 @@ export function getRoadStructures(world) {
             nodes.get(key)?.push(f);
         }
         if (
-            !tehran ||
             !active(f.bridge) ||
             active(f.tunnel) ||
             active(f.covered) ||
@@ -709,6 +710,8 @@ export function getRoadStructures(world) {
               structureWidth
           )
         : { crossings: 0, adjusted: 0 };
+    nodes.clear();
+    allNodes.clear();
     if (world.data.airfield?.includes('LFSX'))
         for (const p of luxeuilBridgeProfiles(roads, height))
             profiles.set(p.feature.id, p);

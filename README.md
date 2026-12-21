@@ -92,6 +92,8 @@ The game tries WebGPU on HTTPS and localhost. If initialization fails, it uses W
 
 [Landmark and practice models](public/scenery/README.md) include distance versions of nine landmarks and the three formation aircraft. Distance selection follows projected size, including camera zoom. The listed ground radii are nominal and vary with the view. Auto saves its measured tier separately for each mission, renderer and display size group.
 
+On iPhone and iPad, Paris and Tehran use smaller texture maps and build nearby city blocks as you fly. If loading is interrupted and the browser restores the tab, the game tries WebGL 2 Standard for that flight. A second interruption during startup returns you to the flight picker. Your saved graphics preference stays unchanged.
+
 If WebGPU fails during flight, the game tries to resume on WebGL 2 Standard. A valid checkpoint restores the primary aircraft and F-4 range progress, including the selected loadout, remaining stores and stopped patrols. Formations restart. Active projectiles, camera locks, smoke and fire are cleared.
 
 For troubleshooting, add `&renderer=webgl` to a mission URL. Use `&quality=standard`, `&quality=high` or `&quality=ultra` to force a preset for a comparison. The [rendering reference](docs/full-reference.md#rendering-performance) lists further switches.

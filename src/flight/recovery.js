@@ -105,14 +105,20 @@ export function restoreFlightSnapshot(
     return true;
 }
 
+export function isIosDevice() {
+    return (
+        /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    );
+}
+
 export function isIosHomeScreen() {
     const standaloneNavigator =
         /** @type {Navigator & {standalone?:boolean}} */ (navigator);
     return (
         (standaloneNavigator.standalone === true ||
             matchMedia('(display-mode: standalone)').matches) &&
-        (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+        isIosDevice()
     );
 }
 

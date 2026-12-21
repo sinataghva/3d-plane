@@ -1,3 +1,4 @@
+import { beginCityStartup } from './flight/cityStartup.js';
 import './ui/styles.css';
 import './ui/missionPicker.css';
 import './ui/flightDeck.css';
@@ -22,12 +23,18 @@ async function launch() {
         return;
     }
     const mission = await selectFlight();
+    const startup = beginCityStartup(mission.id);
+    if (startup.menu) {
+        location.replace(import.meta.env.BASE_URL);
+        return;
+    }
     const element = document.getElementById('scenery-loading');
     const loading = element ? createSceneryLoading(element, mission) : null;
     try {
         const { startApp, reportRuntimeError } = await import('./main.js');
-        await startApp(mission, loading).catch(reportRuntimeError);
+        await startApp(mission, loading, startup).catch(reportRuntimeError);
     } catch (error) {
+        startup.finish();
         loading?.dispose();
         finishLaunchSound();
         throw error;

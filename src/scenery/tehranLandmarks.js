@@ -1,3 +1,4 @@
+import { landmarkBase } from './landmarkAssets.js';
 import {
     createTabiatGeometry,
     tabiatContains,
@@ -372,13 +373,15 @@ export function landmarkGeometry(id) {
 }
 
 /** @param {import('./geography.js').Geography} world */
-export function createTehranLandmarks(world) {
+export function createTehranLandmarks(world, defer = false) {
     const group = new THREE.Group();
     group.name = 'Tehran landmarks';
     for (const landmark of tehranLandmarks(world.data)) {
         if (sitesFor(world.data).some((s) => s.id === landmark.id)) continue;
         const mesh = new THREE.Mesh(
-            landmarkGeometry(landmark.id),
+            landmarkBase(landmark.id, defer, () =>
+                landmarkGeometry(landmark.id)
+            ),
             new THREE.MeshLambertMaterial({
                 vertexColors: true,
                 side: THREE.DoubleSide,
