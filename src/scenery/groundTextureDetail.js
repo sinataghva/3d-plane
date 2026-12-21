@@ -36,7 +36,9 @@ function createGroundLayer(world, material, baseRelief, renderer) {
     const region = detailRegion(world);
     const paris = parisCartography(world);
     const resolution = FINE_DETAIL_WIDTH;
-    const index = region ? createDetailIndex(world, resolution) : null;
+    const index = region
+        ? createDetailIndex(world, resolution, false, true)
+        : null;
     const uniforms = {
         fineGroundAtlas: {
             value: /** @type {THREE.CanvasTexture|null} */ (null)
@@ -195,6 +197,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
             if (baseRelief) baseRelief.width = baseRelief.height = 0;
             disposed = true;
             if (index) {
+                index.releaseLocal();
                 index.buckets.length = 0;
                 index.streets.length = 0;
             }
@@ -317,7 +320,8 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                     const id = ids.find(
                         (id) => !slots.some((s) => s.id === id && !s.stale)
                     );
-                    if (id === undefined) break;
+                    if (id === undefined || (!paris && !index.ensure(id)))
+                        break;
                     ctx.fillStyle = region.soil;
                     ctx.fillRect(0, 0, PADDED, PADDED);
                     if (

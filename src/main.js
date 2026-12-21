@@ -1,3 +1,4 @@
+import { loadCity } from './scenery/cityStream.js';
 import { createInterior } from './aircraft/interior.js';
 import { createImpacts, BOMB_LIFETIME } from './effects/impacts.js';
 import { impactMotion } from './flight/impact.js';
@@ -218,26 +219,35 @@ export async function startApp(mission, sceneryLoading, startup) {
         if (!response.ok) throw new Error(`Unable to load scenery: ${name}`);
         return response.json();
     };
-    const [geoData, elevationData, fabric, seine, life] = await Promise.all([
-        loadData(mission.map),
-        loadData(mission.elevation),
-        mission.id === 'paris'
-            ? (async () => {
-                  const image = new Image();
-                  image.src = `${import.meta.env.BASE_URL}data/paris/fabric.png`;
-                  await image.decode();
-                  return image;
-              })()
-            : null,
-        mission.id === 'paris' ? loadData('paris/seine.json') : null,
-        loadData(mission.id + '/life.json')
-    ]);
+    const streamCity =
+        ['paris', 'tehran'].includes(mission.id) &&
+        !(
+            import.meta.env.DEV &&
+            new URLSearchParams(location.search).get('stream') === 'off'
+        );
+    const [region, elevationData, fabric, seine, regionalLife] =
+        await Promise.all([
+            streamCity ? loadCity(mission.id, compact) : loadData(mission.map),
+            loadData(mission.elevation),
+            !streamCity && mission.id === 'paris'
+                ? (async () => {
+                      const image = new Image();
+                      image.src = `${import.meta.env.BASE_URL}data/paris/fabric.png`;
+                      await image.decode();
+                      return image;
+                  })()
+                : null,
+            mission.id === 'paris' ? loadData('paris/seine.json') : null,
+            streamCity ? null : loadData(mission.id + '/life.json')
+        ]);
+    const geoData = streamCity ? region.region : region;
+    const life = streamCity ? region.life : regionalLife;
     if (closed) return;
     if (sceneryLoading)
         await sceneryLoading.paint('Preparing terrain and aircraft…');
     geoData.airfield = mission.airfield;
     geoData.regionalSites = true;
-    if (mission.id !== 'paris') prepareRegion(geoData, life);
+    if (!streamCity && mission.id !== 'paris') prepareRegion(geoData, life);
     if (fabric) geoData.fabric = fabric;
     if (seine) geoData.centralSeine = seine;
     const world = createGeography(
@@ -351,6 +361,12 @@ export async function startApp(mission, sceneryLoading, startup) {
         camera.updateProjectionMatrix();
     }
     const groundDetail = createGroundDetail(world);
+    // Warm up the active runway or restored position during aircraft loading.
+    world.data.city?.update(
+        planeState.position,
+        1300,
+        scene.userData.quality !== 'low'
+    );
     const reflection = scene.userData.gpu
         ? aircraftReflection(scene, renderer, camera, airplane, world)
         : null;
@@ -428,6 +444,21 @@ export async function startApp(mission, sceneryLoading, startup) {
     if (restoreRandom) {
         restoreRandom();
     }
+    world.data.city?.update(
+        planeState.position,
+        1300,
+        scene.userData.quality !== 'low'
+    );
+    if (streamCity && !planeState.isAirborne && !visualScenario) {
+        // The first timer delta can be zero. Settle the departure pavement
+        // and paint under the loading screen, without advancing flight time.
+        for (let i = 0; i < 6; i++)
+            groundDetail.update(
+                planeState.position,
+                scene.userData.quality,
+                0.5
+            );
+    }
     const impacts = createImpacts(scene);
     const crashView = createCrashView(
         scene,
@@ -488,6 +519,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     let wasFollowing = false;
     timer.connect(document);
     disposeFlight = () => {
+        world.data.city?.dispose();
         interior.dispose();
         scene.userData.releaseDetails?.();
         crashView.dispose();
@@ -1253,7 +1285,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                 !loadingPhoto && !photoMode.active && !goldenPlayable?.active
             );
         }
-        if (mission.id === 'paris' || compact) {
+        if (mission.id === 'paris' || compact || streamCity) {
             // Local roofs and ground tiles stream after the camera is placed.
             // Let this still use the same neighbourhood as the live flight.
             for (let i = 0; i < 180; i++) {
@@ -1267,6 +1299,12 @@ export async function startApp(mission, sceneryLoading, startup) {
                     scene.userData.quality,
                     0.1
                 );
+                if (streamCity && i % 4 === 0)
+                    groundDetail.update(
+                        camera.position,
+                        scene.userData.quality,
+                        0.1
+                    );
                 if (i % 4 === 0)
                     await new Promise((resolve) =>
                         requestAnimationFrame(resolve)
@@ -1288,6 +1326,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             document.documentElement.dataset.sceneryStats = JSON.stringify({
                 calls: renderer.info.render.calls,
                 triangles: renderer.info.render.triangles,
+                ...world.data.city?.stats(),
                 ...roadTraffic.stats(),
                 ...roadStructures.stats(),
                 ...groundDetail.stats(),
@@ -1829,6 +1868,8 @@ export async function startApp(mission, sceneryLoading, startup) {
                 .multiplyScalar(viewedState.speed * 60);
         }
         wasFollowing = !!followPosition;
+        airbase.userData.streamVelocity = streamVelocity;
+        airbase.userData.pilotPosition = planeState.position;
         groundDetail.update(
             detailPosition,
             scene.userData.quality,
@@ -1901,6 +1942,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                 machTransitions: machTransition.count,
                 wreckParts: crashView.count,
                 ...bombing?.stats(),
+                ...world.data.city?.stats(),
                 ...roadTraffic.stats(),
                 ...roadStructures.stats(),
                 ...groundDetail.stats(),

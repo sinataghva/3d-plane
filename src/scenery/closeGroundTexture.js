@@ -51,7 +51,7 @@ export function createCloseGroundTexture(
     const paris = parisCartography(world);
     // Use a coarser spatial index for the rolling window.
     const index = region
-        ? createDetailIndex(world, region.closeWidth / 2)
+        ? createDetailIndex(world, region.closeWidth / 2, false, true)
         : null;
     const order = new WeakMap();
     /** @type {WeakMap<import('./geography.js').GeoFeature,number[]>} */
@@ -247,6 +247,7 @@ export function createCloseGroundTexture(
             bounds[3] + texel * 2
         ]);
         if (!ids.length) return [];
+        if (!paris && ids.some((id) => !index.ensure(id))) return null;
         const touches = (
             /** @type {import('./geography.js').GeoFeature} */ feature
         ) => {
@@ -277,11 +278,13 @@ export function createCloseGroundTexture(
             return index.buckets[ids[0]].map((layer) => layer.filter(touches));
         return index.buckets[ids[0]].map((_, layer) =>
             [
-                ...new Set(
-                    ids.flatMap((id) =>
-                        index.buckets[id][layer].filter(touches)
-                    )
-                )
+                ...new Map(
+                    ids
+                        .flatMap((id) =>
+                            index.buckets[id][layer].filter(touches)
+                        )
+                        .map((f) => [f.id, f])
+                ).values()
             ].sort((a, b) => order.get(a) - order.get(b))
         );
     }
@@ -324,6 +327,7 @@ export function createCloseGroundTexture(
             reset();
             disposed = true;
             if (index) {
+                index.releaseLocal();
                 index.buckets.length = 0;
                 index.streets.length = 0;
             }
@@ -471,9 +475,14 @@ export function createCloseGroundTexture(
                             queue.unshift(rect);
                             break;
                         }
+                        const layers = layersFor(rect);
+                        if (!layers) {
+                            queue.unshift(rect);
+                            break;
+                        }
                         pending = {
                             rect,
-                            layers: layersFor(rect),
+                            layers,
                             layer: 0,
                             item: 0
                         };

@@ -616,8 +616,67 @@ function livery(mat, data) {
         );
     }
 }
+/**
+ * Three r184 clears attributes on geometry disposal, but a long-lived shared
+ * material still retains the RenderObject (mesh, geometry and vertex buffers)
+ * through its dispose listener. Release that draw record when its geometry
+ * is evicted. Bind once per record, including shadow passes, never per frame.
+ * This adapter is local to the flight renderer. Recheck on Three upgrades.
+ * @param {any} renderer
+ */
+export function releaseEvictedDraws(renderer) {
+    const records = renderer._objects;
+    if (!records?.createRenderObject) return;
+    const create = records.createRenderObject.bind(records);
+    records.createRenderObject = (/** @type {any[]} */ ...args) => {
+        const record = create(...args);
+        const { geometry, object, onDispose } = record;
+        const instances = object.isInstancedMesh ? object : null;
+        const attributes = records.geometries.attributes;
+        const release = () => {
+            if (record.geometry !== geometry) return;
+            // Three frees the attributes of the first pass only. A shadow
+            // pass can omit facade colours, windows and fade buffers.
+            for (const attr of Object.values(geometry.attributes))
+                attributes.delete(attr);
+            record.dispose();
+        };
+        const releaseInstances = () => {
+            // Pooled trees and roof fittings reuse the base geometry.
+            // Only the buffers owned by this batch leave with the mesh.
+            for (const attr of record.attributes ?? [])
+                if (
+                    attr.array === object.instanceColor?.array ||
+                    attr.array === object.instanceMatrix.array
+                )
+                    attributes.delete(attr);
+            record.dispose();
+        };
+        geometry.addEventListener('dispose', release);
+        instances?.addEventListener('dispose', releaseInstances);
+        record.onDispose = () => {
+            geometry.removeEventListener('dispose', release);
+            instances?.removeEventListener('dispose', releaseInstances);
+            // Textures track their consumers in a strong Set. Removing the
+            // backend binding alone leaves the old tile's uniforms reachable.
+            for (const group of record._bindings ?? []) {
+                if (group.bindings[0]?.groupNode.shared) continue;
+                for (const binding of group.bindings) {
+                    if (!binding.isSampledTexture) continue;
+                    const textures = records.bindings.textures;
+                    if (textures.has(binding.texture))
+                        textures.get(binding.texture).bindGroups?.delete(group);
+                }
+            }
+            onDispose.call(record);
+        };
+        return record;
+    };
+}
+
 /** @param {any} renderer */
 export function installFlightNodes(renderer) {
+    releaseEvictedDraws(renderer);
     const cache = new WeakMap();
     const prepared = new WeakSet();
     // Adjacent street cells share the same pack-wide vertex attributes.

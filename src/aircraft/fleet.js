@@ -1,3 +1,4 @@
+import { cityPath } from '../scenery/cityStream.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { splitSurface } from './hingedSurface.js';
@@ -163,7 +164,9 @@ export async function loadFleet(scene, fleet, compact = false) {
         fleet.map(async ([name, roots]) => {
             try {
                 const { scene: model } = await loader.loadAsync(
-                    asset + name + '.glb'
+                    (compact && name === 'rafale' ? cityPath : asset) +
+                        name +
+                        '.glb'
                 );
                 if (compact)
                     model.traverse((mesh) => {
@@ -188,7 +191,9 @@ export async function loadFleet(scene, fleet, compact = false) {
 /** @param {T.Scene} scene */
 export async function lightHangar(scene, compact = false) {
     try {
-        const sky = await new T.TextureLoader().loadAsync(asset + 'day.webp');
+        const sky = await new T.TextureLoader().loadAsync(
+            compact ? cityPath + 'day.png' : asset + 'day.webp'
+        );
         if (compact) fitTexture(sky, 1024);
         sky.colorSpace = T.SRGBColorSpace;
         sky.mapping = T.EquirectangularReflectionMapping;

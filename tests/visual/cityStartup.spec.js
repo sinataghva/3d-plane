@@ -17,6 +17,10 @@ for (const mission of ['tehran', 'paris']) {
         async ({ page }, info) => {
             test.setTimeout(80000);
             const errors = [];
+            const paths = [];
+            page.on('request', (request) =>
+                paths.push(new URL(request.url()).pathname)
+            );
             page.on('pageerror', (e) => errors.push(e.message));
             await page.addInitScript(() => {
                 Object.defineProperty(navigator, 'standalone', { value: true });
@@ -55,6 +59,31 @@ for (const mission of ['tehran', 'paris']) {
                 await page.evaluate((k) => sessionStorage.getItem(k), key)
             ).toBeNull();
             expect(await page.evaluate(() => window.largeTargets)).toEqual([]);
+            expect(
+                paths.filter((path) => /\/(?:life|map)\.json$/.test(path))
+            ).toEqual([]);
+            for (const asset of [
+                'region.gz',
+                'collision.gz',
+                '3072.webp',
+                '2048.webp'
+            ]) {
+                expect(
+                    paths.filter((path) =>
+                        path.endsWith('/' + mission + '/' + asset)
+                    )
+                ).toHaveLength(1);
+            }
+            expect(
+                paths.some((path) => /\/[bs]-?\d+,-?\d+\.gz$/.test(path))
+            ).toBe(true);
+            expect(
+                paths.some((path) => /\/m(?:8|16|32)-\d+\.gz$/.test(path))
+            ).toBe(false);
+            if (mission === 'paris')
+                expect(
+                    paths.some((path) => path.endsWith('/aircraft/rafale.glb'))
+                ).toBe(false);
             expect(errors).toEqual([]);
             await page.screenshot({
                 path: info.outputPath(mission + '-cockpit.jpg'),
@@ -80,4 +109,83 @@ test('a second interrupted city load stops in the flight picker', async ({
     await page.goto('/3d-plane/?mission=paris');
     await expect(page.locator('#mission-select')).toBeVisible();
     await expect(page.locator('canvas[data-backend]')).toHaveCount(0);
+});
+
+test('Paris keeps flying during a failed district load and map zoom only requests map detail', async ({
+    page
+}, info) => {
+    test.setTimeout(80000);
+    const errors = [],
+        paths = [];
+    let failed = '',
+        attempts = 0;
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.route(
+        /\/cities\/[^/]+\/paris\/[bs]-?\d+,-?\d+\.gz$/,
+        async (route) => {
+            const url = route.request().url();
+            if (!failed) failed = url;
+            if (failed === url && ++attempts === 1)
+                return route.fulfill({ status: 503, body: 'Retry' });
+            await new Promise((resolve) => setTimeout(resolve, 80));
+            await route.continue();
+        }
+    );
+    page.on('request', (req) => paths.push(new URL(req.url()).pathname));
+    await page.goto('/3d-plane/?mission=paris&quality=standard');
+    await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+        timeout: 35000
+    });
+    await expect.poll(() => attempts, { timeout: 15000 }).toBeGreaterThan(1);
+    await page.waitForFunction(
+        () =>
+            JSON.parse(document.documentElement.dataset.sceneryStats || '{}')
+                .cityPending === 0
+    );
+    const count = paths.length;
+    await page.getByRole('button', { name: 'Open full map' }).tap();
+    const canvas = page.locator('#world-map-canvas');
+    for (const scale of [6, 10, 16]) {
+        await canvas.evaluate((el, zoom) => {
+            const rect = el.getBoundingClientRect();
+            el.dispatchEvent(new Event('gesturestart', { cancelable: true }));
+            const e = new Event('gesturechange', { cancelable: true });
+            Object.assign(e, {
+                scale: zoom / Number(el.dataset.zoom),
+                clientX: rect.x + rect.width / 2,
+                clientY: rect.y + rect.height / 2
+            });
+            el.dispatchEvent(e);
+        }, scale);
+        await expect
+            .poll(
+                async () => {
+                    const m = JSON.parse(
+                        (await canvas.getAttribute('data-detail-metrics')) ||
+                            '{}'
+                    );
+                    return (
+                        m.ready &&
+                        m.pending === 0 &&
+                        m.tiles > 0 &&
+                        Number(await canvas.getAttribute('data-zoom')) === scale
+                    );
+                },
+                { timeout: 12000 }
+            )
+            .toBe(true);
+        await page.screenshot({
+            path: info.outputPath('paris-' + scale + '.jpg'),
+            scale: 'css'
+        });
+    }
+    const viewed = paths.slice(count);
+    for (const k of [8, 16, 32])
+        expect(viewed.some((url) => url.includes('/paris/m' + k + '-'))).toBe(
+            true
+        );
+    expect(
+        viewed.filter((url) => /\/paris\/[bst]-?\d+,-?\d+\.gz$/.test(url))
+    ).toEqual([]);
+    expect(errors).toEqual([]);
 });

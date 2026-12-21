@@ -136,7 +136,7 @@ export function clipToTerrain(corners, world) {
 /** Fill endpoint joins, including branches meeting an interior node or roundabout. Interior bends already share
  * mitered ribbon vertices. Keep separate elevation layers and bridges isolated.
  * @param {import('./geography.js').GeoFeature[]} features */
-function roadJunctions(features) {
+export function roadJunctions(features) {
     /** @type {Map<string,{point:number[],radius:number,count:number,endpoint:boolean}>} */
     const ends = new Map();
     for (const f of features) {
@@ -509,7 +509,9 @@ export function createGroundDetail(world) {
             tile.priority = 0;
         (tile.patches ??= []).push(patch);
     };
-    for (const junction of roadJunctions(world.data.features)) {
+    for (const junction of world.data.city
+        ? []
+        : roadJunctions(world.data.features)) {
         if (world.versailles?.local(junction.x, junction.z)) continue;
         const points = junctionPoints(junction);
         const xs = points.map((p) => p[0]),
@@ -583,6 +585,62 @@ export function createGroundDetail(world) {
         });
         tile.materials.forEach((m) => m.dispose());
     }
+    // Each 500 m cell has a single street pack owner. Keep its permanent
+    // runway, bridge and water surfaces intact while local ribbons change.
+    const city = world.data.city;
+    const dirty = new Set();
+    city?.register(
+        's',
+        (/** @type {import('./cityStream.js').Streets} */ pack) => {
+            Object.assign(city.trees, pack.trees);
+            /** @type {Map<string,Tile|undefined>} */
+            const original = new Map();
+            for (const [key, cell] of Object.entries(pack)) {
+                if (key === 'trees') continue;
+                const base = index.get(key);
+                original.set(key, base);
+                const [x, z] = key
+                    .split(',')
+                    .map((i) => (Number(i) + 0.5) * TILE);
+                const ribbons = [...(base?.ribbons || [])];
+                for (const [ribbon, spans] of cell.ribbons || [])
+                    ribbons.push({ ribbon, spans: new Uint32Array(spans) });
+                index.set(key, {
+                    ...base,
+                    x,
+                    z,
+                    y: base?.y ?? height(x, z),
+                    priority: Math.min(
+                        base?.priority ?? 2,
+                        cell.junctions ||
+                            ribbons.some((r) => r.ribbon.kind === 'road')
+                            ? 1
+                            : 2
+                    ),
+                    strips: base?.strips ?? [],
+                    ribbons,
+                    junctions: cell.junctions
+                });
+                if (cache.has(key)) dirty.add(key);
+            }
+            scan = 0;
+            return () => {
+                for (const key of Object.keys(pack.trees || {}))
+                    delete city.trees[key];
+                for (const [key, base] of original) {
+                    if (base) index.set(key, base);
+                    else index.delete(key);
+                    const old = cache.get(key);
+                    if (old) {
+                        disposeTile(old);
+                        cache.delete(key);
+                    }
+                    dirty.delete(key);
+                }
+                scan = 0;
+            };
+        }
+    );
     /** @param {Tile} tile */
     function build(tile) {
         const root = new THREE.Group();
@@ -913,11 +971,11 @@ export function createGroundDetail(world) {
             const buildStart = performance.now();
             for (const { key } of wanted)
                 if (
-                    !cache.has(key) &&
+                    (!cache.has(key) || dirty.has(key)) &&
                     built < 2 &&
                     (built === 0 || performance.now() - buildStart < 4)
                 ) {
-                    if (cache.size >= CACHE_LIMIT) {
+                    if (!cache.has(key) && cache.size >= CACHE_LIMIT) {
                         const candidate = [...cache]
                             .filter(([k]) => !distances.has(k))
                             .sort((a, b) => a[1].last - b[1].last)[0];
@@ -925,7 +983,14 @@ export function createGroundDetail(world) {
                         disposeTile(candidate[1]);
                         cache.delete(candidate[0]);
                     }
-                    cache.set(key, build(/** @type {Tile} */ (index.get(key))));
+                    const previous = cache.get(key);
+                    const next = build(/** @type {Tile} */ (index.get(key)));
+                    if (previous) {
+                        next.alpha = previous.alpha;
+                        disposeTile(previous);
+                    }
+                    dirty.delete(key);
+                    cache.set(key, next);
                     built++;
                 }
             for (const [key, tile] of cache) {

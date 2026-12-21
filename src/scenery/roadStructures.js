@@ -154,8 +154,9 @@ export function exposedWallIntervals(a, b, masks) {
 }
 
 /** Cached, deterministic profiles shared by scenery and traffic. No source-file edits.
- * @param {import('./geography.js').Geography} world */
-export function getRoadStructures(world) {
+ * @param {import('./geography.js').Geography} world
+ * @param {Set<string>} [dependencies] */
+export function getRoadStructures(world, dependencies) {
     if (caches.has(world)) return caches.get(world);
     if (world.data.airfield?.includes('OIII'))
         for (const f of world.data.features) {
@@ -707,7 +708,8 @@ export function getRoadStructures(world) {
               profiles,
               allNodes,
               height,
-              structureWidth
+              structureWidth,
+              dependencies
           )
         : { crossings: 0, adjusted: 0 };
     nodes.clear();

@@ -74,7 +74,8 @@ export function parisTrees(world, cells) {
     const active = new Map();
     const matrix = new THREE.Matrix4();
     const pool = instancePool(geometry, paint);
-    let lastX = Infinity,
+    let version = -1,
+        lastX = Infinity,
         lastZ = Infinity;
     /** @param {{x:number,z:number}} camera @param {string} quality */
     function update({ x, z }, quality, scale = 1) {
@@ -87,8 +88,13 @@ export function parisTrees(world, cells) {
                   : [740, 1120, 1490])[
                 quality === 'high' ? 2 : quality === 'low' ? 0 : 1
             ];
-        if (range.value === radius && Math.hypot(x - lastX, z - lastZ) < 90)
+        if (
+            version === (world.data?.city?.revision ?? 0) &&
+            range.value === radius &&
+            Math.hypot(x - lastX, z - lastZ) < 90
+        )
             return;
+        version = world.data?.city?.revision ?? 0;
         lastX = x;
         lastZ = z;
         range.value = radius;

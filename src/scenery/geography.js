@@ -31,7 +31,7 @@ import {
     tabiatApproachHeight
 } from './tehranLandmarks.js';
 /** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{airfield?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{city?:import('./cityStream.js').CityStream,airfield?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {{size:number,values:number[]}} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -468,6 +468,9 @@ export function createGeography(data, dem, departure) {
         }
         if (x < minX || x > maxX || z < minZ || z > maxZ) return '';
         if (quays?.bridges.contains(x, z, y, clearance)) return 'building';
+        // Paris source footprints precede water polygons at the quays.
+        if (parisSites.length && data.city?.collision(x, z, y - clearance))
+            return 'building';
         for (const f of cells.get(
             `${Math.floor(x / 250)},${Math.floor(z / 250)}`
         ) || []) {
@@ -511,6 +514,8 @@ export function createGeography(data, dem, departure) {
                     return 'building';
             }
         }
+        if (!parisSites.length && data.city?.collision(x, z, y - clearance))
+            return 'building';
         return '';
     };
     const foundationGround = { width, depth, minX, minZ, height };

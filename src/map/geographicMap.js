@@ -49,6 +49,7 @@ const canvases = new WeakMap();
 const palaces = new WeakMap();
 /** @param {import('../scenery/geography.js').Geography} world */
 export function mapImage(world) {
+    if (world.data.city) return world.data.city.overview;
     let canvas = canvases.get(world);
     if (!canvas) {
         canvas = createGeographicCanvas(world, 2048, true);

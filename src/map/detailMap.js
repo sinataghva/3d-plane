@@ -21,7 +21,7 @@ import {
 import poiData from '../../data/tehran/map-pois.json';
 
 /** @typedef {import('../scenery/geography.js').GeoFeature} Feature */
-/** @typedef {{minX:number,minZ:number,width:number,depth:number}} Bounds */
+/** @typedef {{minX:number,minZ:number,width:number,depth:number,data?:{city?:import('../scenery/cityStream.js').CityStream}}} Bounds */
 /** @typedef {{name:string,point:number[],priority:number,icon?:string}} DetailLabel */
 export const DETAIL_WIDTH = 4096;
 export const FINE_DETAIL_WIDTH = 8192;
@@ -91,7 +91,8 @@ export const visiblePois = (zoom) =>
 export function createDetailIndex(
     world,
     resolution = DETAIL_WIDTH,
-    localStreets = false
+    localStreets = false,
+    ground = false
 ) {
     const span = world.width / (resolution / TILE_SIZE);
     const columns = resolution / TILE_SIZE,
@@ -107,14 +108,75 @@ export function createDetailIndex(
         Math.floor((x - world.minX) / span),
         Math.floor((z - world.minZ) / span)
     ];
+    // Local geometry is held only while painting. Keep the much cheaper
+    // finished canvas and street labels in the existing map cache.
+    const city = world.data?.city;
+    /** @type {Map<number,{lengths:number[]}>} */
+    const loaded = new Map();
+    /** @type {Map<number,number>} */
+    const permanentLabels = new Map();
+    /** @type {Map<number,AbortController>} */
+    const loading = new Map();
+    function releaseLocal() {
+        for (const controller of loading.values()) controller.abort();
+        loading.clear();
+        for (const [id, entry] of loaded) {
+            buckets[id]?.forEach((list, k) => (list.length = entry.lengths[k]));
+        }
+        for (const [id, n] of permanentLabels)
+            if (streets[id]) streets[id].length = n;
+        permanentLabels.clear();
+        loaded.clear();
+    }
     return {
+        releaseLocal,
+        /** @param {number} id */
+        ensure(id) {
+            const name = (ground ? 'r' : 'm') + columns + '-' + id;
+            if (!city?.available.has(name)) return true;
+            const cached = loaded.get(id);
+            if (cached) {
+                loaded.delete(id);
+                loaded.set(id, cached);
+                return true;
+            }
+            if (loading.has(id) || loading.size >= 2 || !city.canRead(name))
+                return false;
+            const controller = new AbortController();
+            loading.set(id, controller);
+            city.read(name, controller.signal).then(
+                (/** @type {Feature[]|null} */ features) => {
+                    if (controller.signal.aborted) return;
+                    loading.delete(id);
+                    if (!features || !buckets[id]) return;
+                    const lengths = buckets[id].map((list) => list.length);
+                    const labels =
+                        permanentLabels.get(id) ?? streets[id].length;
+                    permanentLabels.set(id, labels);
+                    streets[id].length = labels;
+                    for (const f of features) this.add(f, id);
+                    loaded.set(id, { lengths });
+                    while (loaded.size > (ground ? 12 : 6)) {
+                        const oldest = loaded.entries().next();
+                        if (oldest.done) break;
+                        const [old, entry] = oldest.value;
+                        buckets[old].forEach(
+                            (list, k) => (list.length = entry.lengths[k])
+                        );
+
+                        loaded.delete(old);
+                    }
+                }
+            );
+            return false;
+        },
         span,
         columns,
         rows,
         buckets,
         streets,
-        /** @param {Feature} f */
-        add(f) {
+        /** @param {Feature} f @param {number} [target] */
+        add(f, target) {
             const order = ORDER.indexOf(f.kind);
             if (
                 order < 0 ||
@@ -138,7 +200,8 @@ export function createDetailIndex(
                 [c, d] = cell(maxX + margin, maxZ + margin);
             for (let y = Math.max(0, b); y <= Math.min(rows - 1, d); y++)
                 for (let x = Math.max(0, a); x <= Math.min(columns - 1, c); x++)
-                    buckets[y * columns + x][order].push(f);
+                    if (target === undefined || target === y * columns + x)
+                        buckets[y * columns + x][order].push(f);
             const rank = ROAD_RANK.indexOf(f.class || '');
             if (
                 f.kind !== 'road' ||
@@ -172,7 +235,13 @@ export function createDetailIndex(
                 }
             }
             const [x, y] = cell(point[0], point[1]);
-            if (x >= 0 && y >= 0 && x < columns && y < rows)
+            if (
+                (target === undefined || target === y * columns + x) &&
+                x >= 0 &&
+                y >= 0 &&
+                x < columns &&
+                y < rows
+            )
                 streets[y * columns + x].push({
                     name: f.name,
                     point,
@@ -361,6 +430,7 @@ export function createDetailMap(world, style = 'classic') {
         style: 'classic'
     };
     function release() {
+        for (const grid of indexes) grid?.releaseLocal();
         for (const tile of cache.values()) tile.width = tile.height = 0;
         cache.clear();
         if (pending) pending.canvas.width = pending.canvas.height = 0;
@@ -445,7 +515,8 @@ export function createDetailMap(world, style = 'classic') {
                     ) {
                         if (!pending) {
                             const id = missing.shift();
-                            if (id === undefined) break;
+                            if (id === undefined || !index.ensure(id - base))
+                                break;
                             // Include the in-progress canvas in the total memory cap.
                             while (cache.size >= CACHE_LIMIT) {
                                 const oldest = [...cache.keys()].find(
@@ -603,7 +674,7 @@ export function createDetailMap(world, style = 'classic') {
                 (cache.size + (pending ? 1 : 0)) * (TILE_SIZE + 4) ** 2 * 4;
             metrics.pending = ids.filter((id) => !cache.has(id)).length;
             metrics.revision = revision;
-            const key = `${box.map((n) => Math.round(n)).join(',')}:${zoom}:${metrics.ready}`;
+            const key = `${box.map((n) => Math.round(n)).join(',')}:${zoom}:${metrics.ready}:${revision}`;
             if (key !== labelKey) {
                 labelKey = key;
                 const names = new Set();

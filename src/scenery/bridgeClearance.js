@@ -29,8 +29,16 @@ const key = (/** @type {number[]} */ p) =>
  * @param {any[]} roads @param {Map<string,any>} profiles
  * @param {Map<string,any[]>} nodes @param {(x:number,z:number)=>number} height
  * @param {(f:any)=>number} width
+ * @param {Set<string>} [dependencies] Build-time inventory of roads involved in clearance.
  */
-export function applyBridgeClearance(roads, profiles, nodes, height, width) {
+export function applyBridgeClearance(
+    roads,
+    profiles,
+    nodes,
+    height,
+    width,
+    dependencies
+) {
     const originals = new Map(profiles);
     /** @type {Map<string,{f:any,distances:number[],length:number,seeds:Map<number,number>}>} */
     const info = new Map();
@@ -345,5 +353,6 @@ export function applyBridgeClearance(roads, profiles, nodes, height, width) {
         });
         adjusted++;
     }
+    if (dependencies) for (const id of info.keys()) dependencies.add(id);
     return { crossings, adjusted };
 }

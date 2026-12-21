@@ -15,6 +15,9 @@ export function createParisBuildingStream(tiles, build) {
     let last = '';
     return {
         group,
+        invalidate() {
+            last = '';
+        },
         /** @param {{x:number,z:number,y?:number}} position @param {string} quality @param {number} [range] */
         update(position, quality, range = Infinity) {
             const x = Math.floor(position.x / 500);

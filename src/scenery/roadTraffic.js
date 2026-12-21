@@ -285,7 +285,7 @@ export function advanceTrafficCar(car, network, delta) {
                   ]
                 : edge.reverse;
             // End of a one-way extract: retire, never drive the wrong way back.
-            if (next < 0) {
+            if (next < 0 || !network.edges[next]) {
                 car.distance = Infinity;
                 return;
             }
@@ -309,18 +309,20 @@ export function regionalTrafficNetwork(world) {
     const tehran = Boolean(world.data.airfield?.includes('OIII'));
     const structures = tehran || rural ? getRoadStructures(world) : null;
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
-    const roads = world.data.features.filter(
-        (f) =>
-            suitableTrafficRoad(
-                f,
-                tehran,
-                tehran || (rural && isStructuredBridge(f))
-            ) &&
-            (!tehran || !restrictedRoads.has(f.id.split('-')[0])) &&
-            !boundaries.some((b) =>
-                inFeature(f.points[0][0], f.points[0][1], b)
-            )
-    );
+    const roads = world.data.city
+        ? []
+        : world.data.features.filter(
+              (f) =>
+                  suitableTrafficRoad(
+                      f,
+                      tehran,
+                      tehran || (rural && isStructuredBridge(f))
+                  ) &&
+                  (!tehran || !restrictedRoads.has(f.id.split('-')[0])) &&
+                  !boundaries.some((b) =>
+                      inFeature(f.points[0][0], f.points[0][1], b)
+                  )
+          );
     const network = buildTrafficNetwork(
         roads,
         tehran || rural,
@@ -337,10 +339,11 @@ export function createRoadTraffic(world) {
     const { rural, tehran, structures, network } =
         regionalTrafficNetwork(world);
     const capacity = tehran ? 320 : 80;
-    const paths = network.edges.map((e) => e.path);
+
     /** @type {Map<string, {edge:number,distance:number,x:number,z:number,seed:number}[]>} */
     const cells = new Map();
-    network.edges.forEach((edge, index) => {
+    /** @param {TrafficEdge} edge @param {number} index @param {Set<string>} touched */
+    function indexEdge(edge, index, touched) {
         const spacing = edge.spacing * (rural ? 1.6 : 1);
         // A short OSM segment no longer gets the same minimum population as a long road.
         for (
@@ -350,6 +353,7 @@ export function createRoadTraffic(world) {
         ) {
             const p = sampleTrafficPath(edge.path, d),
                 key = `${Math.floor(p.x / 400)},${Math.floor(p.z / 400)}`;
+            touched.add(key);
             if (!cells.has(key)) cells.set(key, []);
             cells.get(key)?.push({
                 edge: index,
@@ -358,14 +362,22 @@ export function createRoadTraffic(world) {
                 seed: index * 103 + Math.floor(d)
             });
         }
-    });
-    for (const bucket of cells.values())
-        bucket.sort(
-            (a, b) =>
-                Number(network.edges[b.edge].spacing === 18) -
-                    Number(network.edges[a.edge].spacing === 18) ||
-                random(a.seed) - random(b.seed)
-        );
+    }
+    /** @param {Set<string>} touched */
+    function sortCells(touched) {
+        for (const key of touched)
+            cells
+                .get(key)
+                ?.sort(
+                    (a, b) =>
+                        Number(network.edges[b.edge].spacing === 18) -
+                            Number(network.edges[a.edge].spacing === 18) ||
+                        random(a.seed) - random(b.seed)
+                );
+    }
+    const initialCells = new Set();
+    network.edges.forEach((edge, id) => indexEdge(edge, id, initialCells));
+    sortCells(initialCells);
     const geometry = carGeometry(),
         material = new THREE.MeshLambertMaterial({
             vertexColors: true,
@@ -416,9 +428,93 @@ export function createRoadTraffic(world) {
     const frustum = new THREE.Frustum(),
         viewProjection = new THREE.Matrix4(),
         sphere = new THREE.Sphere(new THREE.Vector3(), 4);
+    // Paths and outgoing turns use stable global indices. A long edge may
+    // belong to several adjacent packs, but is sampled only once.
+    const references = new Map();
+    const permanent = new Map(
+        world.data.city
+            ? world.data.features
+                  .filter((f) => f.kind === 'road')
+                  .map((road) => [road.id, road])
+            : []
+    );
+    world.data.city?.register(
+        't',
+        (/** @type {import('./cityStream.js').Lanes} */ pack) => {
+            const touched = new Set();
+            for (const [
+                id,
+                roadId,
+                start,
+                end,
+                reverse,
+                spacing,
+                points
+            ] of pack.edges) {
+                references.set(id, (references.get(id) || 0) + 1);
+                if (network.edges[id]) continue;
+                const road = permanent.get(roadId) ?? {
+                    id: roadId,
+                    kind: 'road',
+                    name: '',
+                    line: true,
+                    points,
+                    holes: []
+                };
+                const edge = {
+                    road,
+                    start,
+                    end,
+                    reverse,
+                    spacing,
+                    path: trafficPath(points)
+                };
+                network.edges[id] = edge;
+                if (!network.outgoing.has(start))
+                    network.outgoing.set(start, []);
+                const exits = network.outgoing.get(start);
+                exits?.push(id);
+                // Preserve the original deterministic turn order across packs.
+                exits?.sort((a, b) => a - b);
+                indexEdge(edge, id, touched);
+            }
+            sortCells(touched);
+            if (!cars.length) initialized = false;
+            return () => {
+                for (const [id] of pack.edges) {
+                    const remaining = references.get(id) - 1;
+                    if (remaining) {
+                        references.set(id, remaining);
+                        continue;
+                    }
+                    references.delete(id);
+                    const { start } = network.edges[id];
+                    const others = network.outgoing
+                        .get(start)
+                        ?.filter((n) => n !== id);
+                    if (others?.length) network.outgoing.set(start, others);
+                    else network.outgoing.delete(start);
+                    delete network.edges[id];
+                }
+                for (const [key, bucket] of cells) {
+                    const active = bucket.filter((p) => references.has(p.edge));
+                    if (!active.length) cells.delete(key);
+                    else if (active.length !== bucket.length)
+                        cells.set(key, active);
+                }
+                cars = cars.filter(
+                    (car) =>
+                        references.has(car.edge) &&
+                        (!car.joining || references.has(car.previousEdge))
+                );
+            };
+        }
+    );
     return {
         mesh,
-        paths,
+        get paths() {
+            return network.edges.filter(Boolean).map((e) => e.path);
+        },
         visibleCars,
         preview() {
             const bucket = cells.values().next().value;
@@ -502,6 +598,15 @@ export function createRoadTraffic(world) {
                     Number.isFinite(car.distance) &&
                     distanceTo(sampleTrafficPath(car.path, car.distance)) < 1800
             );
+            if (world.data.city && !cars.length) {
+                initialized = false;
+                // Seed the initial population across the whole visible area,
+                // even if individual lanes arrive in a different order.
+                if (!world.data.city.trafficReady()) {
+                    mesh.count = count = 0;
+                    return;
+                }
+            }
             if (cars.length > limit) {
                 cars.sort(
                     (a, b) =>

@@ -7,10 +7,15 @@ async function holdScenery(page, region = 'tehran') {
     const gate = new Promise((resolve) => {
         release = resolve;
     });
-    await page.route(`**/data/${region}/map.json`, async (route) => {
-        await gate;
-        await route.continue();
-    });
+    await page.route(
+        ['tehran', 'paris'].includes(region)
+            ? `**/cities/*/${region}/region.gz`
+            : `**/data/${region}/map.json`,
+        async (route) => {
+            await gate;
+            await route.continue();
+        }
+    );
     return release;
 }
 
@@ -170,7 +175,7 @@ for (const mission of Object.values(MISSIONS)) {
                     await expect
                         .poll(() =>
                             image.evaluate(
-                                img =>
+                                (img) =>
                                     img.complete &&
                                     img.naturalWidth > 0 &&
                                     img.currentSrc.split('/').pop()
@@ -265,7 +270,7 @@ test('failed photography cannot block a flight', async ({ page }) => {
 test('scenery failures reveal the runtime fallback instead of leaving the gallery open', async ({
     page
 }) => {
-    await page.route('**/data/tehran/map.json', (route) =>
+    await page.route('**/cities/*/tehran/region.gz', (route) =>
         route.fulfill({ status: 503, body: 'Unavailable' })
     );
     await page.goto('/3d-plane/?mission=tehran');

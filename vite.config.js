@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
+import { cityPlugin } from './scripts/scenery/cityPlugin.js';
 import { defineConfig } from 'vite';
 
 const buildId =
@@ -22,6 +23,7 @@ export default defineConfig({
         }
     },
     plugins: [
+        cityPlugin(),
         {
             name: 'build-version',
             transformIndexHtml(html) {
@@ -34,6 +36,8 @@ export default defineConfig({
         {
             name: 'local-scenery-data',
             generateBundle() {
+                // Keep the original downloadable maps at their published URLs.
+                // Large-city flights request the versioned cityPlugin assets.
                 for (const file of [
                     'paris/map.json',
                     'paris/seine.json',

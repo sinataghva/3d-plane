@@ -141,6 +141,8 @@ Build and preview the production site with `npm run build` and `npm run preview`
 
 The picker starts in `src/launch.js`. Choosing a flight loads the simulation in `src/main.js`. Scenario definitions are in `src/ui/missions.js`; flight behavior is in `src/flight/`; scenery and maps are in `src/scenery/` and `src/map/`. Local geographic data and preserved source caches are in `data/`.
 
+On first start or build, Vite prepares local Paris and Tehran scenery packs from the cached geographic data. It reuses unchanged output from `node_modules/.cache/open-skies/`. Restart Vite after changing the source maps or pack generator. In development, add `&stream=off` to a Paris or Tehran mission URL to compare against full-region loading.
+
 For code changes, run:
 
 ```bash

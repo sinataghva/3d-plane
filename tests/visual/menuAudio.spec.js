@@ -39,10 +39,15 @@ for (const [region, cue, muted] of [
         const gate = new Promise((done) => {
             release = done;
         });
-        await page.route(`**/data/${region}/map.json`, async (route) => {
-            await gate;
-            await route.continue().catch(() => {});
-        });
+        await page.route(
+            ['tehran', 'paris'].includes(region)
+                ? `**/cities/*/${region}/region.gz`
+                : `**/data/${region}/map.json`,
+            async (route) => {
+                await gate;
+                await route.continue().catch(() => {});
+            }
+        );
         try {
             await page.goto('/3d-plane/');
             const hasSfx = (file) =>
@@ -135,7 +140,7 @@ test('music crossfades to the latest selection and keeps the same bar clock thro
     const gate = new Promise((resolve) => {
         release = resolve;
     });
-    await page.route('**/data/paris/map.json', async (route) => {
+    await page.route('**/cities/*/paris/region.gz', async (route) => {
         await gate;
         await route.continue().catch(() => {});
     });
