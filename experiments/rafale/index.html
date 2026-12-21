@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <link rel="icon" href="data:," />
+        <title>Rafale C · Open Skies</title>
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <main
+            id="stage"
+            aria-label="Rafale 3D model. Drag to orbit and pinch or scroll to zoom."
+        ></main>
+        <header>
+            <div class="identity">
+                <svg
+                    width="37"
+                    height="32"
+                    viewBox="0 0 42 32"
+                    fill="currentColor"
+                    aria-hidden="true"
+                >
+                    <path
+                        d="M1 27 18 5h7L8 27zm12 0L30 5h10L23 27h-7L29 10 16 27z"
+                    /></svg
+                >OPEN SKIES <span>/</span> <b>RENDER STUDY</b>
+            </div>
+            <h1>Rafale C</h1>
+            <p>Solo Display 2025 <span>·</span> 116 / 4-IU</p>
+        </header>
+        <aside>
+            <div id="stats">
+                <div>
+                    <strong id="backend">WebGL 2</strong><small>Renderer</small>
+                </div>
+                <div><strong id="fps">—</strong><small>FPS</small></div>
+                <div>
+                    <strong id="load">—</strong><small>First frame</small>
+                </div>
+            </div>
+            <button
+                id="hide"
+                aria-label="Hide controls"
+                title="Toggle controls (H)"
+            >
+                <svg viewBox="0 0 24 24">
+                    <path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" />
+                </svg>
+            </button>
+        </aside>
+        <div id="status" role="status">Preparing aircraft…</div>
+        <footer>
+            <div class="tools">
+                <button
+                    id="play"
+                    aria-label="Auto orbit"
+                    title="Auto orbit (Space)"
+                    aria-pressed="false"
+                >
+                    <svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z" /></svg>
+                </button>
+                <select aria-label="Camera view" id="view">
+                    <option value="quarter">Three-quarter</option>
+                    <option value="side">Port side</option>
+                    <option value="rear">Rear</option>
+                    <option value="front">Front</option>
+                    <option value="top">Top</option>
+                    <option value="belly">Underside</option>
+                    <option value="cockpit">Cockpit detail</option>
+                    <option value="free" disabled>Free orbit</option>
+                </select>
+                <button
+                    id="reset"
+                    title="Reset camera (R)"
+                    aria-label="Reset camera"
+                >
+                    <svg viewBox="0 0 24 24">
+                        <path d="M4 4v6h6M4 10a8.3 8.3 0 1 1 1 7" />
+                    </svg>
+                </button>
+                <label
+                    id="effects"
+                    title="Ambient occlusion, bloom and vignette"
+                    hidden
+                    ><input type="checkbox" checked /> Effects</label
+                >
+            </div>
+            <nav aria-label="Rendering versions">
+                <button data-mode="A">
+                    <kbd>A</kbd
+                    ><span>Original<small>Game lighting</small></span>
+                </button>
+                <button data-mode="B">
+                    <kbd>B</kbd><span>Relit<small>Sky reflections</small></span>
+                </button>
+                <button data-mode="C">
+                    <kbd>C</kbd><span>Blender<small>GLB · WebGL 2</small></span>
+                </button>
+                <button data-mode="D">
+                    <kbd>D</kbd><span>WebGPU<small>GLB · Effects</small></span>
+                </button>
+            </nav>
+        </footer>
+        <script type="module" src="./viewer.js"></script>
+    </body>
+</html>

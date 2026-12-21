@@ -1,13 +1,23 @@
+import { parisDistrictStream } from './parisDistrictStream.js';
 import * as THREE from 'three';
 
 /** @typedef {import('./geography.js').GeoFeature} Feature */
 /** @typedef {[string,number,number[][],number[][][]]} PackedBuilding */
 /** Decode neighborhood packs on approach and batch small groups over successive frames.
  * @param {import('./geography.js').Geography} world @param {Set<string>} excluded
- * @param {(features:Feature[])=>THREE.Mesh} build */
-export function createParisLocalBuildings(world, excluded, build) {
+ * @param {(features:Feature[],deadline:number)=>THREE.Mesh|undefined} build
+ * @param {Float32Array} heights @param {THREE.MeshLambertMaterial} skin */
+export function createParisLocalBuildings(
+    world,
+    excluded,
+    build,
+    heights,
+    skin
+) {
     const group = new THREE.Group();
     group.name = 'Paris local street fronts';
+    const districts = parisDistrictStream(world, excluded, heights, skin);
+    group.add(districts.group);
     const span = world.width / 32;
     const url = import.meta.env.BASE_URL + 'paris-detail/';
     /** @type {Set<string>|undefined} */ let available;
@@ -17,11 +27,12 @@ export function createParisLocalBuildings(world, excluded, build) {
             available = new Set(keys);
         })
         .catch(() => {});
-    /** @typedef {{x:number,z:number,features:Feature[],mesh?:THREE.Mesh,remove?:()=>void}} Batch */
+    /** @typedef {{x:number,z:number,features:Feature[],key:string, rows:number[],mesh?:THREE.Mesh,remove?:()=>void}} Batch */
     /** @type {Map<string,{batches:Batch[],controller:AbortController}>} */
     const packs = new Map();
     function drop(/** @type {Batch} */ batch) {
         if (!batch.mesh) return;
+        districts.detail(batch.key, batch.rows);
         group.remove(batch.mesh);
         batch.mesh.geometry.dispose();
         batch.remove?.();
@@ -32,14 +43,8 @@ export function createParisLocalBuildings(world, excluded, build) {
         const pack = { controller, batches: /** @type {Batch[]} */ ([]) };
         packs.set(key, pack);
         try {
-            const response = await fetch(url + 'b-' + key + '.gz', {
-                signal: controller.signal
-            });
-            if (!response.ok || !response.body)
-                throw new Error('Missing local buildings');
-            // Static hosts may serve the pack with or without HTTP gzip encoding.
-            // Fetch has already decoded the transport encoding in the first case.
-            const bytes = new Uint8Array(await response.arrayBuffer());
+            const bytes = new Uint8Array(await districts.bytesFor(key));
+            if (controller.signal.aborted) return;
             const blob = new Blob([bytes]);
             const decoded =
                 bytes[0] === 0x1f && bytes[1] === 0x8b
@@ -53,21 +58,24 @@ export function createParisLocalBuildings(world, excluded, build) {
             const rows = await decoded.json();
             if (controller.signal.aborted) return;
             /** @type {Map<string,Batch>} */ const cells = new Map();
-            for (const [id, height, points, holes] of rows) {
+            for (const [index, [id, height, points, holes]] of rows.entries()) {
                 if (excluded.has(id) || points.length < 4) continue;
-                const x = Math.floor(points[0][0] / 120),
-                    z = Math.floor(points[0][1] / 120);
+                const x = Math.floor(points[0][0] / 210),
+                    z = Math.floor(points[0][1] / 210);
                 const subkey = x + ',' + z;
                 let batch = cells.get(subkey);
-                if (!batch || batch.features.length >= 32) {
+                if (!batch || batch.features.length >= 64) {
                     batch = {
-                        x: (x + 0.5) * 120,
-                        z: (z + 0.5) * 120,
+                        x: (x + 0.5) * 210,
+                        z: (z + 0.5) * 210,
+                        key,
+                        rows: [],
                         features: []
                     };
                     cells.set(subkey, batch);
                     pack.batches.push(batch);
                 }
+                batch.rows.push(index);
                 batch.features.push({
                     kind: 'building',
                     id,
@@ -89,12 +97,24 @@ export function createParisLocalBuildings(world, excluded, build) {
         vz = 0;
     return {
         group,
+        dispose() {
+            districts.dispose();
+            for (const pack of packs.values()) pack.controller.abort();
+        },
         update(
             /** @type {{x:number,y?:number,z:number}} */ p,
-            /** @type {number} */ visibleRange
+            /** @type {number} */ visibleRange,
+            pixels = 704
         ) {
             if (!available) return;
-            const radius = visibleRange + 180;
+            districts.update(p, available, pixels);
+            const altitude = Math.max(
+                0,
+                (p.y ?? 0) - world.height(p.x, p.z) - 120
+            );
+            const radius = Math.sqrt(
+                Math.max(0, (visibleRange + 275) ** 2 - altitude ** 2)
+            );
             const now = performance.now() / 1000,
                 dt = now - lastTime;
             const dx = p.x - lastX,
@@ -110,7 +130,7 @@ export function createParisLocalBuildings(world, excluded, build) {
             const focusX = p.x + vx * lead,
                 focusZ = p.z + vz * lead;
             const wanted = new Set();
-            if ((p.y ?? 0) - world.height(p.x, p.z) < 2100) {
+            if (radius > 0) {
                 for (
                     let z = Math.floor(
                         (Math.min(p.z, focusZ) - radius - world.minZ) / span
@@ -153,13 +173,19 @@ export function createParisLocalBuildings(world, excluded, build) {
                     else if (!b.mesh && score < radius ** 2)
                         candidates.push({ batch: b, score });
                     if (b.mesh)
-                        b.mesh.visible = distance < (visibleRange + 160) ** 2;
+                        b.mesh.visible = distance < (visibleRange + 245) ** 2;
                 }
             }
             candidates.sort((a, b) => a.score - b.score);
             const deadline = performance.now() + 1.6;
             for (const { batch } of candidates.slice(0, 4)) {
-                batch.mesh = build(batch.features);
+                batch.mesh = build(batch.features, deadline);
+                if (!batch.mesh) break;
+                districts.detail(
+                    batch.key,
+                    batch.rows,
+                    batch.mesh.geometry.attributes.buildingBorn.getX(0)
+                );
                 batch.mesh.castShadow = false;
                 group.add(batch.mesh);
                 batch.remove = world.addLocalBuildings(batch.features);

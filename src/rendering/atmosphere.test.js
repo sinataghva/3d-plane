@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
-import { createAtmosphere, shadowRadius } from './atmosphere.js';
+import {
+    createAtmosphere,
+    shadowRadius,
+    shadowSoftness
+} from './atmosphere.js';
 
 test.each(['saint-cyr', 'luxeuil', 'tehran', 'paris'])(
     '%s fog and world horizon share one colour through time changes',
@@ -46,5 +50,20 @@ test('shadow coverage grows continuously from runway to cruise', () => {
         const step = shadowRadius(i) - shadowRadius(i - 1);
         expect(step).toBeGreaterThanOrEqual(0);
         expect(step).toBeLessThan(4.2);
+    }
+});
+
+test('shadow filtering retains contact and adds a bounded penumbra as the plane climbs', () => {
+    for (const size of [1024, 2048, 4096]) {
+        let previous = 0;
+        for (const height of [-1, 0, 5, 20, 100, 340, 1500]) {
+            const texel = (2 * shadowRadius(height)) / size;
+            const radius = shadowSoftness(height, texel);
+            if (height <= 0) expect(radius).toBe(1);
+            else expect(radius).toBeGreaterThan(1);
+            expect(radius).toBeLessThanOrEqual(2.65);
+            expect(radius * texel).toBeGreaterThanOrEqual(previous);
+            previous = radius * texel;
+        }
     }
 });

@@ -104,6 +104,8 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xfff5ca });
     const jets = Array.from({ length: aircraftCount }, (_, i) => {
         const jet = body.clone();
+        for (const part of jet.children)
+            if (!part.userData.f5Control) part.userData.originalSkin = true;
         jet.name = `${title} ${i + 1}`;
         if (patrouille) jet.add(athosNumber(i + 1));
         const gear = original.gear.clone();
@@ -312,7 +314,40 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
         (patrouille ? 1.05 : 1.56) - pivotY,
         0
     );
+    const nozzle = new THREE.Vector3();
+    const direction = new THREE.Vector3();
+    const emitting = new Uint8Array(aircraftCount * count);
+    /** @param {number} index @param {{position:THREE.Vector3, quaternion:THREE.Quaternion, smoke:boolean}} state */
+    function writeSample(index, state) {
+        nozzle
+            .copy(nozzleOffset)
+            .applyQuaternion(state.quaternion)
+            .add(state.position);
+        nozzle.y += pivotY;
+        direction.set(1, 0, 0).applyQuaternion(state.quaternion);
+        emitting[index] = Number(state.smoke);
+        for (let edge = 0; edge < 2; edge++) {
+            const offset = (index * 2 + edge) * 3;
+            nozzle.toArray(positions, offset);
+            direction.toArray(tangents, offset);
+        }
+    }
     function render(quality = 'high') {
+        // Keep history on a fixed time grid. Only sample the newly crossed
+        // instants. A seek or sample-count change rebuilds the full ribbon.
+        const samples = quality === 'low' ? 200 : count;
+        const step = history / (samples - 1);
+        const reset =
+            !Number.isFinite(lastSmoke) ||
+            samples !== activeSamples ||
+            smokeTime < lastSmoke ||
+            smokeTime - lastSmoke >= history;
+        const advance = reset
+            ? samples - 1
+            : Math.floor((smokeTime - lastSmoke) / step);
+        lastSmoke = reset ? smokeTime : lastSmoke + advance * step;
+        activeSamples = samples;
+        const residual = smokeTime - lastSmoke;
         jets.forEach(({ jet, gear, lights }, i) => {
             const state = pilot.states[i];
             jet.position.copy(state.position);
@@ -321,52 +356,32 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             gear.scale.y = Math.max(0.01, state.gear);
             gear.position.y = 1.35 * (1 - state.gear);
             lights.visible = state.gear > 0.9;
-            // The trail head follows the nozzle every rendered frame, even
-            // when the more expensive history reconstruction is throttled.
-            const nozzle = nozzleOffset
-                .clone()
-                .applyQuaternion(state.quaternion)
-                .add(state.position);
-            nozzle.y += pivotY;
-            const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(
-                state.quaternion
-            );
-            const head = i * activeSamples * 2;
-            for (let edge = 0; edge < 2; edge++) {
-                positions.set(nozzle.toArray(), (head + edge) * 3);
-                tangents.set(direction.toArray(), (head + edge) * 3);
-                ages[head + edge] = state.smoke ? 0 : 1;
+            const start = i * samples;
+            if (advance && !reset) {
+                const from = start + 1,
+                    to = from + advance,
+                    end = start + samples - advance;
+                positions.copyWithin(to * 6, from * 6, end * 6);
+                tangents.copyWithin(to * 6, from * 6, end * 6);
+                emitting.copyWithin(to, from, end);
             }
-        });
-        // Reconstruct finite history from the same clock, so seeking backwards
-        // cannot leave trails connecting unrelated phases. Throttle to 10 Hz.
-        smokeGeometry.attributes.position.needsUpdate = true;
-        smokeGeometry.attributes.tangent.needsUpdate = true;
-        smokeGeometry.attributes.age.needsUpdate = true;
-        if (Math.abs(smokeTime - lastSmoke) < 0.1) return;
-        lastSmoke = smokeTime;
-        const samples = quality === 'low' ? 200 : count;
-        activeSamples = samples;
-        for (let i = 0; i < aircraftCount; i++) {
-            for (let j = 0; j < samples; j++) {
-                const age = j / (samples - 1),
-                    state = smokeSample(age, i);
-                const p = nozzleOffset
-                    .clone()
-                    .applyQuaternion(state.quaternion)
-                    .add(state.position);
-                p.y += pivotY;
-                const index = (i * samples + j) * 2;
-                const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(
-                    state.quaternion
+            writeSample(start, state);
+            for (let j = 1; j <= advance; j++)
+                writeSample(
+                    start + j,
+                    smokeSample((residual + j * step) / history, i)
                 );
-                for (let edge = 0; edge < 2; edge++) {
-                    positions.set(p.toArray(), (index + edge) * 3);
-                    tangents.set(direction.toArray(), (index + edge) * 3);
-                    ages[index + edge] = state.smoke ? age : 1;
-                    colors.set(palette[i], (index + edge) * 3);
-                    edges[index + edge] = edge === 0 ? -1 : 1;
-                }
+            for (let j = 0; j < samples; j++) {
+                const index = (start + j) * 2;
+                const age = j
+                    ? Math.min(1, (residual + j * step) / history)
+                    : 0;
+                ages[index] = ages[index + 1] = emitting[start + j] ? age : 1;
+                if (!reset) continue;
+                colors.set(palette[i], index * 3);
+                colors.set(palette[i], (index + 1) * 3);
+                edges[index] = -1;
+                edges[index + 1] = 1;
                 if (j < samples - 1) {
                     indices.set(
                         [
@@ -381,11 +396,16 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
                     );
                 }
             }
+        });
+        if (reset) {
+            smokeGeometry.setDrawRange(0, aircraftCount * (samples - 1) * 6);
+            smokeGeometry.attributes.smokeColor.needsUpdate = true;
+            smokeGeometry.attributes.edge.needsUpdate = true;
+            if (smokeGeometry.index) smokeGeometry.index.needsUpdate = true;
         }
-        smokeGeometry.setDrawRange(0, aircraftCount * (samples - 1) * 6);
-        for (const attribute of Object.values(smokeGeometry.attributes))
-            attribute.needsUpdate = true;
-        if (smokeGeometry.index) smokeGeometry.index.needsUpdate = true;
+        smokeGeometry.attributes.position.needsUpdate = true;
+        smokeGeometry.attributes.tangent.needsUpdate = true;
+        smokeGeometry.attributes.age.needsUpdate = true;
     }
     render();
     return {

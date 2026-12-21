@@ -126,9 +126,10 @@ void main(){
     gl_FragColor=vec4(col,a*fx.z);
 }`;
 
-/** @typedef {{position:THREE.Vector3,kind:string,age:number,scale:number,seed:number,severity:number,rate?:number,source?:THREE.Vector3}} Impact */
+/** @typedef {{position:THREE.Vector3,kind:string,age:number,scale:number,seed:number,severity:number,rate?:number,source?:THREE.Vector3,prop?:string}} Impact */
 /** @param {THREE.Scene} scene */
 export function createImpacts(scene) {
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     const noiseMap = turbulence();
     const geometry = new THREE.InstancedBufferGeometry();
     const quad = new THREE.PlaneGeometry();
@@ -202,16 +203,22 @@ export function createImpacts(scene) {
             const distance = p.distanceTo(camera.position);
             if (distance > 8500) return;
             const sparse =
+                reduced?.matches ||
+                scene.userData.tier === 'standard' ||
                 scene.userData.quality === 'low' ||
                 distance > 1300 ||
                 bombs.length > 8;
             const count = sparse
                 ? 5
-                : scene.userData.quality === 'balanced'
+                : scene.userData.tier === 'high' ||
+                    scene.userData.quality === 'balanced'
                   ? 8
                   : burnSites.length;
             const end = water ? 6 : BOMB_LIFETIME;
-            const dust = kind === 'ground' ? 2 : 3;
+            const shed = e.prop === 'shed',
+                tank = e.prop === 'tank';
+            const dust = kind === 'ground' || shed ? 2 : 3;
+            const blast = tank ? 0.36 : shed ? 0.84 : 1;
             /** @param {number} k @param {number} x @param {number} y @param {number} z @param {number} w @param {number} h @param {number} alpha @param {number} angle @param {number} time @param {number} phase */
             function puff(k, x, y, z, w, h, alpha, angle, time, phase) {
                 if (alpha <= 0.005 || w <= 0 || h <= 0 || queue.length >= limit)
@@ -230,8 +237,9 @@ export function createImpacts(scene) {
                 item.x = x;
                 item.y = y;
                 item.z = z;
-                item.w = w * s;
-                item.h = h * s;
+                const extent = e.prop && k >= 0 && k !== 1 ? blast : 1;
+                item.w = w * s * extent;
+                item.h = h * s * extent;
                 item.k = k;
                 item.time = time;
                 item.alpha = alpha;
@@ -339,18 +347,20 @@ export function createImpacts(scene) {
                             (8 + f * 11) * expand * (0.7 + 0.3 * severity);
                         puff(
                             0,
-                            c * expand * 6,
-                            1 + expand * (1 + 5 * f) + u * 3,
-                            d * expand * 6,
+                            c * expand * 6 * blast,
+                            (shed ? 4 : 1) +
+                                expand * (1 + 5 * f) * blast +
+                                u * 3,
+                            d * expand * 6 * blast,
                             size,
                             size * 1.13,
-                            1 - fade(u, 0.32 + f * 0.23, 1.35),
+                            1 - fade(u, 0.15 + f * 0.23, e.prop ? 0.87 : 1.35),
                             a + u * c,
                             u,
                             f
                         );
                     }
-                    for (let j = 0; j < 2; j++) {
+                    for (let j = 0; j < (reduced?.matches ? 0 : 2); j++) {
                         const y = u * (7 + f * 12 + j * 4) - 11 * u * u;
                         const reach = u * (12 + f * 16 + j * 6);
                         if (y > 0)
@@ -380,8 +390,8 @@ export function createImpacts(scene) {
                     if (rise > 0) {
                         const size =
                             (5 + Math.min(23, rise * 5) + f * 6) *
-                            (wreck ? 0.69 : 1);
-                        const r = 2 + f * 5 + Math.min(6, rise);
+                            (e.prop ? blast * 0.78 : wreck ? 0.69 : 1);
+                        const r = (2 + f * 5 + Math.min(6, rise)) * blast;
                         puff(
                             1,
                             c * r + rise * 1.85,
@@ -401,7 +411,7 @@ export function createImpacts(scene) {
                         );
                     }
                 }
-                if (wreck && e.source && !water && t < 2.1) {
+                if (wreck && !e.prop && e.source && !water && t < 2.1) {
                     const x = (e.source.x - p.x) / s,
                         z = (e.source.z - p.z) / s;
                     const age = (t * 2.7 + f) % 1;
@@ -423,6 +433,61 @@ export function createImpacts(scene) {
                         z = (e.source.z - p.z) / s;
                     const offset = (e.source.y - p.y) / s;
                     const site = burnSites[i];
+                    if (e.prop) {
+                        const remaining = 1 - fade(t, 5, end - 0.25);
+                        const clock = t * site.rate + site.phase * 8;
+                        const height =
+                            (tank ? 2.45 : 3.1) +
+                            0.57 * Math.sin(clock * 5.7) +
+                            0.39 * Math.sin(clock * 8.6);
+                        const bx = x + site.x * (tank ? 0.35 : 2.1),
+                            bz = z + site.z * (tank ? 0.38 : 2.4);
+                        const by = offset + (tank ? 1.95 : 0.95) / s;
+                        const age = (t - 0.35 + (i * 3) / count) % 3;
+                        puff(
+                            1,
+                            bx + age * 1.35,
+                            by + age * 4,
+                            bz + 0.62 * age,
+                            (shed ? 4 : 2) + age * 2,
+                            (shed ? 5 : 3) + age * 2,
+                            fade(age, 0, 0.4) *
+                                (1 - age / 3) *
+                                remaining *
+                                (tank ? 0.86 : 0.73),
+                            a,
+                            age,
+                            site.phase
+                        );
+                        puff(
+                            -1,
+                            bx,
+                            by + height * 0.37,
+                            bz,
+                            height * 0.58,
+                            height,
+                            remaining * 0.93,
+                            0,
+                            clock,
+                            f
+                        );
+                        if (!sparse && t < 3.6) {
+                            const spark = (clock * 0.9) % 1;
+                            puff(
+                                5,
+                                bx + spark * (1 + c),
+                                by + spark * 5,
+                                bz + d * spark,
+                                0.37,
+                                0.69,
+                                (1 - spark) * (1 - t / 3.6),
+                                c,
+                                t,
+                                f
+                            );
+                        }
+                        continue;
+                    }
                     const clock = t * site.rate + site.phase * 9;
                     const height =
                         4.7 +
@@ -476,12 +541,15 @@ export function createImpacts(scene) {
         bombs,
         render,
         /** @param {THREE.Vector3} point @param {string} kind
-         * @param {import('./weaponImpacts.js').Weapon} [weapon] */
-        hit(point, kind, weapon = 'mk82') {
-            const {scale, severity, rate} = weaponImpacts[weapon];
+         * @param {import('./weaponImpacts.js').Weapon} [weapon]
+         * @param {{position:THREE.Vector3,id:number}} [target] */
+        hit(point, kind, weapon = 'mk82', target) {
+            const { scale, severity, rate } = weaponImpacts[weapon];
             if (bombs.length === MAX_IMPACTS) bombs.shift();
             bombs.push({
                 position: point.clone(),
+                source: target?.position.clone(),
+                prop: target ? (target.id <= 2 ? 'shed' : 'tank') : undefined,
                 kind,
                 age: 0,
                 scale,

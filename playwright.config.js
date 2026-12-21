@@ -12,6 +12,14 @@ export default defineConfig({
             name: 'chromium',
             use: {
                 browserName: 'chromium',
+                // Use the GPU-capable Chromium build on macOS. The default
+                // headless shell can time out drawing large scenes in software.
+                ...(process.platform === 'darwin'
+                    ? {
+                          channel: 'chromium',
+                          launchOptions: { args: ['--use-angle=metal'] }
+                      }
+                    : {}),
                 viewport: { width: 1280, height: 720 },
                 deviceScaleFactor: 1
             }

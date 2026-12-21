@@ -108,6 +108,7 @@ export function createMachEffect(airplane) {
         transparent: true,
         depthWrite: false
     });
+    material.userData.cloudAge = progress;
     material.onBeforeCompile = (shader) => {
         shader.uniforms.cloudAge = progress;
         shader.vertexShader =

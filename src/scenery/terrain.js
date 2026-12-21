@@ -149,6 +149,17 @@ export function createTerrain(world, treeCells) {
     /** @type {Map<string,BuildingBatch>} */
     const chunks = new Map();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
+    const bounds = boundaries.map((f) => {
+        const xs = f.points.map((p) => p[0]),
+            zs = f.points.map((p) => p[1]);
+        return {
+            f,
+            left: Math.min(...xs),
+            right: Math.max(...xs),
+            north: Math.min(...zs),
+            south: Math.max(...zs)
+        };
+    });
     const luxeuil = Boolean(world.data.airfield?.includes('LFSX'));
     const regional = luxeuil || Boolean(world.data.airfield?.includes('LFPZ'));
     const militaryAprons = isMehrabad(world.data)
@@ -194,7 +205,14 @@ export function createTerrain(world, treeCells) {
         const lightSeed =
             stadiumBoundary ||
             f.palace ||
-            boundaries.some((b) => inFeature(x, z, b))
+            bounds.some(
+                (b) =>
+                    x >= b.left &&
+                    x <= b.right &&
+                    z >= b.north &&
+                    z <= b.south &&
+                    inFeature(x, z, b.f)
+            )
                 ? 0
                 : buildingLightSeed(f.id, style?.type || f.buildingType);
         const contour = ring.map((p) => new THREE.Vector2(p[0], p[1]));
@@ -483,8 +501,15 @@ export function createTerrain(world, treeCells) {
             else tiles.set(tile, [f]);
         } else {
             if (paris) skylineCells.add(skyline);
-            const batch = chunks.get(tile) || emptyBatch();
-            chunks.set(tile, batch);
+            // The sparse Paris skyline keeps only a few buildings in each
+            // streaming cell. Batch those permanent meshes in larger blocks.
+            // Tehran has more permanent buildings, so use smaller blocks
+            // there to retain tight frustum and shadow culling.
+            const blockSize = paris ? 1500 : closeBuildings ? 1000 : 500;
+            const block =
+                Math.floor(x / blockSize) + ',' + Math.floor(z / blockSize);
+            const batch = chunks.get(block) || emptyBatch();
+            chunks.set(block, batch);
             appendBuilding(f, batch);
         }
     }
@@ -502,12 +527,29 @@ export function createTerrain(world, treeCells) {
         };
         const regionalSkin = streamedMaterial(),
             localSkin = streamedMaterial();
+        // A single dense tile can exceed the frame budget on its own.
+        // Yield between buildings and publish only complete batches.
+        /** @typedef {import('./geography.js').GeoFeature[]} Features */
         /** @param {THREE.MeshLambertMaterial} skin */
-        const builder =
-            (skin) =>
-            (/** @type {import('./geography.js').GeoFeature[]} */ features) => {
-                const batch = emptyBatch();
-                for (const f of features) appendBuilding(f, batch);
+        function builder(skin) {
+            /** @type {WeakMap<Features,{batch:BuildingBatch,next:number}>} */
+            const jobs = new WeakMap();
+            return (
+                /** @type {Features} */ features,
+                /** @type {number} */ deadline
+            ) => {
+                let job = jobs.get(features);
+                if (!job) {
+                    job = { batch: emptyBatch(), next: 0 };
+                    jobs.set(features, job);
+                }
+                const { batch } = job;
+                while (job.next < features.length) {
+                    appendBuilding(features[job.next++], batch);
+                    if (job.next % 8 === 0 && performance.now() >= deadline)
+                        return;
+                }
+                jobs.delete(features);
                 const mesh = buildingMesh(batch);
                 mesh.material = skin;
                 const born = new Float32Array(
@@ -519,13 +561,19 @@ export function createTerrain(world, treeCells) {
                 );
                 return mesh;
             };
+        }
         const stream = createParisBuildingStream(tiles, builder(regionalSkin));
         const local = createParisLocalBuildings(
             world,
             landmarkSources,
-            builder(localSkin)
+            builder(localSkin),
+            Float32Array.from({ length: 257 * 257 }, (_, i) =>
+                positions.getY(i)
+            ),
+            localSkin
         );
         group.add(stream.group, local.group);
+        group.userData.disposeDistricts = local.dispose;
         const canopy = treeCells ? parisTrees(world, treeCells) : null;
         if (canopy) group.add(canopy.group);
         /** @param {{x:number,y:number,z:number}} position @param {string} quality */
@@ -534,7 +582,7 @@ export function createTerrain(world, treeCells) {
             quality,
             now = performance.now() / 1000
         ) => {
-            canopy?.update(position, quality);
+            canopy?.update(position, quality, group.userData.detailScale);
             regionalSkin.userData.buildingClock.value =
                 localSkin.userData.buildingClock.value = now;
             const detail =
@@ -546,21 +594,22 @@ export function createTerrain(world, treeCells) {
                           : 'high'
                 ];
             regionalSkin.userData.closeBuildingRange.value =
-                localSkin.userData.closeBuildingRange.value = detail;
-            const range =
-                quality === 'low' ? 720 : quality === 'high' ? 1250 : 1000;
-            localSkin.userData.regionDetailRange.value = range;
-            localSkin.userData.buildingAltitudeMix.value =
-                1 -
-                THREE.MathUtils.smoothstep(
-                    position.y - world.height(position.x, position.z),
-                    1450,
-                    1900
+                localSkin.userData.closeBuildingRange.value = detail.map(
+                    (n) => n * (group.userData.detailScale ?? 1)
                 );
+            const pixels = group.userData.focalPixels ?? 704;
+            const range =
+                (quality === 'low' ? 720 : quality === 'high' ? 1250 : 1000) *
+                Math.min(1.45, Math.max(1, Math.sqrt(pixels / 920)));
+            localSkin.userData.regionDetailRange.value = range;
             regionalSkin.userData.regionDetailRange.value =
                 quality === 'low' ? 2000 : quality === 'high' ? 4300 : 3100;
-            stream.update(position, quality);
-            local.update(position, range);
+            stream.update(
+                position,
+                quality,
+                regionalSkin.userData.regionDetailRange.value
+            );
+            local.update(position, range, pixels);
             roofDetails?.update(position, quality, now);
             landmarks.userData.updateArchitecture(position, quality);
             world.quays?.bridges.update(position, quality);
@@ -577,7 +626,7 @@ export function createTerrain(world, treeCells) {
         /** @param {{x:number,y:number,z:number}} position @param {string} quality */
         group.userData.updateNeighbourhoods = (position, quality) => {
             previous?.(position, quality);
-            canopy.update(position, quality);
+            canopy.update(position, quality, group.userData.detailScale);
             fittings?.update(position, quality);
         };
     }
@@ -597,12 +646,23 @@ export function createTerrain(world, treeCells) {
     const tehranVegetation = isMehrabad(world.data);
     // Spend the hidden trunk caps on rounded crowns in the two woodland regions.
     const canopy = regional
-        ? new THREE.SphereGeometry(0.4, 5, 3)
+        ? new THREE.SphereGeometry(0.4, 7, 4)
         : tehranVegetation || paris
           ? new THREE.SphereGeometry(0.4, 6, 4)
           : new THREE.ConeGeometry(0.4, 0.8, 6);
     if (tehranVegetation || paris || regional)
         canopy.scale(1, luxeuil ? 1.1 : 0.85, 0.9);
+    // Break up the perfect sphere without opening a seam at longitude zero.
+    const crown = canopy.attributes.position;
+    for (let i = 0; i < crown.count; i++) {
+        const x = crown.getX(i),
+            z = crown.getZ(i),
+            y = crown.getY(i);
+        const scale =
+            1 + 0.09 * Math.sin(x * 23 + y * 15) * Math.cos(z * 18 - x * 9);
+        crown.setXYZ(i, x * scale, y * scale, z * scale);
+    }
+    canopy.computeVertexNormals();
     canopy.translate(0, 0.6, 0);
     const trunk = new THREE.CylinderGeometry(0.025, 0.035, 0.6, 5, 1, regional);
     trunk.translate(0, 0.3, 0);

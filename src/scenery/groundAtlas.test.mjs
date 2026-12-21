@@ -93,3 +93,31 @@ test('dirty rectangle uploads retain a CPU mirror and recover from context loss 
         vi.unstubAllGlobals();
     }
 });
+
+test('WebGPU full and cropped uploads share the top-left canvas origin', () => {
+    const staging = {};
+    const canvas = { getContext: () => ({ drawImage: vi.fn() }) };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    try {
+        const copyExternalImageToTexture = vi.fn();
+        const texture = { width: 512, height: 512 };
+        const backend = {
+            get: () => ({ texture }),
+            device: { queue: { copyExternalImageToTexture } }
+        };
+        const atlas = createGroundAtlas(512, staging, {
+            isWebGPURenderer: true,
+            backend
+        });
+        expect(atlas.texture.flipY).toBe(false);
+        expect(atlas.upload(10, 30, 128, 64, 3)).toBe(128 * 64 * 4);
+        expect(copyExternalImageToTexture).toHaveBeenCalledWith(
+            { source: staging, origin: { x: 3, y: 3 }, flipY: false },
+            { texture, origin: { x: 10, y: 30 } },
+            [128, 64]
+        );
+        atlas.dispose();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});

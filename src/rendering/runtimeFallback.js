@@ -19,8 +19,5 @@ export function showRuntimeFallback(message) {
  */
 export function isWebGLAvailable() {
     const canvas = document.createElement('canvas');
-    return Boolean(
-        window.WebGLRenderingContext &&
-        (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
-    );
+    return Boolean(canvas.getContext('webgl2'));
 }

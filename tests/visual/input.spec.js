@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/3d-plane/?automation=1');
+    await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+        timeout: 60000
+    });
     await expect(
         page.getByRole('button', { name: 'Take control' })
     ).toBeVisible();

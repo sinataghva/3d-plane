@@ -61,6 +61,8 @@ Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or
 | Pitch up / down | **↓ / ↑** | Flight stick |
 | Rudder | **A / D** | Yaw ◀ / Yaw ▶ |
 | Switch view | **V** | Video-camera button |
+| Look around in the cockpit | Drag the view | Drag away from flight controls |
+| Centre the cockpit view | **Home** or double-click | Double-tap the view |
 | Open or close photo mode | **C** | Photo button / Return to flying |
 | Switch aircraft in Paris or Tehran | **F** | Top-right aircraft button |
 | Map | Hold **M** or select the radar | Tap the radar ([map screenshot](docs/images/regional-map.webp)) |
@@ -73,6 +75,26 @@ In chase view on a phone, the throttle and aircraft action sit on the left. The 
 ![Landscape touch controls in flight, with the throttle and smoke button on the left and the radar, stick and pedals on the right](docs/images/touch-flight.webp)
 
 **Space** toggles the Robin’s smoke, fires the Mirage cannon while held, operates the F-4’s selected weapon, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
+
+Each of the seven aircraft has its own [3D cockpit](public/cockpits/README.md). From chase view, press **V** once or tap the camera button. Drag up to inspect the controls and double-tap to face forward again. The flight instruments respond to the simulation. The smaller switches are decorative.
+
+## Flight graphics
+
+Open **Flight deck → Systems → Graphics**. Auto starts conservatively on touch devices and WebGL 2, then uses measured frame times on the current display. The menu shows which preset is active. Pick a preset to lock it, or choose Auto again to recalibrate.
+
+| Preset | Resolution cap | Local shadows | Ground detail | WebGPU effects |
+| --- | --- | --- | --- | --- |
+| Standard | 1×, 2.2 MP | 1,024 px | 1.05 km | Direct rendering |
+| High | 1.5×, 4.2 MP | 2,048 px | 1.95 km | Ambient occlusion, bloom, edge smoothing and a subtle vignette |
+| Ultra | 2×, 8.3 MP | 4,096 px on WebGPU, 2,048 px on WebGL 2 | 1.95 km | Higher-resolution occlusion with twice the samples |
+
+The game tries WebGPU on HTTPS and localhost. If initialization fails, it uses WebGL 2. Both paths use [local Blender assets](public/aircraft/README.md), sky reflections and day, sunset and night lighting. WebGL 2 retains its own terrain, cloud and water shaders. Building, street, traffic and tree coverage vary by region.
+
+[Landmark and practice models](public/scenery/README.md) include distance versions of nine landmarks and the three formation aircraft. Distance selection follows projected size, including camera zoom. The listed ground radii are nominal and vary with the view. Auto saves its measured tier separately for each mission, renderer and display size group.
+
+If WebGPU fails during flight, the game tries to resume on WebGL 2 Standard. A valid checkpoint restores the primary aircraft and F-4 range progress, including the selected loadout, remaining stores and stopped patrols. Formations restart. Active projectiles, camera locks, smoke and fire are cleared.
+
+For troubleshooting, add `&renderer=webgl` to a mission URL. Use `&quality=standard`, `&quality=high` or `&quality=ultra` to force a preset for a comparison. The [rendering reference](docs/full-reference.md#rendering-performance) lists further switches.
 
 ## After an impact
 

@@ -173,6 +173,7 @@ export function addParisBuildingDetail(material) {
 /** @param {import('three').MeshLambertMaterial} material
  * @param {'paris'|'luxeuil'|'saint-cyr'|'tehran'} region */
 export function addGroundFinish(material, region) {
+    material.userData.ground = true;
     const previous = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {

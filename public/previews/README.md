@@ -11,7 +11,7 @@ The flight menu shows a PNG card for each destination and a full-screen backgrou
 
 ## Capture the images
 
-Start the [local development server](../../README.md#run-locally) with Node.js 24. The capture scripts use Playwright Chromium and the WebP encoder `cwebp` (libwebp). From the repository root, run these commands in a second terminal, using the origin printed by Vite.
+Start the [local development server](../../README.md#run-locally) with Node.js 24. The capture scripts use Playwright Chromium with WebGPU Ultra and the WebP encoder `cwebp` (libwebp). From the repository root, run these commands in a second terminal, using the origin printed by Vite.
 
 ```sh
 export PREVIEW_ORIGIN=http://127.0.0.1:5173

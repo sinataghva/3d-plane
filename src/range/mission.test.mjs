@@ -521,3 +521,29 @@ test('Bomb follow ignores older impacts, orbits and holds the exact latest conta
     tick();
     expect(view.canFollow).toBe(false);
 });
+
+test('range checkpoint restores disabled patrols and the current objective without replaying hits', () => {
+    const scene = createMission(
+        () => 0,
+        () => {}
+    );
+    scene.step(11);
+    scene.hit(scene.targets[4]);
+    scene.step(20);
+    const checkpoint = JSON.parse(JSON.stringify(scene.checkpoint()));
+    const restored = createMission(
+        () => 0,
+        () => {
+            throw Error('unexpected announcement');
+        }
+    );
+    expect(restored.restore(checkpoint)).toBe(true);
+    expect(restored.cleared).toBe(1);
+    expect(restored.checkpoint()).toEqual(checkpoint);
+    restored.step(1);
+    scene.step(1);
+    expect(restored.checkpoint()).toEqual(scene.checkpoint());
+    expect(
+        restored.restore({ ...checkpoint, damage: [0, 0, 0, 0, 0, 0, 1] })
+    ).toBe(false);
+});

@@ -276,7 +276,7 @@ export function createWorldMap(planeState) {
     function syncSafeArea() {
         if (
             !matchMedia(
-                '(pointer: coarse), (max-width: 900px) and (max-height: 500px)'
+                '(pointer: coarse), (max-width: 500px), (max-width: 900px) and (max-height: 500px)'
             ).matches
         )
             return;

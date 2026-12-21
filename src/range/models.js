@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { storeGeometry, storeMarkings } from '../aircraft/storeGeometry.js';
 import { clipToTerrain } from '../scenery/groundDetail.js';
 import {
     TV_VIEW_RANGE,
@@ -64,32 +66,103 @@ function assembly(rgba = false) {
 }
 
 export function maverickModel() {
-    const { box, add, mesh } = assembly();
-    /** @param {number} x @param {number} r @param {number} l @param {number} color */
-    const tube = (x, r, l, color) =>
-        add(
-            new T.CylinderGeometry(r, r, l, 16),
-            color,
-            x,
+    const paint = 0xe3e4da,
+        trim = 0xb3b6ac,
+        metal = 0x60666a,
+        seal = 0x202426,
+        gold = 0xe8a631,
+        brown = 0x8c4c33;
+    const geometry = storeGeometry(
+        [
+            [-1.1, 0, seal],
+            [-1.11, 0.062, seal],
+            [-1.214, 0.099, seal],
+            [-1.216, 0.11, metal],
+            [-1.213, 0.139, metal],
+            [-1.197, 0.15, trim],
+            [-1.185, 0.152, paint],
+            [-0.929, 0.152, paint],
+            [-0.925, 0.152, metal],
+            [-0.917, 0.152, metal],
+            [-0.914, 0.152, paint],
+            [-0.812, 0.152, paint],
+            [-0.811, 0.152, brown],
+            [-0.764, 0.152, brown],
+            [-0.763, 0.152, paint],
+            [0.228, 0.152, paint],
+            [0.231, 0.152, metal],
+            [0.238, 0.152, metal],
+            [0.241, 0.152, paint],
+            [0.705, 0.152, paint],
+            [0.706, 0.152, gold],
+            [0.769, 0.152, gold],
+            [0.77, 0.152, paint],
+            [0.965, 0.152, paint],
+            [0.97, 0.15, metal],
+            [0.979, 0.15, metal],
+            [0.984, 0.152, paint],
+            [1.088, 0.152, paint],
+            [1.095, 0.154, trim],
+            [1.128, 0.154, trim],
+            [1.13, 0.154, metal],
+            [1.17, 0.151, metal],
+            [1.183, 0.143, seal],
+            [1.183, 0.132, seal],
+            [1.182, 0, seal]
+        ],
+        [
+            {
+                color: paint,
+                outline: [
+                    [-0.825, 0.143],
+                    [-0.782, 0.338],
+                    [-0.719, 0.355],
+                    [-0.581, 0.355],
+                    [0.518, 0.155],
+                    [0.52, 0.143]
+                ]
+            },
+            {
+                color: trim,
+                outline: [
+                    [-1.19, 0.144],
+                    [-1.191, 0.349],
+                    [-1.044, 0.349],
+                    [-0.854, 0.149],
+                    [-0.856, 0.144]
+                ]
+            }
+        ]
+    );
+    const model = new T.Mesh(
+        geometry,
+        new T.MeshStandardMaterial({
+            vertexColors: true,
+            map: storeMarkings('AGM-65'),
+            roughness: 0.48,
+            metalness: 0.18
+        })
+    );
+    model.name = 'AGM-65 Maverick';
+    const lens = new T.Mesh(
+        new T.SphereGeometry(
+            0.138,
+            32,
+            12,
             0,
-            0,
-            0,
+            Math.PI * 2,
             0,
             Math.PI / 2
-        );
-    tube(0, 0.162, 2.38, 0xe5e2ce);
-    tube(1.13, 0.166, 0.14, 0x555c55);
-    tube(0.86, 0.165, 0.075, 0xf6b024);
-    tube(-1.18, 0.15, 0.06, 0x333632);
-    add(new T.SphereGeometry(0.154, 12, 8), 0x223239, 1.18, 0, 0);
-    for (const s of [-1, 1]) {
-        for (const x of [-0.25, -1]) {
-            const w = x === -1 ? 0.34 : 0.78;
-            box(0xe4e1d3, x, 0, s * 0.276, w, 0.025, 0.27, 0, s * 0.35);
-            box(0xfaf3e3, x, s * 0.276, 0, w, 0.27, 0.025, 0, 0, -s * 0.35);
-        }
-    }
-    return mesh();
+        ).rotateZ(-Math.PI / 2),
+        new T.MeshStandardMaterial({
+            color: 0x142932,
+            metalness: 0.52,
+            roughness: 0.13
+        })
+    );
+    lens.position.x = 1.1825;
+    model.add(lens);
+    return model;
 }
 
 function armor() {
@@ -135,9 +208,9 @@ function shed() {
     const { box, mesh } = assembly();
     box(0xaba58e, 0, 3, 0, 33, 10, 21);
     for (const s of [-1, 1]) {
-        box(0x713e2e, 0, 9, s * 5.6, 35, 0.6, 11.9, -s * 0.22);
+        box(0x713e2e, 0, 9, s * 5.6, 35, 0.6, 11.9, s * 0.22);
         for (let i = -17; i <= 17; i += 2)
-            box(0xba6944, i, 9.33, s * 5.6, 0.26, 0.23, 11.7, -s * 0.22);
+            box(0xba6944, i, 9.33, s * 5.6, 0.26, 0.23, 11.7, s * 0.22);
         for (let i = -16; i <= 16; i += 4)
             box(0x746e5a, i, 3.8, s * 10.6, 0.32, 8, 0.35);
         box(0x333d39, s * 16.6, 3.3, 0, 0.28, 6.8, 14);
@@ -374,7 +447,7 @@ export function rangeModels(scene, mission, height, world) {
         compound = new T.Group();
     scene.add(range, compound);
     range.add(track(height, world));
-    const base = assembly();
+    const base = assembly(true);
     base.box(0xb2a58c, 0, -3, 0, 138, 6, 108);
     for (const s of [-1, 1]) {
         base.box(0xbda787, 0, 1.6, s * 54, 140, 3.8, 1.5);
@@ -416,7 +489,12 @@ export function rangeModels(scene, mission, height, world) {
         base.box(0xe7cf9f, 0, 5.2, s * 54, 13, 1, 3);
         base.box(0x58999a, 0, 0.24, s * 43, 6, 0.35, 10);
     }
-    compound.add(base.mesh());
+    const grounds = base.mesh();
+    compound.add(grounds);
+    // During normal flight, all six wings are static. Submit them and the
+    // courtyard together so entering their range doesn't compile a set of
+    // separate morph shaders. Keep the original damage meshes for impacts.
+    const intactParts = [grounds.geometry];
     compound.position.set(city.x, height(city.x, city.z) + 3, city.z);
     /** @type {{root:T.Group,whole:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>,broken:T.Mesh,t:typeof mission.targets[number],i:number,dust:T.Mesh<T.IcosahedronGeometry,T.MeshBasicMaterial>[]}[]} */
     const pieces = [];
@@ -430,9 +508,28 @@ export function rangeModels(scene, mission, height, world) {
                     ? wreckedArmor()
                     : rubble(count > 1 ? 33 : 32, t.id * 101 + i);
             root.add(whole, broken);
+            if (count === 1) {
+                const assets = scene.userData.rangeAssets;
+                const building = t.id <= 2;
+                const intact = assets?.[building ? 'shed' : 'armor']?.clone();
+                const ruin = assets?.[building ? 'rubble' : 'wreck']?.clone();
+                if (intact && ruin) {
+                    root.add(intact, ruin);
+                    root.userData.damage = animateTarget(
+                        intact,
+                        ruin,
+                        building
+                    );
+                }
+            }
             if (count > 1) {
                 compound.add(root);
                 root.position.set(((i % 3) - 1) * 36, 0, i < 3 ? -17 : 17);
+                const part = whole.geometry.clone();
+                part.morphAttributes = {};
+                part.scale(1, whole.scale.y, whole.scale.z);
+                part.translate(root.position.x, 0, root.position.z);
+                intactParts.push(part);
             } else range.add(root);
             broken.visible = false;
             const dust = [];
@@ -454,6 +551,11 @@ export function rangeModels(scene, mission, height, world) {
             pieces.push({ root, whole, broken, t, i, dust });
         }
     }
+    const intact = new T.Mesh(mergeGeometries(intactParts), grounds.material);
+    intact.name = 'City compound · intact';
+    compound.add(intact);
+    for (const part of intactParts.slice(1)) part.dispose();
+    const site = mission.targets.find((t) => t.sections > 1);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let time = 0;
     /** @param {T.Vector3} position @param {number} dt */
@@ -462,13 +564,17 @@ export function rangeModels(scene, mission, height, world) {
         range.visible =
             mission.center.distanceTo(position) <
             (tv ? TV_VIEW_RANGE + 400 : 8000);
+        // The intact skyline follows the normal camera frustum and fog.
+        // Leave the separate camera's original range limit in effect.
         compound.visible =
-            compound.position.distanceTo(position) <
-            (tv ? TV_VIEW_RANGE + 10 : 7500);
+            !tv || compound.position.distanceTo(position) < TV_VIEW_RANGE + 10;
+        intact.visible = !site?.damage;
+        grounds.visible = !intact.visible;
         time += dt;
         for (const { root, whole, broken, t, i, dust } of pieces) {
             root.visible =
-                !tv || t.position.distanceTo(position) <= TV_VIEW_RANGE;
+                (t.sections === 1 || !intact.visible) &&
+                (!tv || t.position.distanceTo(position) <= TV_VIEW_RANGE);
             const down = t.damage === t.max;
             if (whole.morphTargetInfluences) {
                 const previous = whole.morphTargetInfluences[0];
@@ -495,9 +601,16 @@ export function rangeModels(scene, mission, height, world) {
             broken.visible = down;
             root.position.copy(t.position);
             root.rotation.y = t.yaw;
+            if (root.userData.damage) {
+                whole.visible = broken.visible = false;
+                root.userData.damage(
+                    f,
+                    t.moving && !down && !reduced.matches ? time : 0
+                );
+            }
             dust.forEach((p, j) => {
                 const f = (time * 0.48 + j / 6) % 1;
-                p.visible = root.visible && whole.visible && !reduced.matches;
+                p.visible = root.visible && !down && !reduced.matches;
                 p.position
                     .set(-5 - 28 * f, 1 + 3 * f, Math.sin(j * 3))
                     .applyQuaternion(root.quaternion)
@@ -505,6 +618,49 @@ export function rangeModels(scene, mission, height, world) {
                 p.scale.setScalar(1.6 + f * 4);
                 p.material.opacity = 0.29 * (1 - f);
             });
+        }
+    };
+}
+
+/** Hinges run along the foot of each wall. All parts stay in target space.
+ * @param {T.Group} intact @param {T.Group} ruin @param {boolean} building */
+function animateTarget(intact, ruin, building) {
+    const treads = intact.getObjectByName('treads');
+    const sides = [-1, 1].map((s) => ({
+        s,
+        roof: intact.getObjectByName('roof' + s),
+        wall: intact.getObjectByName('wall' + s),
+        gable: intact.getObjectByName('gable' + s)
+    }));
+    return (/** @type {number} */ f, /** @type {number} */ travel) => {
+        const collapse = f * f;
+        intact.visible = f < (building ? 1 : 0.22);
+        ruin.visible = building ? f > 0.28 : f >= 0.22;
+        if (!building) {
+            if (treads) treads.position.x = -((travel * 6) % 0.246);
+            ruin.position.y =
+                1.35 * Math.sin(Math.max(0, (f - 0.22) / 0.78) * Math.PI);
+            return;
+        }
+        ruin.scale.y = Math.max(0.001, (f - 0.28) / 0.72);
+        for (const { s, roof, wall, gable } of sides) {
+            if (!roof || !wall || !gable) continue;
+            const a = collapse * 1.52;
+            wall.rotation.x = -s * a;
+            wall.position.set(
+                0,
+                -10.51 * Math.sin(a),
+                s * 10.51 * (1 - Math.cos(a))
+            );
+            gable.rotation.z = s * a;
+            gable.position.set(
+                s * 16.5 * (1 - Math.cos(a)),
+                -16.5 * Math.sin(a),
+                0
+            );
+            roof.rotation.x = -s * 0.39 * collapse;
+            roof.rotation.z = 0.065 * f * s;
+            roof.position.set(s * f, -10.1 * collapse, -s * 4 * collapse);
         }
     };
 }

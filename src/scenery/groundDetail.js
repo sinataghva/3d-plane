@@ -22,8 +22,8 @@ import { createWaterEffects } from '../effects/waterEffects.js';
 
 export const GROUND_DETAIL_PRESETS = {
     low: { radius: 0, tiles: 0, fine: false },
-    balanced: { radius: 850, tiles: 20, fine: false },
-    high: { radius: 1700, tiles: 48, fine: true }
+    balanced: { radius: 1050, tiles: 26, fine: false },
+    high: { radius: 1950, tiles: 58, fine: true }
 };
 // Tehran keeps a small road-only foreground on Low; no fine ground atlas,
 // surface decoration or bump maps are needed to read the local street network.
@@ -193,7 +193,16 @@ function noiseTexture(size, grass) {
         for (let x = 0; x < size; x++) {
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
             const noise = seed / 4294967296 - 0.5;
-            const v = grass ? 220 + noise * 24 : 175 + noise * 45;
+            // Seamless, irregular low-frequency variation without a checkerboard.
+            const u = (x * 2 * Math.PI) / size,
+                phase = (y * 2 * Math.PI) / size;
+            const patch =
+                Math.sin(2 * u + phase + Math.sin(3 * phase)) * 0.38 +
+                Math.sin(3 * phase - u + Math.sin(2 * u + phase)) * 0.34 +
+                Math.cos(5 * u - 4 * phase + Math.cos(3 * u)) * 0.28;
+            const v = grass
+                ? 216 + noise * 37 + patch * 7
+                : 174 + noise * 53 + patch * 6;
             const i = (y * size + x) * 4;
             data[i] = v;
             data[i + 1] = v;
@@ -797,8 +806,15 @@ export function createGroundDetail(world) {
     return {
         group,
         waterEffects,
-        /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} delta @param {number} [animationDelta] */
-        update(position, quality, delta, animationDelta = 0) {
+        /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} delta @param {number} [animationDelta] @param {number} [scale] @param {{x:number,z:number}} [velocity] */
+        update(
+            position,
+            quality,
+            delta,
+            animationDelta = 0,
+            scale = 1,
+            velocity
+        ) {
             if (disposed) return;
             waterEffects.update(animationDelta, quality);
             streets?.update(position, quality, delta);
@@ -816,8 +832,16 @@ export function createGroundDetail(world) {
                   ] ?? GROUND_DETAIL_PRESETS.high);
             if (scan <= 0 || quality !== lastQuality) {
                 wanted = [];
+                // Reject distant cells before the velocity projection and
+                // distance calculation. Include the maximum lead and cache margin.
+                const reach = (settings.radius * 1.15 + 300) * scale + TILE / 2;
                 if (settings.radius)
                     for (const [key, tile] of index) {
+                        if (
+                            Math.abs(position.x - tile.x) > reach ||
+                            Math.abs(position.z - tile.z) > reach
+                        )
+                            continue;
                         if (
                             lowRoads &&
                             !tile.strips.some((s) => s.kind === 'road') &&
@@ -840,7 +864,28 @@ export function createGroundDetail(world) {
                                 0,
                                 Math.abs(position.y - tile.y) - 60
                             );
-                        const distance = Math.hypot(dx, dz, dy);
+                        // Pull the next tiles forward in the queue, preserving the cap.
+                        const ahead = velocity
+                            ? Math.min(
+                                  300,
+                                  Math.max(
+                                      0,
+                                      ((tile.x - position.x) * velocity.x +
+                                          (tile.z - position.z) * velocity.z) /
+                                          Math.max(
+                                              1,
+                                              Math.hypot(
+                                                  tile.x - position.x,
+                                                  tile.z - position.z
+                                              )
+                                          )
+                                  )
+                              )
+                            : 0;
+                        const distance = Math.max(
+                            0,
+                            Math.hypot(dx, dz, dy) / scale - ahead
+                        );
                         if (
                             distance < settings.radius ||
                             (cache.has(key) &&
@@ -855,7 +900,13 @@ export function createGroundDetail(world) {
                         (b.distance + (index.get(b.key)?.priority || 0) * 80)
                 );
                 wanted = wanted.slice(0, settings.tiles);
-                scan = 0.25;
+                // Rescan before a fast follow camera travels half a tile.
+                scan = velocity
+                    ? Math.min(
+                          0.25,
+                          180 / Math.max(1, Math.hypot(velocity.x, velocity.z))
+                      )
+                    : 0.25;
             }
             const distances = new Map(wanted.map((t) => [t.key, t.distance]));
             let built = 0;
@@ -916,17 +967,28 @@ export function createGroundDetail(world) {
                                 : settings.fine
                                   ? grain
                                   : coarse;
-                        const bump = settings.fine ? map : null;
+                        // An active WebGPU material retains the texture binding.
+                        // Removing it while the old pass is observed can break a live downgrade.
+                        const bump =
+                            settings.fine || material.bumpMap ? map : null;
+                        material.bumpScale = settings.fine
+                            ? kind === 'grass'
+                                ? 0.006
+                                : 0.008
+                            : 0;
                         if (material.map !== map || material.bumpMap !== bump) {
                             material.map = map;
                             material.bumpMap = bump;
-                            material.bumpScale =
-                                kind === 'grass' ? 0.006 : 0.008;
                             material.needsUpdate = true;
                         }
                     }
                     material.opacity = tile.alpha * material.userData.maximum;
-                    material.depthWrite = material.opacity > 0.995;
+                    // The opaque terrain already owns the runway depth. At a
+                    // grazing angle, biased pavement depth can hide the paint
+                    // drawn immediately afterwards. Keep testing the terrain,
+                    // aircraft and structures, but never write asphalt depth.
+                    material.depthWrite =
+                        kind !== 'asphalt' && material.opacity > 0.995;
                     if (kind === 'wear' && !settings.fine) material.opacity = 0;
                 }
             }

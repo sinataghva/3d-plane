@@ -14,6 +14,55 @@ export function buildingBase(f, world) {
     if (!cache) bases.set(world, (cache = new WeakMap()));
     const saved = cache.get(f);
     if (saved !== undefined) return saved;
+    // A linear triangle reaches its maximum at a footprint vertex.
+    // Most houses fit inside one DEM triangle, so skip clipping and a
+    // second triangulation in that case. Keep the exact path for ridges.
+    const sx = world.width / 256,
+        sz = world.depth / 256;
+    const gx = (f.points[0][0] - world.minX) / sx,
+        gz = (f.points[0][1] - world.minZ) / sz;
+    const col = Math.floor(gx),
+        row = Math.floor(gz);
+    const lower = gx - col + gz - row <= 1;
+    if (
+        col >= 0 &&
+        col < 256 &&
+        row >= 0 &&
+        row < 256 &&
+        f.points.every(([x, z]) => {
+            const u = (x - world.minX) / sx - col,
+                v = (z - world.minZ) / sz - row;
+            return (
+                u >= 0 &&
+                v >= 0 &&
+                u <= 1 &&
+                v <= 1 &&
+                (lower ? u + v <= 1 : u + v >= 1)
+            );
+        })
+    ) {
+        const sample = (/** @type {number} */ dx, /** @type {number} */ dz) =>
+            Math.fround(
+                world.height(
+                    world.minX + (col + dx) * sx,
+                    world.minZ + (row + dz) * sz
+                )
+            );
+        const start = lower ? sample(0, 0) : sample(1, 1);
+        const dx = (lower ? sample(1, 0) : sample(0, 1)) - start;
+        const dz = (lower ? sample(0, 1) : sample(1, 0)) - start;
+        let highest = original;
+        for (const [x, z] of f.points) {
+            const u = (x - world.minX) / sx - col,
+                v = (z - world.minZ) / sz - row;
+            highest = Math.max(
+                highest,
+                start + (lower ? u : 1 - u) * dx + (lower ? v : 1 - v) * dz
+            );
+        }
+        cache.set(f, highest);
+        return highest;
+    }
     const rings = [f.points, ...f.holes].map((r) => r.slice(0, -1));
     const vectors = rings.map((r) =>
         r.map(([x, z]) => new THREE.Vector2(x, z))
@@ -24,8 +73,6 @@ export function buildingBase(f, world) {
     if (!(world.width > 0 && world.depth > 0)) {
         for (const [x, z] of points) base = Math.max(base, world.height(x, z));
     } else {
-        const sx = world.width / 256,
-            sz = world.depth / 256;
         for (const triangle of THREE.ShapeUtils.triangulateShape(
             vectors[0],
             vectors.slice(1)

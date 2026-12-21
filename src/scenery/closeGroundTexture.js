@@ -97,6 +97,7 @@ export function createCloseGroundTexture(
         null;
 
     if (region) {
+        material.userData.close = uniforms;
         const previous = material.onBeforeCompile;
         const key = material.customProgramCacheKey();
         material.onBeforeCompile = (shader, render) => {

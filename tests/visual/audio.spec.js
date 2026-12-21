@@ -168,26 +168,24 @@ for (const mission of ['luxeuil', 'tehran'])
             const samples = await page.evaluate(async () => {
                 const ctx = new OfflineAudioContext(1, 1, 44100);
                 return Promise.all(
-                    ['propeller.wav', 'jet.wav', 'gunfire.wav'].map(
-                        async (name) => {
-                            const response = await fetch(
-                                `/3d-plane/audio/${name}`
-                            );
-                            const buffer = await ctx.decodeAudioData(
-                                await response.arrayBuffer()
-                            );
-                            return {
-                                name,
-                                duration: buffer.duration,
-                                peak: buffer
-                                    .getChannelData(0)
-                                    .reduce(
-                                        (m, v) => Math.max(m, Math.abs(v)),
-                                        0
-                                    )
-                            };
-                        }
-                    )
+                    [
+                        'propeller.wav',
+                        'jet.wav',
+                        'gunfire.wav',
+                        'cannon.wav'
+                    ].map(async (name) => {
+                        const response = await fetch(`/3d-plane/audio/${name}`);
+                        const buffer = await ctx.decodeAudioData(
+                            await response.arrayBuffer()
+                        );
+                        return {
+                            name,
+                            duration: buffer.duration,
+                            peak: buffer
+                                .getChannelData(0)
+                                .reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+                        };
+                    })
                 );
             });
             for (const sample of samples) {
@@ -306,7 +304,7 @@ test('foreground effects remain audible at full engine power without clipping', 
         window.state.thrust = 1;
         window.state.enginePower = 1;
     });
-    const loaded = page.waitForResponse('**/audio/gunfire.wav');
+    const loaded = page.waitForResponse('**/audio/cannon.wav');
     await page.getByRole('button').click();
     await loaded;
     const readings = await page.evaluate(async () => {

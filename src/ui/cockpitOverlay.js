@@ -67,7 +67,7 @@ export function createCockpitOverlay() {
                 planeState.aircraft === 'cessna'
             );
 
-            if (!isCockpit) return;
+            if (!isCockpit || overlay.dataset.interior) return;
             if (inPhantom) {
                 phantom ??= createPhantomPanel(overlay);
                 phantom(planeState, picture);

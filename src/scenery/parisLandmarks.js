@@ -1264,6 +1264,7 @@ export function createParisLandmarks(world) {
         const material = l.id === 'sacre' ? whiteStone : paint;
         const mesh = new THREE.Mesh(geometry(l, world), material);
         mesh.name = l.name;
+        mesh.userData.landmark = l.id;
         mesh.rotation.y = l.yaw;
         mesh.position.set(l.x, world.height(l.x, l.z), l.z);
         mesh.castShadow = mesh.receiveShadow = true;

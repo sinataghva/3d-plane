@@ -1,3 +1,4 @@
+import { createInterior } from './aircraft/interior.js';
 import { createImpacts, BOMB_LIFETIME } from './effects/impacts.js';
 import { impactMotion } from './flight/impact.js';
 import { createCrashView } from './rendering/crashView.js';
@@ -37,11 +38,13 @@ import {
 } from './map/destination.js';
 
 import { createMirage, updateMirage } from './aircraft/mirage.js';
+import { orderJetPlumes } from './aircraft/jetAfterburner.js';
 import { createJetControls } from './flight/jetControls.js';
 import { createGeography, setGeography } from './scenery/geography.js';
 import { createTerrain } from './scenery/terrain.js';
 import { createTehranHorizon } from './scenery/tehranHorizon.js';
 import { tehranLandmarks } from './scenery/tehranLandmarks.js';
+import { focalPixels, detailScale } from './scenery/projectedDetail.js';
 import { updateRegionDetail } from './scenery/regionDetail.js';
 import { createWorldMap } from './map/worldMap.js';
 import {
@@ -51,6 +54,7 @@ import {
 } from './ui/experience.js';
 
 import { createSimulationClock } from './flight/simulationClock.js';
+import { bindDeviceRecovery } from './rendering/backend.js';
 import { createFlightRecovery } from './flight/recovery.js';
 import {
     createFlightAutomation,
@@ -64,6 +68,8 @@ import {
     updateAirplaneCockpitVisibility,
     updateAirplaneControlSurfaces
 } from './aircraft/airplane.js';
+import { primeWater } from './effects/waterEffects.js';
+import { aircraftReflection } from './effects/aircraftReflection.js';
 import { addClouds } from './effects/clouds.js';
 import { createCameraModeToggle, updateCamera } from './rendering/camera.js';
 import { createCockpitOverlay } from './ui/cockpitOverlay.js';
@@ -115,9 +121,13 @@ window.addEventListener('unhandledrejection', (event) => {
  * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading */
 export async function startApp(mission, sceneryLoading) {
     let loadingFinished = false;
+    /** @type {(()=>void)|undefined} */
+    let releaseWarmup;
     const finishLoading = () => {
         if (loadingFinished) return;
         loadingFinished = true;
+        releaseWarmup?.();
+        releaseWarmup = undefined;
         sceneryLoading?.dispose();
         finishLaunchSound();
         clearLoading = () => {};
@@ -134,8 +144,11 @@ export async function startApp(mission, sceneryLoading) {
     const crashOverlayElement = crashOverlay;
 
     const displayEngines =
-        mission.id === 'paris' ? ['alpha-jet', 'atlas-turboprop'] :
-        mission.id === 'tehran' ? ['f5'] : [];
+        mission.id === 'paris'
+            ? ['alpha-jet', 'atlas-turboprop']
+            : mission.id === 'tehran'
+              ? ['f5']
+              : [];
     const [formationEngine] = displayEngines;
     const flightAudio = createFlightAudio(displayEngines);
 
@@ -234,7 +247,7 @@ export async function startApp(mission, sceneryLoading) {
               : undefined
     );
     setGeography(world);
-    const { scene, camera, renderer, controls } = createScene({
+    const { scene, camera, renderer, controls } = await createScene({
         container,
         region: mission.id,
         groundHeight: world.height
@@ -253,7 +266,9 @@ export async function startApp(mission, sceneryLoading) {
                 ? createMirage()
                 : createAirplane();
     if (import.meta.env.DEV) {
-        const fov = Number(new URLSearchParams(location.search).get('chaseFov'));
+        const fov = Number(
+            new URLSearchParams(location.search).get('chaseFov')
+        );
         if (fov === 65 || fov === 75) airplane.userData.chaseFov = fov;
     }
     const planeState = createPlaneState(mission.aircraft);
@@ -261,8 +276,14 @@ export async function startApp(mission, sceneryLoading) {
     const flightRecovery = createFlightRecovery(planeState, world, mission.id);
     clearRecovery = flightRecovery.clear;
     flightRecovery.restore();
+    bindDeviceRecovery(scene, planeState, world, mission.id);
     syncPlaneMesh({ airplane, propeller, planeState });
     scene.add(airplane);
+    const flame = airplane.userData.jetParts?.flame;
+    if (flame) {
+        scene.onBeforeRender = (_renderer, _scene, view) =>
+            orderJetPlumes(flame, view);
+    }
 
     const restoreRandom = visualScenario ? useSeededRandom(12345) : null;
     const roadStructures = createRoadStructures(world);
@@ -300,14 +321,36 @@ export async function startApp(mission, sceneryLoading) {
     if (trains) scene.add(trains.mesh);
     // A longer near plane preserves facade depth precision in the chase view.
     const originalNear = camera.near;
-    function parisClip(chase = false) {
-        if (mission.id !== 'paris') return;
-        const near = chase ? 2 : originalNear;
+    function flightClip(/** @type {string} */ mode) {
+        if (mission.id !== 'paris' && mission.id !== 'tehran') return;
+        // Reserve precision for Tehran's road decks at altitude. Keep the
+        // short clip plane for the cockpit, weapon view and close inspection.
+        const external =
+            mode === 'chase' ||
+            (mode === 'orbit' &&
+                !photoMode.active &&
+                controls.getDistance() >= 20);
+        const near = external
+            ? mission.id === 'tehran'
+                ? 3
+                : 2
+            : originalNear;
         if (camera.near === near) return;
         camera.near = near;
         camera.updateProjectionMatrix();
     }
     const groundDetail = createGroundDetail(world);
+    const reflection = scene.userData.gpu
+        ? aircraftReflection(scene, renderer, camera, airplane, world)
+        : null;
+    if (reflection) {
+        Object.assign(groundDetail.waterEffects.uniforms, {
+            reflection: reflection.uniforms
+        });
+        scene.userData.updateReflection = reflection.update;
+        if (!world.quays)
+            releaseWarmup = primeWater(scene, groundDetail.waterEffects);
+    }
     if (world.quays) {
         const river = airbase.getObjectByName('Seine');
         if (river instanceof THREE.Mesh)
@@ -335,6 +378,39 @@ export async function startApp(mission, sceneryLoading) {
               })
             : null;
 
+    if (!scene.userData.legacy) {
+        const { loadFleet, lightHangar } = await import('./aircraft/fleet.js');
+        /** @type {[string,import('three').Object3D[]][]} */
+        const fleet = [
+            [
+                mission.aircraft === 'cessna' ? 'robin' : mission.aircraft,
+                [airplane]
+            ]
+        ];
+        if (atlasDisplay) fleet.push(['atlas', [atlasDisplay.root]]);
+        if (goldenCrown)
+            fleet.push([
+                mission.id === 'paris' ? 'alpha' : 'f5',
+                goldenCrown.jets.map(({ jet }) => jet)
+            ]);
+        const settings = new URLSearchParams(location.search);
+        await Promise.all([
+            settings.get('models') !== 'original' &&
+                Promise.all([
+                    import('./scenery/sceneAssets.js'),
+                    loadFleet(scene, fleet)
+                ]).then(([{ loadScenery }]) =>
+                    loadScenery(
+                        scene,
+                        camera,
+                        renderer.domElement,
+                        mission.id === 'tehran',
+                        fleet
+                    )
+                ),
+            settings.get('lighting') !== 'original' && lightHangar(scene)
+        ]);
+    }
     const clouds = addClouds(scene);
     scene.add(createRunwayLights(world));
     scene.userData.setTimeOfDay(scene.userData.timeOfDay);
@@ -377,6 +453,7 @@ export async function startApp(mission, sceneryLoading) {
     const machEffect = isJet(mission.aircraft)
         ? createMachEffect(airplane)
         : null;
+    reflection?.prepare();
     if (sceneryLoading) await sceneryLoading.paint('Preparing your flight…');
 
     const keyboard = createKeyboardState(mission.aircraft);
@@ -385,6 +462,7 @@ export async function startApp(mission, sceneryLoading) {
     const cameraShortcut = createCameraShortcut(cameraMode);
     const hud = createHud();
     const cockpitOverlay = createCockpitOverlay();
+    const interior = createInterior(scene, camera, renderer.domElement);
     const destinationBeacon = createDestinationBeacon(scene);
     const miniMap = createMiniMap();
     const worldMap = createWorldMap(planeState);
@@ -394,8 +472,13 @@ export async function startApp(mission, sceneryLoading) {
         simulationClock.reset()
     );
     const timer = new THREE.Timer();
+    const previousFollow = new THREE.Vector3();
+    const streamVelocity = new THREE.Vector3();
+    let wasFollowing = false;
     timer.connect(document);
     disposeFlight = () => {
+        interior.dispose();
+        scene.userData.releaseDetails?.();
         crashView.dispose();
         impacts.dispose();
         goldenPlayable?.dispose();
@@ -408,6 +491,8 @@ export async function startApp(mission, sceneryLoading) {
         trains?.dispose();
         roadTraffic.dispose();
         roadStructures.dispose();
+        airbase.userData.disposeDistricts?.();
+        reflection?.dispose();
         groundDetail.dispose();
         groundTexture.dispose();
         destinationBeacon.dispose();
@@ -444,8 +529,10 @@ export async function startApp(mission, sceneryLoading) {
         for (const texture of textures) texture.dispose();
         for (const material of materials) material.dispose();
         for (const geometry of geometries) geometry.dispose();
+        scene.userData.detach?.();
+        scene.environment?.dispose();
         renderer.dispose();
-        renderer.forceContextLoss();
+        renderer.forceContextLoss?.();
     };
     let motion = impactMotion(planeState);
     let displayMotion = motion;
@@ -578,7 +665,10 @@ export async function startApp(mission, sceneryLoading) {
         flightAudio.trackAircraft({
             object: engine,
             engine: 'atlas-turboprop',
-            power: () => atlasDisplay?.pilot.mode === 'player' ? (atlasDisplay.pilot.flight.enginePower ?? 0.4) : 1,
+            power: () =>
+                atlasDisplay?.pilot.mode === 'player'
+                    ? (atlasDisplay.pilot.flight.enginePower ?? 0.4)
+                    : 1,
             audible: () => true
         });
     }
@@ -694,7 +784,7 @@ export async function startApp(mission, sceneryLoading) {
             propeller,
             isCockpit: cameraMode.getMode() === 'cockpit'
         });
-        parisClip(cameraMode.getMode() === 'chase');
+        flightClip(cameraMode.getMode());
         updateCamera({ camera, controls, airplane, cameraMode });
         updateMirage(airplane, planeState, keyboard, 0);
         if (visualScenario.showCrash) {
@@ -1084,6 +1174,15 @@ export async function startApp(mission, sceneryLoading) {
         const viewedState = goldenPlayable?.active
             ? goldenPlayable.flight
             : planeState;
+        if (cameraMode.getMode() === 'cockpit' && !crashView.model) {
+            await interior.prepare(viewedState);
+            interior.position(
+                true,
+                viewedState,
+                goldenPlayable?.active ? goldenPlayable.proxy : airplane,
+                0
+            );
+        }
         cockpitOverlay.update({ planeState: viewedState, cameraMode });
         miniMap.update({ planeState });
         warningBanner.update({
@@ -1172,7 +1271,7 @@ export async function startApp(mission, sceneryLoading) {
         }
         goldenCrown?.prepareCamera(camera);
         impacts.render(camera, crashView.event);
-        renderer.render(scene, camera);
+        interior.render(viewedState, keyboard, null);
         finishLoading();
         if (import.meta.env.DEV)
             document.documentElement.dataset.sceneryStats = JSON.stringify({
@@ -1345,9 +1444,11 @@ export async function startApp(mission, sceneryLoading) {
             .at(0);
         Object.assign(window, {
             trafficBenchmark: {
-                renderer: renderer
-                    .getContext()
-                    .getParameter(renderer.getContext().RENDERER),
+                renderer: scene.userData.gpu
+                    ? 'WebGPU'
+                    : renderer
+                          .getContext()
+                          .getParameter(renderer.getContext().RENDERER),
                 run(/** @type {number} */ count, frames = 90, travel = 0) {
                     if (!route) throw new Error('No traffic benchmark road');
                     return new Promise((resolve) => {
@@ -1445,6 +1546,11 @@ export async function startApp(mission, sceneryLoading) {
         }
         requestAnimationFrame(animate);
         timer.update(timestamp);
+        if (!experience.paused && !photoMode.active && !automation?.active)
+            scene.userData.measure(
+                timer.getDelta() * 1000,
+                planeState.isAirborne
+            );
         if (
             automation?.active &&
             !document.hidden &&
@@ -1478,7 +1584,7 @@ export async function startApp(mission, sceneryLoading) {
             !goldenPlayable?.active && mode === 'cockpit'
         );
         machEffect?.render(mode === 'cockpit', planeState.isCrashed);
-        parisClip(mode === 'chase');
+        flightClip(mode);
         const modeChanged = mode !== lastCameraMode;
         lastCameraMode = mode;
         if (modeChanged && goldenPlayable?.active && !photoMode.active) {
@@ -1566,6 +1672,16 @@ export async function startApp(mission, sceneryLoading) {
                 cameraMode,
                 delta: timer.getDelta()
             });
+        interior.position(
+            mode === 'cockpit' &&
+                !photoMode.active &&
+                !range?.following &&
+                !crashView.model &&
+                !goldenReview?.active,
+            viewedState,
+            goldenPlayable?.active ? goldenPlayable.proxy : airplane,
+            timer.getDelta()
+        );
         if (range) controls.enabled = mode !== 'maverick' && !range.following;
         if (trafficBench) trafficBench.position();
         const specialView = range?.render(
@@ -1673,13 +1789,44 @@ export async function startApp(mission, sceneryLoading) {
             visualScenario || experience.paused ? 0 : timer.getDelta(),
             camera
         );
+        const pixels = focalPixels(camera, renderer.domElement);
+        const detailFactor = detailScale(pixels);
+        airbase.userData.focalPixels = pixels;
+        airbase.userData.detailScale = detailFactor;
+        // A chase camera can move kilometres per second independently of
+        // the pilot. Use measured motion and ignore entry and camera cuts.
+        if (followPosition) {
+            const dt = timer.getDelta();
+            if (
+                wasFollowing &&
+                dt > 0 &&
+                previousFollow.distanceToSquared(followPosition) <
+                    (4000 * dt) ** 2
+            )
+                streamVelocity
+                    .subVectors(followPosition, previousFollow)
+                    .divideScalar(dt);
+            else streamVelocity.setScalar(0);
+            previousFollow.copy(followPosition);
+        } else {
+            streamVelocity
+                .set(
+                    Math.cos(viewedState.yawAngle),
+                    0,
+                    -Math.sin(viewedState.yawAngle)
+                )
+                .multiplyScalar(viewedState.speed * 60);
+        }
+        wasFollowing = !!followPosition;
         groundDetail.update(
             detailPosition,
             scene.userData.quality,
             Math.min(timer.getDelta(), 0.1),
             visualScenario || experience.paused || document.hidden
                 ? 0
-                : Math.min(timer.getDelta(), 0.1)
+                : Math.min(timer.getDelta(), 0.1),
+            detailFactor,
+            streamVelocity
         );
         destinationBeacon.update(
             camera,
@@ -1718,17 +1865,17 @@ export async function startApp(mission, sceneryLoading) {
         const trafficMs = performance.now() - trafficStarted;
         goldenCrown?.prepareCamera(camera);
         impacts.render(camera, crashView.event);
-        cockpitOverlay.update({
-            planeState: viewedState,
-            cameraMode,
-            picture:
-                mode === 'cockpit' && !crashView.model && !goldenPlayable?.active
-                    ? range?.cockpitPicture(renderer)
-                    : null
-        });
+        const picture =
+            mode === 'cockpit' &&
+            !crashView.model &&
+            !goldenPlayable?.active &&
+            !specialView
+                ? (range?.cockpitPicture(renderer) ?? null)
+                : null;
+        cockpitOverlay.update({ planeState: viewedState, cameraMode, picture });
         if (range && mode === 'maverick' && !range.following)
             range.tv.render(renderer, scene, camera);
-        else renderer.render(scene, camera);
+        else interior.render(viewedState, keyboard, picture);
         finishLoading();
         fpsCounter.update(timestamp);
         if (trafficBench) trafficBench.sample(timestamp, trafficMs);

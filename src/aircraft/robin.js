@@ -306,7 +306,9 @@ function addTitles(airplane) {
         g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(indices);
-        airplane.add(new THREE.Mesh(g, material));
+        const title = new THREE.Mesh(g, material);
+        title.userData.originalSkin = true;
+        airplane.add(title);
     }
 }
 
@@ -553,6 +555,8 @@ export function createRobin(parked = false) {
         );
     const solid = body.finish('Airframe');
     airplane.add(solid);
+    airplane.userData.propeller = propeller;
+    solid.userData.originalSkin = pane.userData.originalSkin = true;
     airplane.userData.controlSurfaces = moving;
     if (!parked) {
         const interior = exhibitBuilder();
@@ -594,9 +598,12 @@ export function createRobin(parked = false) {
             alloy
         );
         interior.oval([0.3, 0.99, -0.29], [0.036, 0.06, 0.027], rubber);
-        airplane.add(interior.finish('Four-seat cabin'));
+        const cabin = interior.finish('Four-seat cabin');
+        cabin.userData.originalSkin = true;
+        airplane.add(cabin);
         const panel = new THREE.Group();
         airplane.add(panel);
+        airplane.userData.instrumentPanel = panel;
         airplane.userData.updatePanel = createRobinPanel(panel);
         addTitles(airplane);
         const pilot = exhibitBuilder();
@@ -619,6 +626,7 @@ export function createRobin(parked = false) {
             );
         }
         const occupant = pilot.finish('Pilot');
+        occupant.userData.originalSkin = true;
         airplane.add(occupant);
         airplane.userData.pilot = occupant;
         const disc = new THREE.Mesh(
@@ -632,6 +640,7 @@ export function createRobin(parked = false) {
             })
         );
         disc.rotation.y = Math.PI / 2;
+        disc.renderOrder = 3;
         disc.position.copy(propeller.position);
         disc.visible = false;
         airplane.add(disc);

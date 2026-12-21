@@ -43,3 +43,38 @@ it('keeps wind and camera-depth batches synchronized', () => {
     expect(mesh.material.transparent).toBe(true);
     expect(mesh.material.depthWrite).toBe(false);
 });
+
+it('keeps WebGPU cloud vertices stable across depth bands during a fly-through', () => {
+    const scene = new THREE.Scene();
+    scene.userData.gpu = true;
+    const clouds = addClouds(scene, new THREE.Texture());
+    const camera = new THREE.PerspectiveCamera(65, 2, 3, 30000);
+    const meshes = scene.children[0].children;
+    let previous;
+    for (let frame = 220; frame <= 231; frame++) {
+        camera.position.set(-5250 + frame * 3, 710, -2140);
+        camera.rotation.set(
+            0.02,
+            -Math.PI / 2 + 0.02 * Math.sin(frame / 70),
+            0.08 * Math.sin(frame / 40),
+            'YXZ'
+        );
+        clouds.update(1 / 60, camera);
+        const ids = new Set();
+        for (const mesh of meshes) {
+            if (!(mesh instanceof THREE.Mesh))
+                throw Error('Expected indexed clouds');
+            const { index, drawRange, attributes } = mesh.geometry;
+            expect(mesh.visible).toBe(drawRange.count > 0);
+            expect(attributes.position.version).toBe(0);
+            expect(drawRange.count % 6).toBe(0);
+            for (let i = 0; i < drawRange.count; i += 6) ids.add(index.getX(i));
+        }
+        expect(ids.size).toBeGreaterThan(300);
+        if (previous)
+            expect(
+                [...previous].filter((id) => !ids.has(id)).length
+            ).toBeLessThan(12);
+        previous = ids;
+    }
+});

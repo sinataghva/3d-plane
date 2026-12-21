@@ -1,7 +1,13 @@
-import { createAtmosphere, shadowRadius } from './atmosphere.js';
+import {
+    createAtmosphere,
+    shadowRadius,
+    shadowSoftness
+} from './atmosphere.js';
 import { TIME_OF_DAY, timeOfDay } from './timeOfDay.js';
 import * as THREE from 'three';
 import { getRenderQuality } from './renderQuality.js';
+import { flightQuality } from './flightQuality.js';
+import { flightBackend } from './backend.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /**
@@ -56,9 +62,9 @@ function createSunSprite() {
 
 /**
  * @param {{ container: HTMLElement, region: string, groundHeight: (x:number,z:number)=>number }} args
- * @returns {SceneContext}
+ * @returns {Promise<SceneContext>}
  */
-export function createScene({ container, region, groundHeight }) {
+export async function createScene({ container, region, groundHeight }) {
     const scene = new THREE.Scene();
     const atmosphere = createAtmosphere(region);
     scene.add(atmosphere.sky);
@@ -74,9 +80,15 @@ export function createScene({ container, region, groundHeight }) {
     );
     camera.position.set(10, 5, -120);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const { renderer, gpu, legacy } = await flightBackend(() => {
+        scene.userData.beforeRestart?.();
+    });
+    const originalLight =
+        legacy ||
+        new URLSearchParams(location.search).get('lighting') === 'original';
+    Object.assign(scene.userData, { gpu, legacy });
+    renderer.domElement.dataset.backend = gpu ? 'webgpu' : 'webgl2';
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -84,6 +96,20 @@ export function createScene({ container, region, groundHeight }) {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(renderer.domElement);
 
+    const fx =
+        gpu && new URLSearchParams(location.search).get('effects') !== 'off'
+            ? (await import('./flightEffects.js')).flightEffects(
+                  renderer,
+                  scene,
+                  camera
+              )
+            : null;
+    scene.userData.draw = () => {
+        scene.userData.prepareDetails?.();
+        scene.userData.updateReflection?.();
+        if (fx && scene.userData.tier !== 'standard') fx.render();
+        else renderer.render(scene, camera);
+    };
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
@@ -93,7 +119,7 @@ export function createScene({ container, region, groundHeight }) {
     const hemisphereLight = new THREE.HemisphereLight(0xcfe8ff, 0x496238, 1.15);
     scene.add(hemisphereLight);
 
-    const directionalLight = new THREE.DirectionalLight(0xfff2c7, 1.75);
+    let directionalLight = new THREE.DirectionalLight(0xfff2c7, 1.75);
     directionalLight.position.set(70, 110, -80);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.width = 2048;
@@ -114,9 +140,8 @@ export function createScene({ container, region, groundHeight }) {
         /** @type {THREE.Vector3} */ position,
         /** @type {THREE.Vector3} */ cameraPosition = camera.position
     ) => {
-        const radius = shadowRadius(
-            position.y - groundHeight(position.x, position.z)
-        );
+        const altitude = position.y - groundHeight(position.x, position.z);
+        const radius = shadowRadius(altitude);
         const shadow = directionalLight.shadow;
         const lens = shadow.camera;
         const scale = radius / 140;
@@ -127,10 +152,17 @@ export function createScene({ container, region, groundHeight }) {
             lens.updateProjectionMatrix();
             shadow.normalBias = 0.18 * scale;
         }
+        const anchor = directionalLight.target.position.copy(position);
+        const texel = (2 * radius) / shadow.mapSize.width;
+        shadow.radius = shadowSoftness(altitude, texel);
+        shadow.intensity =
+            1 - 0.26 * THREE.MathUtils.smoothstep(altitude, 4, 180);
+        if (!originalLight) {
+            anchor.divideScalar(texel).round().multiplyScalar(texel);
+        }
         directionalLight.position
-            .copy(position)
+            .copy(anchor)
             .addScaledVector(sunOffset, scale);
-        directionalLight.target.position.copy(position);
         // The sprite represents the distant sky, so translation cannot change
         // its bearing or apparent size. Keep the light's shadow anchor separate.
         sunSprite.position.copy(cameraPosition).add(sunDirection);
@@ -158,6 +190,25 @@ export function createScene({ container, region, groundHeight }) {
         sunSprite.position.copy(camera.position).add(sunDirection);
         sunSprite.material.color.setHex(mode === 'day' ? 0xffffff : preset.sun);
         renderer.toneMappingExposure = preset.exposure;
+        if (!originalLight) {
+            const day = mode === 'day';
+            scene.environmentIntensity = day
+                ? 0.76
+                : mode === 'sunset'
+                  ? 0.39
+                  : 0.085;
+            scene.environmentRotation.y = day ? -0.6 : 1.55;
+            hemisphereLight.intensity = day
+                ? 1.02
+                : preset.ambient * (mode === 'sunset' ? 0.88 : 0.93);
+            directionalLight.intensity = day ? 3.06 : preset.intensity * 1.18;
+            if (day) {
+                directionalLight.color.setHex(0xffe6c6);
+                sunOffset.set(-58, 90, 54);
+                sunDirection.copy(sunOffset).normalize().multiplyScalar(10000);
+                renderer.toneMappingExposure = 0.98;
+            }
+        }
         scene.userData.timeOfDay = mode;
         scene.traverse((object) => {
             if (
@@ -198,11 +249,11 @@ export function createScene({ container, region, groundHeight }) {
         /* Optional persistence. */
     }
     const params = new URLSearchParams(location.search);
-    if (params.has('visual')) selectedTime = timeOfDay(params.get('time'));
+    if (params.has('visual') || params.has('time'))
+        selectedTime = timeOfDay(params.get('time'));
     scene.userData.setTimeOfDay(selectedTime);
-    if (timeSelect instanceof HTMLSelectElement) {
-        timeSelect.value = selectedTime;
-        timeSelect.addEventListener('change', () => {
+    const changeTime = () => {
+        if (timeSelect instanceof HTMLSelectElement) {
             const mode = timeOfDay(timeSelect.value);
             scene.userData.setTimeOfDay(mode);
             try {
@@ -210,28 +261,65 @@ export function createScene({ container, region, groundHeight }) {
             } catch {
                 /* Optional persistence. */
             }
-        });
+        }
+    };
+    if (timeSelect instanceof HTMLSelectElement) {
+        timeSelect.value = selectedTime;
+        timeSelect.addEventListener('change', changeTime);
     }
 
     const qualitySelect = document.getElementById('graphics-quality');
-    // A phone's 2x framebuffer and 2048px shadow map consume substantial GPU
-    // memory, which can cause iOS to discard the standalone web process.
-    let quality = matchMedia('(pointer: coarse) and (max-width: 900px)').matches
-        ? 'balanced'
-        : 'high';
-    try {
-        const saved = localStorage.getItem('plane-graphics-quality');
-        if (saved && ['low', 'balanced', 'high'].includes(saved))
-            quality = saved;
-    } catch {
-        /* Storage may be disabled. */
-    }
-    // Keep screenshot fixtures independent of a user's persisted graphics setting.
-    if (new URLSearchParams(location.search).has('visual')) quality = 'high';
+    const automatic = flightQuality(gpu);
     const applyQuality = () => {
+        const tier = automatic.current();
+        const quality =
+            tier === 'ultra' || (legacy && tier === 'high')
+                ? 'high'
+                : tier === 'high'
+                  ? 'balanced'
+                  : 'low';
         const settings = getRenderQuality(quality, window.devicePixelRatio);
-        scene.userData.quality = quality;
-        renderer.setPixelRatio(settings.pixelRatio);
+        if (!legacy) {
+            settings.shadows = true;
+            settings.shadowSize =
+                tier === 'ultra' && gpu
+                    ? 4096
+                    : tier === 'standard'
+                      ? 1024
+                      : 2048;
+        }
+        scene.userData.quality = legacy
+            ? quality
+            : tier === 'standard'
+              ? 'balanced'
+              : 'high';
+        scene.userData.tier = tier;
+        renderer.domElement.dataset.quality = tier;
+        renderer.setPixelRatio(
+            Math.min(
+                settings.pixelRatio,
+                Math.sqrt(
+                    (tier === 'ultra'
+                        ? 8300000
+                        : tier === 'high'
+                          ? 4200000
+                          : 2200000) /
+                        (window.innerWidth * window.innerHeight)
+                )
+            )
+        );
+        if (qualitySelect instanceof HTMLSelectElement) {
+            qualitySelect.value = automatic.choice();
+            qualitySelect.options[0].textContent =
+                automatic.choice() === 'auto'
+                    ? 'Auto (' + tier[0].toUpperCase() + tier.slice(1) + ')'
+                    : 'Auto';
+            qualitySelect.title =
+                (gpu ? 'WebGPU' : 'WebGL 2') +
+                ' · ' +
+                settings.shadowSize +
+                ' px shadows';
+        }
         if (renderer.shadowMap.enabled !== settings.shadows) {
             renderer.shadowMap.enabled = settings.shadows;
             scene.traverse((object) => {
@@ -243,8 +331,18 @@ export function createScene({ container, region, groundHeight }) {
             });
         }
         if (directionalLight.shadow.mapSize.width !== settings.shadowSize) {
-            directionalLight.shadow.map?.dispose();
-            directionalLight.shadow.map = null;
+            // WebGPU bind groups keep references to their light's depth
+            // texture. Give a new shadow size a fresh light and render target.
+            if (gpu && directionalLight.shadow.map) {
+                const previous = directionalLight;
+                directionalLight = previous.clone();
+                scene.remove(previous, previous.target);
+                scene.add(directionalLight, directionalLight.target);
+                previous.dispose();
+            } else if (!gpu) {
+                directionalLight.shadow.map?.dispose();
+                directionalLight.shadow.map = null;
+            }
             directionalLight.shadow.mapSize.set(
                 settings.shadowSize,
                 settings.shadowSize
@@ -252,20 +350,16 @@ export function createScene({ container, region, groundHeight }) {
         }
         renderer.shadowMap.needsUpdate = true;
     };
-    applyQuality();
-    if (qualitySelect instanceof HTMLSelectElement) {
-        qualitySelect.value = quality;
-        qualitySelect.addEventListener('change', () => {
-            quality = qualitySelect.value;
+    scene.userData.measure = (/** @type {number} */ ms, airborne = false) => {
+        if (automatic.sample(ms, airborne)) applyQuality();
+    };
+    const change = () => {
+        if (qualitySelect instanceof HTMLSelectElement) {
+            automatic.change(qualitySelect.value);
             applyQuality();
-            try {
-                localStorage.setItem('plane-graphics-quality', quality);
-            } catch {
-                /* Optional persistence. */
-            }
-        });
-    }
-
+        }
+    };
+    qualitySelect?.addEventListener('change', change);
     const resize = () => {
         applyQuality();
         const rect = renderer.domElement.parentElement?.getBoundingClientRect();
@@ -278,6 +372,14 @@ export function createScene({ container, region, groundHeight }) {
     window.addEventListener('resize', resize);
     window.visualViewport?.addEventListener('resize', resize);
     window.addEventListener('pageshow', resize);
+    scene.userData.detach = () => {
+        fx?.dispose();
+        timeSelect?.removeEventListener('change', changeTime);
+        qualitySelect?.removeEventListener('change', change);
+        window.removeEventListener('resize', resize);
+        window.visualViewport?.removeEventListener('resize', resize);
+        window.removeEventListener('pageshow', resize);
+    };
     resize();
 
     return { scene, camera, renderer, controls };

@@ -6,11 +6,11 @@
             name="viewport"
             content="width=device-width, initial-scale=1.0, viewport-fit=cover"
         />
-        <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
-        <link rel="icon" type="image/svg+xml" href="%BASE_URL%icons/icon.svg" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
         <link
             rel="apple-touch-icon"
-            href="%BASE_URL%icons/apple-touch-icon.png"
+            href="/icons/apple-touch-icon.png"
         />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="Open Skies" />
@@ -216,9 +216,10 @@
         <div class="graphics-settings">
             <label for="graphics-quality">Graphics</label>
             <select id="graphics-quality">
-                <option value="low">Low</option>
-                <option value="balanced">Balanced</option>
-                <option value="high" selected>High</option>
+                <option value="auto" selected>Auto</option>
+                <option value="standard">Standard</option>
+                <option value="high">High</option>
+                <option value="ultra">Ultra</option>
             </select>
         </div>
         <div class="time-settings">
@@ -331,8 +332,8 @@
                     The 3D scene could not be started.
                 </p>
                 <p>
-                    Try refreshing the page or using a browser with WebGL
-                    enabled.
+                    Try refreshing the page or using a browser with WebGPU
+                    or WebGL 2 enabled.
                 </p>
             </div>
         </div>

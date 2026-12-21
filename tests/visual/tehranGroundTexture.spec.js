@@ -110,9 +110,11 @@ for (const mobile of [false, true])
             if (m.type() === 'error') errors.push(m.text());
         });
         page.on('request', (r) => {
+            // GLTFLoader decodes embedded images through local blob URLs.
+            const url = new URL(r.url());
             if (
-                !r.url().startsWith('http://127.0.0.1:5173/') &&
-                !r.url().startsWith('data:')
+                url.protocol !== 'data:' &&
+                url.origin !== 'http://127.0.0.1:5173'
             )
                 external.push(r.url());
         });
@@ -184,19 +186,19 @@ for (const mobile of [false, true])
             path: info.outputPath('fine-map-and-ground.png')
         });
         await page.locator('#close-world-map').click();
-        for (const quality of ['balanced', 'low', 'high']) {
+        for (const quality of ['ultra', 'standard', 'high']) {
             await page.locator('#settings-button').click();
             await page
                 .getByRole('button', { name: 'Systems', exact: true })
                 .click();
             await page.locator('#graphics-quality').selectOption(quality);
             await page.locator('#close-settings').click();
-            if (quality === 'low') {
+            if (quality === 'standard') {
                 await page.waitForFunction(
                     () =>
                         JSON.parse(
                             document.documentElement.dataset.sceneryStats
-                        ).groundTextureBytes === 0
+                        ).groundTextureBytes > 0
                 );
             } else await ready(page);
         }

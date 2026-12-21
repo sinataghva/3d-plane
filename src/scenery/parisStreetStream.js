@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const ranges = { low: 450, balanced: 800, high: 1100 };
+const ranges = { low: 450, balanced: 900, high: 1380 };
 const palette = [0x898987, 0xb5af9e].map((hex) => {
     const color = new THREE.Color(hex);
     return color.toArray().map((c) => Math.round(c * 255));
@@ -65,8 +65,11 @@ function streetCells(bytes, ox, oz, sx, sz, material, world) {
     const color = new THREE.BufferAttribute(colors, 3, true);
     const group = new THREE.Group();
     let first = 0;
-    for (let i = 0; i < 16; i++) {
-        const length = header[i + 1];
+    // Combine each contiguous row of the pack into one draw. The shader
+    // still fades every fragment by its own distance from the camera.
+    for (let i = 0; i < 16; i += 4) {
+        const length =
+            header[i + 1] + header[i + 2] + header[i + 3] + header[i + 4];
         if (!length) continue;
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', position);
@@ -81,13 +84,13 @@ function streetCells(bytes, ox, oz, sx, sz, material, world) {
         first += length;
         // Cell borders coincide with terrain triangle boundaries in the export.
         const center = new THREE.Vector3(
-            ox + (((i % 4) + 0.5) * sx) / 4,
+            ox + sx / 2,
             (minY + maxY) / 2,
             oz + ((Math.floor(i / 4) + 0.5) * sz) / 4
         );
         geometry.boundingSphere = new THREE.Sphere(
             center,
-            Math.hypot(sx / 8 + 1, sz / 8 + 1, (maxY - minY) / 2)
+            Math.hypot(sx / 2 + 1, sz / 8 + 1, (maxY - minY) / 2)
         );
         const mesh = new THREE.Mesh(geometry, material);
         mesh.renderOrder = -2;
@@ -113,6 +116,8 @@ export function createParisStreetStream(world) {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -2
     });
+    material.userData.streetRange = range;
+    material.userData.streetFocus = focus;
     material.onBeforeCompile = (shader) => {
         shader.uniforms.streetFocus = focus;
         shader.uniforms.streetRange = range;

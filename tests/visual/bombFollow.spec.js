@@ -80,7 +80,7 @@ for (const touch of [false, true])
                 await page.keyboard.up('u');
                 await expect(ui).not.toHaveClass(/following/);
                 await expect(
-                    page.locator('.phantom-panel').last()
+                    page.locator('#cockpit-overlay[data-interior="phantom"]')
                 ).toBeVisible();
                 await drop();
                 await page.keyboard.down('u');
@@ -97,7 +97,7 @@ for (const touch of [false, true])
                 await expect(ui).not.toHaveClass(/following/);
                 await expect(button).toBeHidden();
                 await expect(
-                    page.locator('.phantom-panel').last()
+                    page.locator('#cockpit-overlay[data-interior="phantom"]')
                 ).toBeVisible();
                 await page.keyboard.up('u');
                 await shot('return');

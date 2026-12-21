@@ -85,8 +85,12 @@ test('Tehran destination follows the Golden Crown leader and then the F-4', asyn
     const position = await canvas.evaluate(async (map) => {
         const { destinationProjection } =
             await import('/3d-plane/src/map/destination.js');
-        const { getGeography } =
-            await import('/3d-plane/src/scenery/geography.js');
+        // Use the running game's module, including any Vite timestamp.
+        const geographyUrl = performance
+            .getEntriesByType('resource')
+            .map((r) => r.name)
+            .find((url) => /\/src\/scenery\/geography\.js(?:\?|$)/.test(url));
+        const { getGeography } = await import(geographyUrl);
         const { position, yawAngle } = window.goldenCrownTest.playable.flight;
         return destinationProjection(
             map.clientWidth,

@@ -9,7 +9,7 @@ import {
 import { createBombSurfaces } from '../scenery/bombSurfaces.js';
 import { createBombMarker } from './bombMarker.js';
 import { createPhantomRacks } from '../aircraft/phantomLoadout.js';
-import { createBombGeometry } from '../aircraft/bombModel.js';
+import { createBombModel } from '../aircraft/bombModel.js';
 
 /** @param {THREE.Scene} scene @param {THREE.Group} airplane
  * @param {import('../scenery/geography.js').Geography} world
@@ -27,14 +27,9 @@ export function createBombing(scene, airplane, world, sound, impacts) {
     const group = new THREE.Group();
     group.name = 'Bombs and impact effects';
     scene.add(group);
-    const geometry = createBombGeometry(),
-        material = new THREE.MeshStandardMaterial({
-            color: 0x81834e,
-            emissive: 0x151707,
-            roughness: 0.8
-        });
+    const template = createBombModel();
     const stores = BOMB_MOUNTS.map((p) => {
-        const mesh = new THREE.Mesh(geometry, material);
+        const mesh = template.clone();
         mesh.position.set(.../** @type {[number,number,number]} */ (p));
         airplane.add(mesh);
         return mesh;
@@ -42,7 +37,7 @@ export function createBombing(scene, airplane, world, sound, impacts) {
     const racks = createPhantomRacks();
     airplane.add(racks.group);
     const falling = Array.from({ length: BOMB_CONFIG.maxActive }, () => {
-        const mesh = new THREE.Mesh(geometry, material);
+        const mesh = template.clone();
         mesh.visible = false;
         group.add(mesh);
         return mesh;
@@ -134,8 +129,17 @@ export function createBombing(scene, airplane, world, sound, impacts) {
                     hit.kind === 'ground' && world.onRunway(x, z)
                         ? 'runway'
                         : hit.kind;
-                mission?.impact(hit.position);
-                impacts.hit(hit.position, kind);
+                const scored = mission?.impact(hit.position);
+                const target = scored
+                    ? mission?.targets.find(
+                          (t) =>
+                              t.sections === 1 &&
+                              t.damage &&
+                              Math.hypot(x - t.position.x, z - t.position.z) <
+                                  t.radius
+                      )
+                    : undefined;
+                impacts.hit(hit.position, kind, 'mk82', target);
                 sound(
                     kind,
                     hit.position.clone().sub(listener ?? state.position)
@@ -250,8 +254,9 @@ export function createBombing(scene, airplane, world, sound, impacts) {
             stores.forEach((mesh) => airplane.remove(mesh));
             airplane.remove(racks.group);
             racks.dispose();
-            geometry.dispose();
-            material.dispose();
+            template.geometry.dispose();
+            template.material.map?.dispose();
+            template.material.dispose();
             marker.dispose();
         }
     };

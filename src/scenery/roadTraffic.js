@@ -104,6 +104,11 @@ function carGeometry() {
     for (const x of [-1.25, 1.25])
         for (const z of [-0.8, 0.8])
             box([0.55, 0.55, 0.2], [x, 0.3, z], 0x202526);
+    for (const z of [-0.54, 0.54]) {
+        box([0.065, 0.19, 0.38], [2, 0.82, z], 0xfff9d1);
+        box([0.065, 0.21, 0.32], [-2, 0.78, z], 0xd62512);
+    }
+    box([0.13, 0.6, 1.47], [-0.38, 1.3, 0], 0xffffff);
     const merged = mergeGeometries(parts);
     parts.forEach((g) => g.dispose());
     return merged;
@@ -661,7 +666,12 @@ export function createRoadTraffic(world) {
                         tehran ||
                         world.data.airfield?.includes('LFPZ')) &&
                     car.id % (rural ? 8 : 13) === 0;
-                dummy.scale.set(van ? 1.17 : 1, van ? 1.38 : 1, van ? 1.06 : 1);
+                const compact = car.id % 4 === 2;
+                dummy.scale.set(
+                    van ? 1.17 : compact ? 0.83 : 1,
+                    van ? 1.38 : compact ? 0.91 : 1,
+                    van ? 1.06 : compact ? 0.92 : 1
+                );
                 dummy.updateMatrix();
                 mesh.setMatrixAt(count, dummy.matrix);
                 mesh.setColorAt(count, palette[car.color]);

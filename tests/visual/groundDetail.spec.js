@@ -37,20 +37,24 @@ for (const mission of ['saint-cyr', 'luxeuil'])
         await page
             .getByRole('button', { name: 'Systems', exact: true })
             .click();
-        await page.locator('#graphics-quality').selectOption('balanced');
+        await page.locator('#graphics-quality').selectOption('standard');
         await page.waitForFunction(
             () =>
                 JSON.parse(
                     document.documentElement.dataset.sceneryStats || '{}'
-                ).groundDetailVisible <= 20
+                ).groundDetailVisible <= 26
         );
-        await page.locator('#graphics-quality').selectOption('low');
-        await page.waitForFunction(
-            () =>
-                JSON.parse(
-                    document.documentElement.dataset.sceneryStats || '{}'
-                ).groundDetailVisible === 0
+        await page.locator('#graphics-quality').selectOption('ultra');
+        await expect(page.locator('canvas[data-quality]')).toHaveAttribute(
+            'data-quality',
+            'ultra'
         );
+        await page.waitForFunction(() => {
+            const count = JSON.parse(
+                document.documentElement.dataset.sceneryStats || '{}'
+            ).groundDetailVisible;
+            return count > 0 && count <= 58;
+        });
         await page.locator('#graphics-quality').selectOption('high');
         await page.waitForTimeout(5000);
         const end = await page.evaluate(() =>

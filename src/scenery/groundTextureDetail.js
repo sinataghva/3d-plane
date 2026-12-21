@@ -83,6 +83,7 @@ function createGroundLayer(world, material, baseRelief, renderer) {
     /** @type {{id:number,layer:number,item:number}|null} */ let pending = null;
 
     if (region) {
+        material.userData.fine = uniforms;
         const previous = material.onBeforeCompile;
         const key = material.customProgramCacheKey();
         material.onBeforeCompile = (shader, renderer) => {
@@ -416,6 +417,7 @@ export function createGroundTextureDetail(
     baseRelief,
     renderer
 ) {
+    const cloudTime = (material.userData.cloudTime = { value: 0 });
     const intermediate = createGroundLayer(
         world,
         material,
@@ -482,6 +484,7 @@ export function createGroundTextureDetail(
         /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} delta */
         update(position, quality, delta) {
             const start = performance.now();
+            cloudTime.value += Math.min(0.1, delta);
             const budget = { deadline: start + 2, uploaded: false };
             intermediate.update(position, quality, delta, budget);
             close.update(position, quality, delta, budget);

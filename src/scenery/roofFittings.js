@@ -1,3 +1,4 @@
+import { instancePool } from './instancePool.js';
 import * as THREE from 'three';
 import { unlitFacadeSeed } from './closeBuildingDetail.js';
 import { addRegionDistanceFade } from './regionDetail.js';
@@ -45,6 +46,20 @@ export function roofFittings(dry = false) {
                 seed % 2 ? 0xa66046 : 0xbdaa95
             );
             part(x, z, y + rise + 0.99, 1, 0.85, 0.23, 0x676060);
+            for (const sign of [-1, 1])
+                part(
+                    x + sign * 0.21,
+                    z,
+                    y + rise + 1.22,
+                    0.21,
+                    0.23,
+                    0.34,
+                    0x964934
+                );
+            if (seed % 7 === 2) {
+                part(x, z, y + rise + 1.22, 0.045, 0.045, 2.1, 0x494647);
+                part(x, z, y + rise + 3.1, 1.35, 0.04, 0.05, 0x494647);
+            }
         } else if (dry && area > 115 && (!f.roof || f.roof === 'flat')) {
             if (
                 !inFeature(x - 2, z - 2, f) ||
@@ -65,10 +80,29 @@ export function roofFittings(dry = false) {
                 seed % 3 === 0 ? 0x85969a : 0xb8a894
             );
             part(x, z, y + h, size + 0.23, size * 0.84 + 0.23, 0.17, 0xe0d4c3);
+            if (seed % 3 === 0) {
+                part(x, z, y + h + 0.17, 1.03, 0.86, 0.06, 0x404547);
+                for (let l = -2; l <= 2; l++)
+                    part(
+                        x + 0.19 * l,
+                        z,
+                        y + h + 0.23,
+                        0.045,
+                        0.92,
+                        0.035,
+                        0xabb0ac
+                    );
+            } else if (seed % 5 === 3) {
+                part(x, z, y + h + 0.17, 1.47, 1.28, 1.22, 0x7d9595);
+                for (const level of [0.35, 1.27])
+                    part(x, z, y + h + level, 1.52, 1.33, 0.06, 0x546565);
+                part(x, z, y + h + 1.39, 0.51, 0.51, 0.12, 0x36454b);
+            }
             if (seed % 5 === 1)
                 part(x + 1.9, z - 1.6, y, 0.71, 0.83, 1.02, 0x99a6a8);
         }
     }
+    const pool = instancePool(box, paint);
     let lastX = Infinity,
         lastZ = Infinity,
         last = 0;
@@ -98,11 +132,7 @@ export function roofFittings(dry = false) {
                     if (!cell) continue;
                     keep.add(id);
                     if (live.has(id)) continue;
-                    const mesh = new THREE.InstancedMesh(
-                        box,
-                        paint,
-                        cell.length / 7
-                    );
+                    const mesh = pool.acquire(cell.length / 7);
                     for (let k = 0; k < cell.length; k += 7) {
                         matrix.makeScale(cell[k + 3], cell[k + 5], cell[k + 4]);
                         matrix.setPosition(
@@ -120,7 +150,7 @@ export function roofFittings(dry = false) {
             if (!keep.has(id)) {
                 group.remove(mesh);
                 live.delete(id);
-                mesh.dispose();
+                pool.release(mesh);
             }
     }
     return { group, register, update };

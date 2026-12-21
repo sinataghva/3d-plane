@@ -97,6 +97,8 @@ test('iPhone 17 expanded Phantom, radio and TV touch controls', async ({
     await page.locator('.touch-fire').tap();
     await expect(page.locator('.tv-cancel')).toBeVisible();
     await page.locator('.touch-fire').tap();
+    // The label is set even while hidden. Wait for the launch frame.
+    await expect(page.locator('.range-follow')).toBeVisible();
     await expect(page.locator('.range-follow')).toHaveText('Hold to follow');
     await clear(page, [
         ...base,
@@ -152,10 +154,14 @@ test('iPhone 17 cockpit instruments, takeoff guide and warning priority', async 
         'data-level',
         /caution|danger/
     );
+    await expect(page.locator('#cockpit-overlay')).toHaveAttribute(
+        'data-interior',
+        'rafale'
+    );
+    await expect(page.locator('.cockpit-instruments')).toBeHidden();
     await clear(page, [
         ...toolbar,
         '#warning-banner',
-        '.cockpit-instruments',
         '#gear-button',
         '.touch-pedals',
         '.scenery-credit'

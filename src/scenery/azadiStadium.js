@@ -102,7 +102,8 @@ export function stadiumContains(x, y, z) {
     return Math.hypot(x, z) >= Math.hypot(...p);
 }
 
-export function createAzadiStadiumGeometry() {
+// Blender supplies its own patterned rows and aisles on the same shell.
+export function createAzadiStadiumGeometry({ seating = true } = {}) {
     /** @type {THREE.BufferGeometry[]} */ const parts = [];
     /** @param {THREE.BufferGeometry} g @param {number} color */
     const add = (g, color) => {
@@ -287,10 +288,13 @@ export function createAzadiStadiumGeometry() {
                 );
             }
     // Two continuous stepped tiers; no holes between horizontal treads.
-    for (const [start, end, y0, y1, rows] of [
-        [0, 0.43, 2, 15, 20],
-        [0.5, 1, 18, 38, 28]
-    ]) {
+    const tiers = seating
+        ? [
+              [0, 0.43, 2, 15, 20],
+              [0.5, 1, 18, 38, 28]
+          ]
+        : [];
+    for (const [start, end, y0, y1, rows] of tiers) {
         for (let row = 0; row < rows; row++) {
             const t0 = start + ((end - start) * row) / rows,
                 t1 = start + ((end - start) * (row + 1)) / rows;
@@ -352,13 +356,10 @@ export function createAzadiStadiumGeometry() {
         concrete
     );
     // Radial stairs follow each tread, with a separate wide middle concourse.
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; seating && i < 32; i++) {
         const a = (i * Math.PI) / 16,
             da = 0.012;
-        for (const [start, end, y0, y1, rows] of [
-            [0, 0.43, 2, 15, 20],
-            [0.5, 1, 18, 38, 28]
-        ])
+        for (const [start, end, y0, y1, rows] of tiers)
             for (let row = 0; row < rows; row++) {
                 const t0 = start + ((end - start) * row) / rows,
                     t1 = start + ((end - start) * (row + 1)) / rows;

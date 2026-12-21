@@ -44,18 +44,28 @@ export function createPhantomMission({
     const preview = createCockpitTV(height);
     const models = rangeModels(scene, mission, height, world),
         tv = createTV(height, createSceneryPicker(scenery, traffic, world));
-    const missiles = createMavericks(scene, airplane, (t, p) => {
-        if ('kind' in t) {
-            if (t.kind === 'ground' && !t.car) mission.impact(p, 'agm65');
-        } else if (!mission.hit(t, 'agm65')) return;
-        const kind = 'kind' in t ? t.kind : 'building';
-        if ('car' in t && t.car) t.car.removed = true;
-        impacts.hit(p, kind, 'agm65');
-        sound(
-            kind,
-            p.clone().sub(following() ? camera.position : airplane.position)
-        );
-    }, launchSound);
+    const missiles = createMavericks(
+        scene,
+        airplane,
+        (t, p) => {
+            if ('kind' in t) {
+                if (t.kind === 'ground' && !t.car) mission.impact(p, 'agm65');
+            } else if (!mission.hit(t, 'agm65')) return;
+            const kind = 'kind' in t ? t.kind : 'building';
+            if ('car' in t && t.car) t.car.removed = true;
+            impacts.hit(
+                p,
+                kind,
+                'agm65',
+                'id' in t && t.sections === 1 ? t : undefined
+            );
+            sound(
+                kind,
+                p.clone().sub(following() ? camera.position : airplane.position)
+            );
+        },
+        launchSound
+    );
     const bombView = createBombFollow(height);
     /** @type {typeof missiles | typeof bombView} */
     let latestView = missiles;
@@ -655,9 +665,10 @@ export function createPhantomMission({
         pin.style.left = 50 + (50 * x) / factor + '%';
         const top = 50 - (50 * y) / factor + '%';
         // Only the directional beacon can move. Keep target pins on the scene.
-        pin.style.top = edge && touchLayout.matches
-            ? `max(${top}, var(--beacon-top))`
-            : top;
+        pin.style.top =
+            edge && touchLayout.matches
+                ? `max(${top}, var(--beacon-top))`
+                : top;
         pin.classList.toggle('distant-target', !text);
         pin.textContent = text ? (outside ? '➤ ' : '◇ ') + text : '◇';
         if (outside) {
@@ -836,6 +847,26 @@ export function createPhantomMission({
     }
     select(preset);
     picker.hidden = automated || state.isAirborne;
+    scene.userData.rangeCheckpoint = () => ({
+        progress: mission.checkpoint(),
+        preset: preset.id,
+        guided,
+        bombs: bombing.sim.remaining,
+        bombReload: bombing.sim.reload,
+        missiles: missiles.count,
+        missileReload: missiles.reload
+    });
+    const saved = scene.userData.savedRange;
+    delete scene.userData.savedRange;
+    const loadout = presets.find((p) => p.id === saved?.preset);
+    if (loadout && mission.restore(saved.progress)) {
+        select(loadout);
+        bombing.sim.restoreStores(saved.bombs, saved.bombReload);
+        missiles.restoreStores(saved.missiles, saved.missileReload);
+        if (loadout.id === 'mixed') guided = !!saved.guided;
+        picker.hidden = briefed = true;
+        available();
+    }
     setRangeMap(world, mission);
     return {
         reset,

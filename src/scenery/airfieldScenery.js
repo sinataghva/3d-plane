@@ -160,6 +160,8 @@ export function appendAirfieldBuilding(f, world, chunk, military) {
                 panels.push({ from, to, y, h, color });
             };
             if (tower) {
+                for (const y of [0.68, 0.93])
+                    quad(0, 1, top - height * (1 - y), height * 0.023, trim);
                 quad(0.06, 0.94, top - height * 0.28, height * 0.18, glass);
                 for (let t = 0.06; t < 0.95; t += Math.max(0.08, 2 / len))
                     quad(
@@ -180,6 +182,16 @@ export function appendAirfieldBuilding(f, world, chunk, military) {
                     quad(t - 0.12 / len, t, base + 0.12, doorHeight, trim);
                 }
                 quad(0.06, 0.94, base + 0.12 + doorHeight, 0.2, trim);
+                for (let i = 0; i < count; i++) {
+                    const mid = 0.08 + (0.84 * (i + 0.5)) / count;
+                    quad(
+                        mid - 0.23 / count,
+                        mid + 0.23 / count,
+                        base + doorHeight * 0.72,
+                        doorHeight * 0.123,
+                        glass
+                    );
+                }
             } else if (!shelter && len > 8) {
                 for (let t = 2; t < len - 2; t += 4)
                     quad(

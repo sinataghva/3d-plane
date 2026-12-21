@@ -90,6 +90,7 @@ const SHOTS = {
 };
 const temporary = await mkdtemp(join(tmpdir(), 'flight-loading-'));
 const browser = await chromium.launch({
+    channel: 'chromium',
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : []
 });
 try {
@@ -119,7 +120,7 @@ try {
                   ? '&loadingPhoto=' + shot.name
                   : '';
             await page.goto(
-                `${origin}/3d-plane/?mission=${mission}&${query}${framing}`
+                `${origin}/3d-plane/?mission=${mission}&${query}${framing}&renderer=webgpu&quality=ultra`
             );
             await page.locator('#scenery-loading').waitFor({
                 state: 'detached',
@@ -143,6 +144,13 @@ try {
                         ?.textContent?.startsWith('48.0')
                 );
             }
+            // A visual scenario normally selects the compatibility renderer.
+            // Fail the capture if the requested graphics backend fell back.
+            await page
+                .locator(
+                    '#canvas-container canvas[data-backend="webgpu"][data-quality="ultra"]'
+                )
+                .waitFor({ state: 'attached', timeout: 10000 });
             await page.addStyleTag({
                 content:
                     'body > :not(#canvas-container) { visibility: hidden !important; }'

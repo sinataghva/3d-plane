@@ -173,14 +173,14 @@ test('curved interchange decks and road quality transitions remain reviewable', 
     page
 }, info) => {
     const errors = await prepare(page);
-    for (const quality of ['high', 'balanced', 'low']) {
+    for (const quality of ['ultra', 'high', 'standard']) {
         await page
             .locator('#graphics-quality')
             .selectOption(quality, { force: true });
         await page.evaluate(() => {
             window.structureTest.config = { x: -4500, z: -4200, agl: 220 };
         });
-        if (quality !== 'low')
+        if (quality !== 'standard')
             await page.waitForFunction(() => {
                 const s = JSON.parse(
                     document.documentElement.dataset.sceneryStats || '{}'
@@ -192,15 +192,15 @@ test('curved interchange decks and road quality transitions remain reviewable', 
                 );
             });
         await page.waitForTimeout(1800);
-        if (quality === 'low') {
+        if (quality === 'standard') {
             await page.waitForFunction(() => {
                 const s = JSON.parse(
                     document.documentElement.dataset.sceneryStats || '{}'
                 );
                 return (
                     s.groundDetailVisible > 0 &&
-                    s.groundDetailVisible <= 12 &&
-                    s.groundTextureBytes === 0
+                    s.groundDetailVisible <= 26 &&
+                    s.groundTextureBytes > 0
                 );
             });
         }

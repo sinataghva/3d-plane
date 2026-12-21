@@ -34,7 +34,7 @@ describe('machine gun tracers', () => {
         });
 
         expect(machineGun.tracers).toHaveLength(2);
-        expect(scene.children).toHaveLength(4);
+        expect(scene.children).toHaveLength(6); // Two tracers, flashes and dispersing puffs.
     });
 
     it('rate limits tracer bursts', () => {

@@ -92,6 +92,21 @@ export function createBombSimulation(sweep, inside, options = {}) {
         get capacity() {
             return capacity;
         },
+        /** @param {number} left @param {number} timer */
+        restoreStores(left, timer) {
+            if (
+                !Number.isInteger(left) ||
+                left < 0 ||
+                left > capacity ||
+                !Number.isFinite(timer) ||
+                timer < 0 ||
+                timer > config.reloadSeconds ||
+                Boolean(timer) !== (capacity > 0 && left === 0)
+            )
+                return;
+            remaining = left;
+            reload = timer;
+        },
         get remaining() {
             return remaining;
         },

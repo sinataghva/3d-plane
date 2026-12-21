@@ -196,9 +196,11 @@ for (const quality of ['low', 'balanced', 'high', 'mobile'])
         );
         const external = [];
         page.on('request', (r) => {
+            // Embedded GLB textures use blob URLs with the game's origin.
+            const url = new URL(r.url());
             if (
-                !r.url().startsWith('http://127.0.0.1:5173') &&
-                !r.url().startsWith('data:')
+                url.protocol !== 'data:' &&
+                url.origin !== 'http://127.0.0.1:5173'
             )
                 external.push(r.url());
         });

@@ -114,6 +114,20 @@ function mansion(base, mid, near, [x, z, w, d, h, r], royal) {
                     [h - 4, h - 2]
                 ]) {
                     const a = low === 7.2 ? 1.18 : 0.91;
+                    if (royal && low === 7.2) {
+                        near.bar(
+                            pt(u - a - 0.16, high + 0.23, 0.31),
+                            pt(u + a + 0.16, high + 0.23, 0.31),
+                            0.24,
+                            cream
+                        );
+                        near.bar(
+                            pt(u - a, high - 1.42, 0.19),
+                            pt(u + a, high - 1.42, 0.19),
+                            0.115,
+                            central ? gold : cream
+                        );
+                    }
                     mid.quad(
                         pt(u - a, low),
                         pt(u + a, low),

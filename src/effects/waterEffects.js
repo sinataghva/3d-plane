@@ -74,6 +74,7 @@ export function createWaterEffects() {
         },
         /** @param {THREE.MeshStandardMaterial} material */
         attach(material) {
+            material.userData.water = uniforms;
             material.roughness = 0.34;
             material.onBeforeCompile = (shader) => {
                 Object.assign(shader.uniforms, uniforms);
@@ -122,5 +123,45 @@ export function createWaterEffects() {
             disposed = true;
             texture.dispose();
         }
+    };
+}
+
+/** Prepare both depth states in the real WebGPU beauty pass. The first
+ * water tile might otherwise compile during a high-speed fly-by. Degenerate
+ * triangles run the vertex stage without writing any colour or depth.
+ * @param {THREE.Scene} scene @param {ReturnType<typeof createWaterEffects>} water */
+export function primeWater(scene, water) {
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, size] of Object.entries({
+        position: 3,
+        normal: 3,
+        uv: 2,
+        waterCharacter: 1
+    }))
+        geometry.setAttribute(
+            name,
+            new THREE.BufferAttribute(new Float32Array(size * 3), size)
+        );
+    const meshes = [false, true].map((depthWrite) => {
+        const material = new THREE.MeshStandardMaterial({
+            transparent: true,
+            opacity: 0,
+            depthWrite,
+            polygonOffset: true,
+            polygonOffsetUnits: -2
+        });
+        water.attach(material);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        return mesh;
+    });
+    return () => {
+        for (const mesh of meshes) {
+            scene.remove(mesh);
+            mesh.material.dispose();
+        }
+        geometry.dispose();
     };
 }

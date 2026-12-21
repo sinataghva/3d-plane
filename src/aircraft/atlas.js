@@ -578,10 +578,12 @@ export function createAtlas() {
             ctx.stroke();
         }
     );
-    const blades = props.map((p) => {
+    for (const child of root.children) child.userData.originalSkin = true;
+    const blades = props.map((p, index) => {
         const mesh = atlasPropeller(p.hand);
         mesh.position.set(p.x, p.y, p.z);
         root.add(mesh);
+        mesh.userData.engineJoint = 'Engine ' + index;
         return { mesh, hand: p.hand };
     });
     return { root, blades };

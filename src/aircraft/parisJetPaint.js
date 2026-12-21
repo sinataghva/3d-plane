@@ -701,6 +701,7 @@ function addPatrouilleBadge(material) {
     );
     badge.colorSpace = THREE.SRGBColorSpace;
     badge.anisotropy = 4;
+    material.userData.patrouilleBadge = badge;
     material.onBeforeCompile = (shader) => {
         shader.uniforms.patrouilleBadge = { value: badge };
         shader.fragmentShader =
@@ -724,6 +725,7 @@ function addPatrouilleBadge(material) {
  * @param {THREE.MeshStandardMaterial} material */
 function addRafaleBelly(material) {
     const belly = parisPaint(false, 'belly').map;
+    material.userData.rafaleBelly = belly;
     material.defines = { ...material.defines, USE_UV1: '' };
     material.onBeforeCompile = (shader) => {
         shader.uniforms.rafaleBelly = { value: belly };

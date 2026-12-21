@@ -856,6 +856,18 @@ export function createPhantom() {
         }
         object.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     });
+    const rig = airplane.userData.jetParts;
+    const live = new Set([
+        propeller,
+        rig.gear,
+        rig.flame,
+        rig.canopy,
+        rig.rudder,
+        ...rig.elevons,
+        ...rig.brakes
+    ]);
+    for (const part of airplane.children)
+        if (!live.has(part)) part.userData.originalSkin = true;
     return { airplane, propeller };
 }
 // Both jets intentionally share arcade systems; this is not a flight-training model.

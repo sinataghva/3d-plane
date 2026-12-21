@@ -15,8 +15,10 @@ import {
 setupMobileViewport();
 async function launch() {
     if (!(await useCurrentBuild())) return;
-    if (!isWebGLAvailable()) {
-        showRuntimeFallback('WebGL is not available in this browser.');
+    if (!(isSecureContext && 'gpu' in navigator) && !isWebGLAvailable()) {
+        showRuntimeFallback(
+            'WebGPU and WebGL 2 are unavailable in this browser.'
+        );
         return;
     }
     const mission = await selectFlight();

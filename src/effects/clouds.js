@@ -88,13 +88,86 @@ function createCloudTexture() {
         }
         ctx.restore();
     }
+    // Add coherent, fine density fluctuations inside each cloud silhouette.
+    if (ctx.getImageData) {
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        // A sum of diagonal waves leaves a crosshatch on large, nearby
+        // clouds. Bake seeded value noise at independent scales instead.
+        for (const [step, amplitude] of [
+            [48, 0.26],
+            [22, 0.15],
+            [10, 0.065],
+            [5, 0.025]
+        ]) {
+            const stride = Math.ceil(canvas.width / step) + 1;
+            const field = Float32Array.from(
+                { length: stride * (Math.ceil(canvas.height / step) + 1) },
+                () => (random() * 2 - 1) * amplitude
+            );
+            const ease = (/** @type {number} */ t) => t * t * (3 - 2 * t);
+            for (let y = 0; y < canvas.height; y++) {
+                const v = ease((y % step) / step);
+                for (let x = 0; x < canvas.width; x++) {
+                    const u = ease((x % step) / step);
+                    const i =
+                        Math.floor(y / step) * stride + Math.floor(x / step);
+                    const a = field[i] + u * (field[i + 1] - field[i]);
+                    const b =
+                        field[i + stride] +
+                        u * (field[i + stride + 1] - field[i + stride]);
+                    image.data[(y * canvas.width + x) * 4 + 3] *=
+                        1 + a + v * (b - a);
+                }
+            }
+        }
+        // Keep the atlas border transparent across mip transitions.
+        for (let y = 0; y < 256; y++)
+            for (let x = 0; x < canvas.width; x++) {
+                const edge = Math.min(x % 256, 255 - (x % 256), y, 255 - y);
+                image.data[(y * canvas.width + x) * 4 + 3] *=
+                    THREE.MathUtils.smoothstep(edge, 3, 20);
+            }
+        ctx.putImageData(image, 0, 0);
+    }
     const texture = new THREE.CanvasTexture(canvas);
     texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     return texture;
 }
 
-/** Soft instanced billboards grouped by camera depth to blend with smoke.
+/** WebGPU keeps each puff in a fixed vertex slot. Only the sorted index
+ * lists change as puffs move between smoke layers.
+ * @param {ReturnType<typeof createCloudLayout>['puffs']} puffs */
+function cloudVertices(puffs) {
+    const centers = [],
+        offsets = [],
+        uv = [],
+        opacity = [],
+        variants = [];
+    for (const p of puffs) {
+        for (const [u, v] of [
+            [0, 1],
+            [1, 1],
+            [0, 0],
+            [1, 0]
+        ]) {
+            centers.push(p.x, p.y, p.z);
+            offsets.push((u - 0.5) * p.width, (v - 0.5) * p.height);
+            uv.push(u, v);
+            opacity.push(p.opacity);
+            variants.push(p.variant);
+        }
+    }
+    return {
+        position: new THREE.Float32BufferAttribute(centers, 3),
+        cloudOffset: new THREE.Float32BufferAttribute(offsets, 2),
+        uv: new THREE.Float32BufferAttribute(uv, 2),
+        cloudOpacity: new THREE.Float32BufferAttribute(opacity, 1),
+        cloudVariant: new THREE.Float32BufferAttribute(variants, 1)
+    };
+}
+
+/** Soft billboards grouped by camera depth to blend with smoke.
  * Wind wrapping happens beyond the visible region.
  * @param {THREE.Scene} scene
  * @param {THREE.Texture} [texture]
@@ -121,11 +194,13 @@ export function addClouds(scene, texture = createCloudTexture()) {
             varying vec2 cloudUv;
             varying float opacity;
             varying float distanceToCloud;
+            varying float forwardDepth;
             void main() {
                 vec3 center = instanceMatrix[3].xyz;
                 center.xz = mod(center.xz + windOffset - observer + span * .5,span) - span * .5 + observer;
                 vec4 viewCenter = modelViewMatrix * vec4(center,1.0);
                 distanceToCloud = length(viewCenter.xyz);
+                forwardDepth = -viewCenter.z;
                 vec2 size = vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
                 viewCenter.xy += position.xy * size;
                 gl_Position = projectionMatrix * viewCenter;
@@ -138,11 +213,12 @@ export function addClouds(scene, texture = createCloudTexture()) {
             varying vec2 cloudUv;
             varying float opacity;
             varying float distanceToCloud;
+            varying float forwardDepth;
             void main() {
                 float alpha = texture2D(cloudMap,cloudUv).a * opacity;
-                alpha *= smoothstep(35.0,180.0,distanceToCloud);
+                alpha *= smoothstep(15.0,165.0,forwardDepth);
                 alpha *= 1.0-smoothstep(7500.0,12500.0,distanceToCloud);
-                if(alpha < .003) discard;
+
                 vec3 shade = mix(vec3(.65,.73,.80),vec3(1.0,.98,.94),smoothstep(.12,.82,cloudUv.y));
                 gl_FragColor = vec4(shade * cloudTint,alpha);
                 #include <tonemapping_fragment>
@@ -151,7 +227,21 @@ export function addClouds(scene, texture = createCloudTexture()) {
     });
     const clouds = new THREE.Group();
     clouds.name = 'Regional wind-driven clouds';
-    const layers = Array.from({ length: TRANSPARENT_LAYERS }, (_, layer) => {
+    const vertices = scene.userData.gpu ? cloudVertices(puffs) : null;
+    function createLayer() {
+        if (vertices) {
+            const geometry = new THREE.BufferGeometry();
+            for (const [name, attr] of Object.entries(vertices))
+                geometry.setAttribute(name, attr);
+            geometry.setIndex(
+                new THREE.BufferAttribute(
+                    new Uint16Array(puffs.length * 6),
+                    1
+                ).setUsage(THREE.DynamicDrawUsage)
+            );
+            geometry.setDrawRange(0, 0);
+            return new THREE.Mesh(geometry, material);
+        }
         const geometry = new THREE.PlaneGeometry(1, 1);
         for (const name of ['cloudOpacity', 'cloudVariant'])
             geometry.setAttribute(
@@ -164,6 +254,11 @@ export function addClouds(scene, texture = createCloudTexture()) {
         const mesh = new THREE.InstancedMesh(geometry, material, puffs.length);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.count = 0;
+        return mesh;
+    }
+    const counts = new Uint32Array(TRANSPARENT_LAYERS);
+    const layers = Array.from({ length: TRANSPARENT_LAYERS }, (_, layer) => {
+        const mesh = createLayer();
         mesh.frustumCulled = false;
         mesh.renderOrder = transparentOrder(layer);
         clouds.add(mesh);
@@ -171,6 +266,10 @@ export function addClouds(scene, texture = createCloudTexture()) {
     });
     scene.add(clouds);
     const point = new THREE.Vector3();
+    const visible = /** @type {number[]} */ ([]);
+    const depths = new Float64Array(puffs.length);
+    const farFirst = (/** @type {number} */ a, /** @type {number} */ b) =>
+        depths[b] - depths[a];
     const transform = new THREE.Object3D();
     const wrap = (/** @type {number} */ n) =>
         ((((n + span / 2) % span) + span) % span) - span / 2;
@@ -185,8 +284,15 @@ export function addClouds(scene, texture = createCloudTexture()) {
             // Light westerly wind: 3 m/s east, 1 m/s north. No change to flight forces.
             material.uniforms.windOffset.value.set(elapsed * 3, -elapsed);
             material.uniforms.observer.value.set(position.x, position.z);
-            for (const mesh of layers) mesh.count = 0;
-            for (const p of puffs) {
+            counts.fill(0);
+            // Cull before touching instance buffers. Keep the same back-to-front
+            // order within and across batches as their depth boundaries move.
+            const projection = camera.projectionMatrix.elements;
+            const sx = Math.abs(projection[0]),
+                sy = Math.abs(projection[5]);
+            visible.length = 0;
+            for (let i = 0; i < puffs.length; i++) {
+                const p = puffs[i];
                 point
                     .set(
                         wrap(p.x + elapsed * 3 - position.x) + position.x,
@@ -194,10 +300,38 @@ export function addClouds(scene, texture = createCloudTexture()) {
                         wrap(p.z - elapsed - position.z) + position.z
                     )
                     .applyMatrix4(camera.matrixWorldInverse);
-                if (-point.z < -p.width || point.length() > 13500) continue;
-                const mesh = layers[transparentLayer(-point.z)];
-                const index = mesh.count++;
-                // Keep original centers: wind/wrapping remains in the shader.
+                const depth = -point.z;
+                if (
+                    depth <= 15 ||
+                    point.lengthSq() > 13500 ** 2 ||
+                    Math.abs(point.x * sx - projection[8] * depth) >
+                        depth + p.width * sx * 0.55 ||
+                    Math.abs(point.y * sy - projection[9] * depth) >
+                        depth + p.height * sy * 0.55
+                )
+                    continue;
+                depths[i] = depth;
+                visible.push(i);
+            }
+            visible.sort(farFirst);
+            for (const i of visible) {
+                const layer = transparentLayer(depths[i]);
+                const mesh = layers[layer];
+                const index = counts[layer]++;
+                if (!(mesh instanceof THREE.InstancedMesh)) {
+                    const dst = mesh.geometry.index?.array;
+                    if (!dst) continue;
+                    const j = 6 * index,
+                        k = 4 * i;
+                    dst[j] = k;
+                    dst[j + 1] = k + 2;
+                    dst[j + 2] = k + 1;
+                    dst[j + 3] = k + 2;
+                    dst[j + 4] = k + 3;
+                    dst[j + 5] = k + 1;
+                    continue;
+                }
+                const p = puffs[i];
                 transform.position.set(p.x, p.y, p.z);
                 transform.scale.set(p.width, p.height, 1);
                 transform.updateMatrix();
@@ -205,8 +339,21 @@ export function addClouds(scene, texture = createCloudTexture()) {
                 mesh.geometry.attributes.cloudOpacity.setX(index, p.opacity);
                 mesh.geometry.attributes.cloudVariant.setX(index, p.variant);
             }
-            for (const mesh of layers) {
-                mesh.visible = mesh.count > 0;
+            for (let layer = 0; layer < layers.length; layer++) {
+                const mesh = layers[layer],
+                    count = counts[layer];
+                mesh.visible = count > 0;
+                if (!(mesh instanceof THREE.InstancedMesh)) {
+                    mesh.geometry.setDrawRange(0, count * 6);
+                    if (count && mesh.geometry.index) {
+                        const index = mesh.geometry.index;
+                        index.clearUpdateRanges();
+                        index.addUpdateRange(0, count * 6);
+                        index.needsUpdate = true;
+                    }
+                    continue;
+                }
+                mesh.count = count;
                 if (!mesh.visible) continue;
                 for (const attribute of [
                     mesh.instanceMatrix,

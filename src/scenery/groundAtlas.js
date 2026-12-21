@@ -9,6 +9,11 @@ export function createGroundAtlas(size, staging, renderer) {
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
     const texture = new THREE.CanvasTexture(canvas);
+    // WebGPU uses the canvas's top-left origin for both initial and
+    // incremental uploads. Flipping cropped, rolling strips in the browser
+    // can mirror the close road map independently of the geometry in Safari.
+    const gpu = renderer && 'isWebGPURenderer' in renderer;
+    texture.flipY = !gpu;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.generateMipmaps = false;
     texture.minFilter = THREE.LinearFilter;
@@ -34,6 +39,35 @@ export function createGroundAtlas(size, staging, renderer) {
                 width,
                 height
             );
+            // Three initializes the GPU texture on first use. Mirror the
+            // orientation of its full canvas upload on subsequent sub-copies.
+            if (gpu) {
+                const backend = /** @type {any} */ (renderer).backend;
+                const target = backend?.get(texture)?.texture;
+                if (
+                    target &&
+                    backend.device?.queue &&
+                    !target.isDefaultTexture &&
+                    target.width === size &&
+                    target.height === size
+                ) {
+                    backend.device.queue.copyExternalImageToTexture(
+                        {
+                            source: staging,
+                            origin: { x: inset, y: inset },
+                            flipY: false
+                        },
+                        {
+                            texture: target,
+                            origin: { x, y }
+                        },
+                        [width, height]
+                    );
+                    return width * height * 4;
+                }
+                texture.needsUpdate = true;
+                return size * size * 4;
+            }
             if (!renderer || renderer.getContext().isContextLost()) {
                 texture.needsUpdate = true;
                 initialized = false;

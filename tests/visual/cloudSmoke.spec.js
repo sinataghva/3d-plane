@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-test('soft clouds blend behind nearby smoke and in front of distant smoke', async ({
+test('soft clouds respect camera depth for smoke and afterburners', async ({
     page
 }, info) => {
     const errors = [];
@@ -93,16 +93,113 @@ test('soft clouds blend behind nearby smoke and in front of distant smoke', asyn
         };
         const front = capture(200);
         const behind = capture(800);
+        smoke.group.visible = false;
+        // A dark cloud makes occlusion of the white-hot core measurable.
+        cloud.material.uniforms.cloudTint.value.setRGB(0.1, 0.18, 0.4);
+        const { createJetAfterburner, orderJetPlumes } =
+            await import('/3d-plane/src/aircraft/jetAfterburner.js');
+        const flame = new THREE.Group();
+        scene.add(flame);
+        createJetAfterburner(flame, undefined, 40)(true, false, 1);
+        scene.onBeforeRender = (_, __, view) => orderJetPlumes(flame, view);
+        const exhaust = (depth) => {
+            flame.position.set(6, 0, -depth);
+            renderer.render(scene, camera);
+            gl.readPixels(120, 80, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            return {
+                pixel: [...pixel],
+                image: renderer.domElement.toDataURL()
+            };
+        };
+        const nearJet = exhaust(200);
+        const farJet = exhaust(800);
         renderer.dispose();
-        return { front, behind };
+        return { front, behind, nearJet, farJet };
     });
     // A foreground white cloud washes out the red; a background cloud must not.
     expect(result.front.pixel[1]).toBeLessThan(result.behind.pixel[1] - 50);
     expect(result.front.pixel[0]).toBeGreaterThan(result.front.pixel[1] + 60);
+    expect(result.nearJet.pixel[0]).toBeGreaterThan(235);
+    expect(result.farJet.pixel[0]).toBeLessThan(result.nearJet.pixel[0] - 50);
     expect(errors).toEqual([]);
     for (const [name, shot] of Object.entries(result))
         await writeFile(
             info.outputPath(`smoke-${name}-cloud.png`),
             Buffer.from(shot.image.split(',')[1], 'base64')
         );
+});
+
+test('WebGPU cloud coverage stays continuous while crossing depth bands', async ({
+    page
+}, info) => {
+    await page.goto('/3d-plane/?renderer=webgpu');
+    const result = await page.evaluate(async () => {
+        if (!(await navigator.gpu?.requestAdapter())) return null;
+        const { flightBackend } =
+            await import('/3d-plane/src/rendering/backend.js');
+        const { addClouds } = await import('/3d-plane/src/effects/clouds.js');
+        const THREE = await import(
+            performance
+                .getEntriesByType('resource')
+                .find((r) => /\/three\.js(?:\?|$)/.test(r.name)).name
+        );
+        const { renderer, gpu } = await flightBackend();
+        const scene = new THREE.Scene();
+        scene.userData.gpu = gpu;
+        const w = 480,
+            h = 240;
+        renderer.setSize(w, h);
+        scene.background = new THREE.Color(0x418bc0);
+        const camera = new THREE.PerspectiveCamera(65, 2, 3, 30000);
+        const clouds = addClouds(scene);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        // A 3 m step on this Tehran route used to drop entire puffs.
+        // Compare consecutive changes so gradual camera motion is allowed.
+        for (let i = 0; i < 210; i++) clouds.update(1 / 60, camera);
+        let previous,
+            last,
+            peak = 0,
+            minimum = w * h;
+        for (let i = 210; i < 245; i++) {
+            camera.position.set(-5250 + i * 3, 710, -2140);
+            camera.rotation.set(
+                0.02,
+                -Math.PI / 2 + 0.02 * Math.sin(i / 70),
+                0.08 * Math.sin(i / 40),
+                'YXZ'
+            );
+            clouds.update(1 / 60, camera);
+            renderer.render(scene, camera);
+            ctx.drawImage(renderer.domElement, 0, 0);
+            const frame = ctx.getImageData(0, 0, w, h).data;
+            let flashes = 0,
+                white = 0;
+            for (let j = 0; j < frame.length; j += 4) {
+                if (frame[j] > 145) white++;
+                if (
+                    previous &&
+                    Math.abs(frame[j] + previous[j] - 2 * last[j]) > 25
+                )
+                    flashes++;
+            }
+            peak = Math.max(peak, flashes);
+            minimum = Math.min(minimum, white);
+            previous = last;
+            last = frame;
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+        renderer.dispose();
+        return { gpu, peak, minimum, image: canvas.toDataURL() };
+    });
+    test.skip(!result, 'WebGPU adapter unavailable');
+    await writeFile(
+        info.outputPath('tehran-cloud-crossing.png'),
+        Buffer.from(result.image.split(',')[1], 'base64')
+    );
+    expect(result.gpu).toBe(true);
+    expect(result.minimum).toBeGreaterThan(5000);
+    expect(result.peak).toBeLessThan(500);
 });

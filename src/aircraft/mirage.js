@@ -69,6 +69,18 @@ export function createMirage(parked = false) {
     const propeller = new THREE.Group();
     airplane.add(propeller); // Shared rendering contract; no rotating jet geometry.
     airplane.userData.jetParts = { ...exterior, flame, animatePlume };
+    const rig = airplane.userData.jetParts;
+    const live = new Set([
+        propeller,
+        rig.gear,
+        rig.flame,
+        rig.canopy,
+        rig.rudder,
+        ...rig.elevons,
+        ...rig.brakes
+    ]);
+    for (const part of airplane.children)
+        if (!live.has(part)) part.userData.originalSkin = true;
     return { airplane, propeller };
 }
 /** @param {THREE.Object3D} airplane @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} input @param {number} time @param {number} [delta] Seconds of simulation, or an immediate pose for static photographs. */

@@ -59,13 +59,20 @@ test('mobile viewport, hit targets, compact HUD and home screen assets', async (
     expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
     expect(await page.evaluate(() => getSelection().toString())).toBe('');
     await expect(page.locator('.mini-map-header')).toHaveCount(0);
-    const manifest = await (
-        await page.request.get('/3d-plane/manifest.webmanifest')
-    ).json();
+    const manifestURL = await page
+        .locator('link[rel="manifest"]')
+        .getAttribute('href');
+    expect(manifestURL).toBe('/3d-plane/manifest.webmanifest');
+    const manifest = await (await page.request.get(manifestURL)).json();
     expect(manifest.display).toBe('standalone');
-    expect(
-        (await page.request.get('/3d-plane/icons/apple-touch-icon.png')).ok()
-    ).toBe(true);
+    expect(manifest.start_url).toBe('./');
+    const iconURL = await page
+        .locator('link[rel="apple-touch-icon"]')
+        .getAttribute('href');
+    expect(iconURL).toBe('/3d-plane/icons/apple-touch-icon.png');
+    expect((await page.request.get(iconURL)).headers()['content-type']).toBe(
+        'image/png'
+    );
     await page.screenshot({ path: info.outputPath('mobile.png') });
     await context.close();
 });

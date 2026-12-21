@@ -103,3 +103,12 @@ export function createAtmosphere(region) {
 export function shadowRadius(altitude) {
     return 140 + 910 * THREE.MathUtils.smoothstep(altitude, 10, 340);
 }
+
+// PCF samples a radius in shadow-map texels. Grow the penumbra in metres,
+// accounting for the changing map footprint. Limit the spread so that the
+// fixed sample pattern stays dense even on lower resolution maps.
+/** @param {number} altitude @param {number} texelMetres */
+export function shadowSoftness(altitude, texelMetres) {
+    const height = Math.max(0, altitude);
+    return 1 + Math.min(1.65, (0.008 * height) / texelMetres);
+}

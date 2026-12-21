@@ -183,6 +183,61 @@ export function createMission(height, announce) {
         hit,
         impact,
         reset,
+        checkpoint() {
+            return {
+                elapsed,
+                restart,
+                damage: targets.map((t) => t.damage),
+                patrols: practice
+                    .slice(4)
+                    .map((t) => [t.position.x, t.position.z, t.yaw])
+            };
+        },
+        /** @param {{elapsed:number,restart:number,damage:number[],patrols:number[][]}} saved */
+        restore(saved) {
+            if (
+                !saved ||
+                !Number.isFinite(saved.elapsed) ||
+                saved.elapsed < 0 ||
+                !Number.isFinite(saved.restart) ||
+                saved.restart < 0 ||
+                saved.restart > 5 ||
+                !Array.isArray(saved.damage) ||
+                saved.damage.length !== targets.length ||
+                saved.damage.some(
+                    (n, i) =>
+                        !Number.isInteger(n) || n < 0 || n > targets[i].max
+                ) ||
+                !Array.isArray(saved.patrols) ||
+                saved.patrols.length !== 2 ||
+                saved.patrols.some(
+                    (row) =>
+                        !Array.isArray(row) ||
+                        row.length !== 3 ||
+                        !row.every(Number.isFinite) ||
+                        Math.hypot(row[0] - field.x, row[1] - field.z) > 400
+                )
+            )
+                return false;
+            const score = saved.damage.slice(0, 6).filter(Boolean).length;
+            if (
+                (score < 6 && saved.damage[6]) ||
+                Boolean(saved.restart) !== (saved.damage[6] === targets[6].max)
+            )
+                return false;
+            elapsed = saved.elapsed;
+            cleared = score;
+            restart = saved.restart;
+            targets.forEach((t, i) => {
+                t.damage = saved.damage[i];
+            });
+            saved.patrols.forEach(([x, z, yaw], i) => {
+                const t = targets[i + 4];
+                t.position.set(x, height(x, z), z);
+                t.yaw = yaw;
+            });
+            return true;
+        },
         get round() {
             return round;
         },

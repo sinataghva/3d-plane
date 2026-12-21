@@ -5,6 +5,7 @@ export function parisCartography(world) {
     if (!world.data.airfield?.includes('LFPB')) return null;
     /** @type {Map<string, HTMLImageElement>} */
     const cache = new Map();
+    const decoding = new WeakSet();
     return {
         /** Paint the portion of the pyramid under a canvas, including its gutter.
          * False defers publication until all intersecting sheets have decoded.
@@ -44,6 +45,14 @@ export function parisCartography(world) {
                             'paris-detail/' +
                             key +
                             '.webp';
+                        // A completed request can still block the frame on the
+                        // first drawImage. Wait for decoding before publication.
+                        if (image.decode) {
+                            decoding.add(image);
+                            const pending = image;
+                            const finish = () => decoding.delete(pending);
+                            image.decode().then(finish, finish);
+                        }
                     }
                     cache.delete(key);
                     cache.set(key, image);
@@ -52,7 +61,12 @@ export function parisCartography(world) {
             }
             while (cache.size > 18)
                 cache.delete(cache.keys().next().value ?? '');
-            if (images.some(({ image }) => !image.complete)) return false;
+            if (
+                images.some(
+                    ({ image }) => !image.complete || decoding.has(image)
+                )
+            )
+                return false;
             for (const { image, x, y } of images)
                 if (image.naturalWidth) ctx.drawImage(image, x, y, size, size);
             return true;

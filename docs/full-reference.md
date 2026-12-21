@@ -67,8 +67,7 @@ Its blue-grey camouflage, roundels, aircraft code and three storks on the fin
 draw on [Kurt Greul's 2017 photograph of 2-EC at Luxeuil](https://www.flugzeug-bild.de/bild/militaerflugzeuge~dassault~mirage/112214/france---air-force-78-.html).
 The shapes and markings are stylized. Three.js builds the model and paints
 the textures locally. Parked Mirages share the outline and use simpler,
-instanced geometry with vertex colours. In cockpit view the exterior glazing,
-pilot and probe are hidden to keep the forward view clear.
+instanced geometry with vertex colours. In cockpit view the exterior glazing and pilot are hidden to keep the forward view clear.
 
 During boost, the Mirage shows a soft plume with a bright core, a warm
 tail and a violet edge. It flares briefly on ignition and fades over
@@ -153,8 +152,7 @@ See [landmark references and modeling limits](../data/tehran/LANDMARKS.md).
 Tehran's 3D ground uses muted soil and planted-area colours with subtle,
 deterministic variation between mapped polygons. The base terrain and local
 tiles share this palette. Narrow mineral verges soften ordinary road edges;
-nearby mapped pedestrian paths gain terrain-following surfaces on Balanced and
-High. Low retains its road-only surface budget. Woodland sampling is spread
+nearby mapped pedestrian paths gain terrain-following surfaces on all presets. Woodland sampling is spread
 across the region within the existing 9,000-tree cap, using varied broadleaf
 crowns and road, rail and airfield clearances. Navigation-map colours are unchanged.
 
@@ -178,7 +176,7 @@ labels are filtered, and businesses are not listed. Tiles are prepared locally
 on demand within one shared 24-tile limit, with lower-resolution imagery visible while loading; gameplay makes no external
 map requests. Saint-Cyr has a 400% cap. [Luxeuil](../data/luxeuil/README.md#map-and-ground-detail)
 adds one map level above 400%, up to 800%, and two local ground layers
-on Balanced and High. The minimap uses the overview.
+on all presets. The minimap uses the overview.
 
 ### Tehran ground-detail levels
 
@@ -188,9 +186,9 @@ land-cover edges; existing 3D buildings and nearby road meshes remain separate.
 
 | Level | Adds | Whole-region-equivalent resolution | Full detail by horizontal distance | Distance blend band | Altitude above local ground | Presets |
 | --- | --- | --- | --- | --- | --- | --- |
-| Far / minimum | Regional land cover and relief | 4,096 (~12.4 m/pixel) | Always available underneath | Fallback beyond the local levels | All altitudes | Low, Balanced, High |
-| Intermediate / level 2 | Sharper local surface boundaries and paths | 8,192 (~6.2 m/pixel) | Balanced: 0–1.2 km; High: 0–1.5 km | Balanced: 1.2–2.4 km; High: 1.5–3 km → far | Full below 550 m; fades from 550–950 m | Balanced, High |
-| Close / level 3 | Finer cached paths and narrow land-cover shapes | 32,768 (~1.55 m/pixel) | Balanced: 0–400 m; High: 0–600 m | Balanced: 400–800 m; High: 600–1,180 m → intermediate | Full below 250 m; fades from 250–500 m | Balanced, High |
+| Far / minimum | Regional land cover and relief | 4,096 (~12.4 m/pixel) | Always available underneath | Fallback beyond the local levels | All altitudes | All presets |
+| Intermediate / level 2 | Sharper local surface boundaries and paths | 8,192 (~6.2 m/pixel) | Standard: 0–1.2 km; High and Ultra: 0–1.5 km | Standard: 1.2–2.4 km; High: 1.5–3 km → far | Full below 550 m; fades from 550–950 m | All presets |
+| Close / level 3 | Finer cached paths and narrow land-cover shapes | 32,768 (~1.55 m/pixel) | Standard: 0–400 m; High and Ultra: 0–600 m | Standard: 400–800 m; High: 600–1,180 m → intermediate | Full below 250 m; fades from 250–500 m | All presets |
 
 Distances are horizontal from the aircraft to each ground point, independent of
 camera direction during flight. Photo mode and scripted Golden Crown review
@@ -202,12 +200,12 @@ intermediate or regional detail. The close texture scrolls in world coordinates
 and updates only entering strips, without internal tile seams. Intermediate
 edges blend to fallback only while an adjoining tile is unavailable or fading
 in. Both levels retain the shared 2 ms preparation target and one upload per
-frame; dirty rectangles replace whole-atlas uploads.
-Low retains the regional texture and at most 12 nearby road-only geometry tiles, fading within a 1.1 km distance budget. Fine ground atlases, bump detail and other surface overlays remain disabled on Low. No extra terrain elevation or satellite
+frame. WebGL 2 uploads dirty rectangles. WebGPU uploads the CPU mirror of the atlas when tiles change.
+No extra terrain elevation or satellite
 imagery is introduced. See [data and rendering notes](../data/tehran/MAP-DETAIL.md).
 
 Tehran's decorative road traffic supports surface highways and one-way routes,
-with up to **120 cars on Balanced / 240 on High** nearby; Low disables it.
+with up to **120 cars on Standard / 240 on High and Ultra** nearby.
 Only visible cars are submitted to the renderer, in one instanced batch.
 Birds are not enabled.
 
@@ -239,7 +237,7 @@ amber cockpit markings follow the shapes visible in the period photograph.
 The wing camouflage and panel lines are an interpretation. The game generates
 the paint and markings locally.
 
-The front-seat view uses a fixed pilot-eye panel inspired by [Alexander Z.’s F-4E cockpit photograph at Flugwerft Schleißheim](https://commons.wikimedia.org/wiki/File:Phantom_II_Cockpit.jpg). The instruments show airspeed in knots, Mach, height above terrain in feet, vertical speed in thousands of feet per minute, G, attitude and heading. Flight Data retains the metric readings. The paired engine gauges illustrate the game’s shared engine power and afterburner state. The switches and smaller green scope are visual details.
+The front-seat view uses a three-dimensional panel inspired by [Alexander Z.’s F-4E cockpit photograph at Flugwerft Schleißheim](https://commons.wikimedia.org/wiki/File:Phantom_II_Cockpit.jpg). The instruments show airspeed in knots, Mach, height above terrain in feet, vertical speed in thousands of feet per minute, G, attitude and heading. Flight Data retains the metric readings. The paired engine gauges illustrate the game’s shared engine power and afterburner state. The switches and smaller green scope are visual details.
 
 The central scope shows **STBY** on the ground or when no Maverick is selected and available. In flight it previews the camera’s initial forward and downward view at up to eight frames per second. It has no separate controls. Use the full-screen TV for ground hold, pan and zoom.
 
@@ -291,7 +289,7 @@ After the sixth target, guidance moves to **Pasteur**, a stylized representation
 - The practice site appears within **8 km** in normal view. TV shows the six practice targets out to **30 km**. A lock requires a straight-line distance **under 25 km** from the aircraft. At or beyond 25 km the readout shows **Out of range** when the TV has a ground point. These distances and zoom settings are game choices.
 - Center the bracket and press **Space** or tap **Lock**. Check the name, distance and green frame. The selected mission marker turns green with a solid diamond. Other active markers stay amber, including when you lock a ground point. Right-click or tap **Cancel** to release. Passing the camera travel limit or leaving lock range breaks the lock.
 - Press **Space** again or tap **Launch**. TV stays open for the next shot until the last missile leaves.
-- Visible buildings, moving road traffic, terrain and water are also selectable. Ordinary buildings show impact effects and stay intact. Only mission targets advance the exercise. City building visibility depends on graphics quality, with maximum distances of 3 km on Low, 6 km on Balanced and 10 km on High. Traffic appears within 1.5 km horizontally on Balanced and High.
+- Visible buildings, moving road traffic, terrain and water are also selectable. Ordinary buildings show impact effects and stay intact. Only mission targets advance the exercise. City building visibility depends on graphics quality, with maximum distances of 6 km on Standard and 10 km on High and Ultra. Traffic appears within 1.5 km horizontally.
 
 #### Mk-82 release
 
@@ -345,7 +343,7 @@ smoke.
 - Animated propeller and animated control surfaces for ailerons, elevator, rudder, and automatic flaps
 - Chase, cockpit, and orbit camera modes
 - Live flight HUD with speed, altitude, thrust, heading, pitch, roll, vertical speed, and energy state
-- Cockpit overlay with analog-style attitude instrument
+- Aircraft-specific 3D cockpits with live instruments and a fallback overlay
 - Heading-up radar/minimap centered on the plane
 - Warning banners for low altitude, stall risk, and crash states
 - Aircraft-specific crash effects and a drag-to-orbit wreckage view
@@ -514,7 +512,7 @@ http://127.0.0.1:4173/3d-plane/
   Use Enter to activate a keyboard-focused minimap.
 - **G**: Toggle jet landing gear in flight
 - **P**: Open/close settings and pause/resume
-- **V** cycles between chase, cockpit and orbit.
+- **V** cycles between chase, cockpit and orbit. In the cockpit, drag outside the controls to look around. Press **Home**, double-click or double-tap to centre the view.
 - **C** opens or closes photo mode. **Esc** also returns to flight.
 - **F** cycles Rafale → Patrouille → A400M Atlas → Rafale in Paris. In Tehran it switches between the F-4 and the display team.
 - **Mobile video-camera button**: Cycle the same views directly beside the photo button
@@ -632,7 +630,8 @@ original source caches and regression screenshot baselines are intentionally kep
 - `src/scenery/groundDetail.js`: Nearby road/runway surfaces and tile cache
 - `src/rendering/camera.js`: Chase, cockpit, and orbit camera handling
 - `src/ui/hud.js`: Flight data HUD
-- `src/ui/cockpitOverlay.js`: Cockpit instrument overlay
+- `src/aircraft/interior.js` and `cockpitDisplays.js` load the active seat and animate its instruments.
+- `src/ui/cockpitOverlay.js` provides fallback instruments while loading.
 - `src/map/minimap.js`: Radar/minimap rendering
 - `src/effects/machineGun.js`: Tracer firing behavior
 - `src/scenery/terrain.js`: Geographic scenery and batched buildings/trees
@@ -776,10 +775,11 @@ JavaScript callers can use `startRoute` for the same behavior or await `flyRoute
 
 ## Rendering performance
 
-Open the settings icon, then use **Graphics**; the choice is saved locally.
-High (default) caps pixel ratio at 2 and uses 2048px shadows. Balanced caps it
-at 1.5 with 1024px shadows. Low caps it at 1 and disables shadows. Standard-DPI
-screens keep their native resolution. Settings update without restarting.
+[Graphics presets](../README.md#flight-graphics) change live and are saved locally. Auto starts at Standard on WebGL 2, coarse pointers or devices with four or fewer logical processors. Other WebGPU sessions start at High. After 90 warmup frames, a 150-frame window with a median below 13 ms and a 95th percentile below 17 ms can promote a stationary flight to Ultra. Two consecutive slow windows (median above 22 ms or p95 above 34 ms) drop one tier, followed by another warmup. Manual choices stay fixed. Auto remembers the tier by backend and approximate display pixel count. Previously saved Low becomes Standard. Balanced and High become High.
+
+Use a mission URL such as `/3d-plane/?mission=paris&renderer=webgpu&quality=high`. Inspect the flight canvas attributes `data-backend` and `data-quality` to verify the result. `renderer=webgl` forces WebGL 2. `effects=off` bypasses WebGPU compositing. `lighting=original` and `models=original` independently restore the earlier light rig or aircraft. `renderer=legacy` selects WebGL 2 with both of those options. Shared scenery updates still apply. A lost WebGPU device triggers one WebGL 2 reload. The graphics controls remain available on both paths.
+
+High and Ultra share scenery budgets except where noted. Standard uses the internal balanced scenery profile. The low profile is retained for compatibility and test fixtures.
 
 Trees share geometry/materials in spatial instancing batches, preserving culling
 of off-screen regions. Soft cloud billboards share one instanced draw call; wind
@@ -861,8 +861,7 @@ local terrain for presentation checks. The shared `chase`, `cockpit`, `card`,
 and `exhaustBoost` views work with the Phantom too; `&time=sunset` or
 `&time=night` selects deterministic lighting.
 
-Tehran's dense building scenery uses 3 / 6 / 10 km draw ranges on Low / Balanced /
-High, with a screen-door fade over the outer quarter of each range and building
+Tehran's dense building scenery uses 6 km on Standard and 10 km on High and Ultra, with a screen-door fade over the outer quarter of each range and building
 shadows limited to the nearby 1.5 km. Distant roads and land-cover textures remain visible.
 This reduces submitted geometry and draw calls, not the memory needed to load the
 whole cached region. French scenery keeps its existing building visibility.
@@ -881,9 +880,8 @@ unchanged. Custom landmarks and specialised airfield models keep their own treat
 
 | Preset | Full close building detail | Smooth fade | Beyond fade |
 | --- | --- | --- | --- |
-| Low | Disabled | — | Existing building appearance |
-| Balanced | Up to 400 m | 400–800 m | Existing building appearance |
-| High | Up to 600 m | 600–1,200 m | Existing building appearance |
+| Standard | Up to 400 m | 400–800 m | Existing building appearance |
+| High and Ultra | Up to 600 m | 600–1,200 m | Existing building appearance |
 
 Distances use the existing camera-to-vertex distance, interpolated across each
 triangle. This includes vertical distance and is independent of the ground
@@ -939,16 +937,15 @@ and restrained tyre wear are generated locally; there are no new image downloads
 
 | Preset   | Nearby ground detail                                                  | Maximum requested tiles |
 | -------- | --------------------------------------------------------------------- | ----------------------- |
-| Low      | Regional texture only                                                 | 0                       |
-| Balanced | Road/runway surfaces and crisp markings within 850 m; simple grain    | 20                      |
-| High     | Detail within 1,700 m; finer grain, subtle bump shading and tyre wear | 48                      |
+| Standard | Road/runway surfaces and crisp markings within 1,050 m with simple grain | 26                      |
+| High and Ultra | Detail within 1,950 m with finer grain, subtle bump shading and tyre wear | 58                      |
 
 Distance includes altitude. Detail fades through the outer 40% of the range and
 blends over time. A shared pool keeps at most 80 cached tiles, building at most
 two per frame. Recently used tiles remain available beyond the activation
 range to avoid rebuilding when crossing a boundary. The original physics and
 collision terrain remain authoritative. Distant fields and forests use the
-regional texture. Tehran also refines nearby land-cover textures on Balanced/High
+regional texture. Tehran also refines nearby land-cover textures on all presets
 with independent 8,192 and 32,768 ground-texture levels; see
 [ground-texture budgets and transitions](../data/tehran/MAP-DETAIL.md#low-altitude-3d-ground).
 Neither system uses satellite imagery.
@@ -968,7 +965,7 @@ is not included. Re-add an older shortcut if iOS retains its old icon/settings.
 On launch, the app checks for a newer deployed build and refreshes a stale entry
 page when online. If iOS closes the web process under memory pressure, a recent
 flight checkpoint can restore the aircraft's position on relaunch (within ten
-minutes, in the same scenario). Mobile defaults to Balanced graphics to reduce
+minutes, in the same scenario). Mobile Auto starts at Standard to reduce
 GPU memory use; the graphics setting can still be changed in Settings. A checkpoint
 does not preserve effects, weapons, or a paused menu.
 
@@ -1003,8 +1000,8 @@ See the [audio credits and listening checklist](../public/audio/README.md) for e
 ### Nearby railways and water
 
 All three regions share the road-detail tile budget with railway and water surfaces.
-Balanced shows ballast, rails, and sharp water geometry; High adds repeating
-rail sleepers and finer gravel. Low keeps the lightweight regional map texture.
+Standard shows ballast, rails and sharp water geometry. High and Ultra add repeating
+rail sleepers and finer gravel.
 Nearby detail fades with distance and altitude; no more than 80 tiles are cached,
 with up to two built per frame and a time check before starting the second tile.
 
@@ -1016,11 +1013,10 @@ Most bridges follow the terrain. Selected Luxeuil and Tehran crossings have
 raised decks with estimated heights. Narrow shoreline heights remain limited by the regional elevation grid.
 
 Surface waterways participate in water-landing detection; covered channels do not.
-Water shading follows the graphics preset:
+WebGPU combines animated ripple normals with sky reflections and a view-dependent water colour. WebGL 2 uses these presets.
 
-- **Low:** the static regional map, prioritizing rendering speed.
-- **Balanced:** gentle animated ripples and soft sunlight highlights.
-- **High:** two ripple layers, subtle moving color variation and richer highlights.
+- **Standard** uses gentle animated ripples and soft sunlight highlights.
+- **High and Ultra** use two ripple layers, subtle moving colour variation and richer highlights.
 
 Lakes and canals are calmer than rivers; narrow or intermittent streams use weaker
 effects. Fine ripples fade with viewing distance to reduce shimmering. Motion is
@@ -1052,8 +1048,8 @@ landing-light row has simple unlit-in-daylight fixture geometry with a bright
 material; it does not add dynamic lights or a complete night-lighting system.
 
 Building detail shares the existing spatial batches on every graphics preset.
-Apron and taxiway detail uses the same Balanced/High distance ranges and bounded
-tile cache as roads; Low keeps the regional ground texture. All data and aviation
+Apron and taxiway detail uses the same distance ranges and bounded
+tile cache as roads. All data and aviation
 tags come from the preserved local source caches.
 
 
@@ -1070,8 +1066,7 @@ flight simulation or collision bodies.
 Placement is reproducible and keeps the aircraft envelope inside each apron,
 outside holes, clear of buildings, roads, runway/taxiway corridors and the departure
 spawn. Steep ground and crowded areas are skipped. One shared baked mesh per
-aircraft type is instanced in spatial batches, with visibility ranges of 700 m on Low,
-1,400 m on Balanced and 2,500 m on High. No external models or textures are loaded.
+aircraft type is instanced in spatial batches, with visibility ranges of 1,400 m on Standard and 2,500 m on High and Ultra. No external models or textures are loaded.
 
 
 ### Service vehicles
@@ -1084,8 +1079,7 @@ They are stationary, with no engines, audio or collision bodies.
 
 Placement shares the apron, building, route and slope checks used for parked
 aircraft, and also reserves clearance around every parked aircraft. Vehicles use
-at most three instanced draw calls per mission and visibility ranges of 500 m on
-Low, 1,000 m on Balanced and 1,800 m on High. No external assets or network data
+at most three instanced draw calls per mission and visibility ranges of 1,000 m on Standard and 1,800 m on High and Ultra. No external assets or network data
 are needed.
 
 The bottom-left FPS counter shows rendered frames per second, averaged over half
@@ -1122,8 +1116,8 @@ normal screenshot controls; there is no capture, download or save feature.
 ### Moving road traffic
 
 Small decorative cars follow suitable mapped civilian roads, with fewer cars in
-rural Luxeuil. Nearby limits are **20 on Balanced / 40 on High at Saint-Cyr** and
-**10 / 20 at Luxeuil**; Low disables traffic. These are maximum active populations, not
+rural Luxeuil. Nearby limits are **20 on Standard / 40 on High and Ultra at Saint-Cyr** and
+**10 / 20 at Luxeuil**. These are maximum active populations, not
 guaranteed visible counts or totals across the whole map. Cars are visible up to
 1.5 km away, with a separate 1.8 km retention radius to prevent boundary popping.
 Cars use shared instanced geometry with no shadows and pause in Settings or Photo
@@ -1167,8 +1161,7 @@ are not flyable bores, and decks do not add landing/collision surfaces.
 
 | Preset | Nearby structure radius | Maximum active 500 m tiles | Tehran active-car limit |
 | --- | --- | --- | --- |
-| Low | Disabled | 0 | 0 |
-| Balanced | 1.7 km | 24 | 120 |
+| Standard | 1.7 km | 24 | 120 |
 | High | 2.4 km | 48 | 240 |
 
 Distance is measured from the camera to each tile's bounds, including height.

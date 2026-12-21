@@ -1,3 +1,4 @@
+import { instancePool } from './instancePool.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -14,6 +15,14 @@ export function parisTrees(world, cells) {
             .fromBufferAttribute(crown.attributes.position, i)
             .normalize();
         normal.setXYZ(i, point.x, point.y, point.z);
+        const scale =
+            1 + 0.123 * Math.sin(5 * point.x + 12 * point.z + 3 * point.y);
+        crown.attributes.position.setXYZ(
+            i,
+            point.x * scale,
+            point.y * (1 + 0.35 * (scale - 1)),
+            point.z * scale
+        );
     }
     crown.scale(0.4, 0.39, 0.39).translate(0, 0.63, 0);
     const trunk = new THREE.CylinderGeometry(
@@ -29,7 +38,7 @@ export function parisTrees(world, cells) {
     const pos = geometry.getAttribute('position'),
         colors = [];
     for (let i = 0; i < pos.count; i++) {
-        const shade = 0.41 + 0.68 * pos.getY(i);
+        const shade = 0.3 + 0.86 * pos.getY(i) + 0.065 * Math.cos(i * 5);
         colors.push(
             ...(i < crown.attributes.position.count
                 ? [shade, shade, shade]
@@ -38,6 +47,7 @@ export function parisTrees(world, cells) {
     }
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+    paint.userData.treeRange = range;
     paint.onBeforeCompile = (shader) => {
         shader.uniforms.treeRadius = range;
         shader.vertexShader =
@@ -63,17 +73,20 @@ export function parisTrees(world, cells) {
     /** @type {Map<string, THREE.InstancedMesh>} */
     const active = new Map();
     const matrix = new THREE.Matrix4();
+    const pool = instancePool(geometry, paint);
     let lastX = Infinity,
         lastZ = Infinity;
     /** @param {{x:number,z:number}} camera @param {string} quality */
-    function update({ x, z }, quality) {
-        const radius = (
-            rural
-                ? [600, 800, 1000]
+    function update({ x, z }, quality, scale = 1) {
+        const radius =
+            Math.min(1, Math.round(scale * 10) / 10) *
+            (rural
+                ? [600, 920, 1340]
                 : dry
-                  ? [650, 850, 1100]
-                  : [740, 1000, 1250]
-        )[quality === 'high' ? 2 : quality === 'low' ? 0 : 1];
+                  ? [650, 960, 1370]
+                  : [740, 1120, 1490])[
+                quality === 'high' ? 2 : quality === 'low' ? 0 : 1
+            ];
         if (range.value === radius && Math.hypot(x - lastX, z - lastZ) < 90)
             return;
         lastX = x;
@@ -100,11 +113,7 @@ export function parisTrees(world, cells) {
                     continue;
                 keep.add(key);
                 if (active.has(key)) continue;
-                const mesh = new THREE.InstancedMesh(
-                    geometry,
-                    paint,
-                    cell.length
-                );
+                const mesh = pool.acquire(cell.length);
                 let n = 0;
                 for (const code of cell) {
                     const street = code >= 160000,
@@ -143,7 +152,7 @@ export function parisTrees(world, cells) {
         for (const [key, mesh] of active)
             if (!keep.has(key)) {
                 group.remove(mesh);
-                mesh.dispose();
+                pool.release(mesh);
                 active.delete(key);
             }
     }

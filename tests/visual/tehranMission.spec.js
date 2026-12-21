@@ -7,7 +7,7 @@ test('Tehran graphics presets switch live and persist', async ({
     test.setTimeout(120000);
     await page.goto('/3d-plane/?mission=tehran&automation=1');
     await ready(page);
-    for (const quality of ['low', 'balanced', 'high']) {
+    for (const quality of ['standard', 'ultra', 'high']) {
         await page.locator('#settings-button').click();
         await page
             .getByRole('button', { name: 'Systems', exact: true })
@@ -16,6 +16,7 @@ test('Tehran graphics presets switch live and persist', async ({
         await page.locator('#close-settings').click();
         // Let the nearby surface cache fade in before inspecting the runway.
         await page.waitForTimeout(3000);
+        await expect(page.locator('#runtime-fallback')).toBeHidden();
         await page.screenshot({
             path: info.outputPath(`tehran-${quality}.png`)
         });

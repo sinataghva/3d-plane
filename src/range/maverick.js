@@ -2,6 +2,7 @@ import * as T from 'three';
 import { TV_LOCK_RANGE, TV_VIEW_RANGE } from './mission.js';
 import { createFollowView, IMPACT_HOLD } from './weaponFollow.js';
 import { maverickModel } from './models.js';
+import { createJetAfterburner } from '../aircraft/jetAfterburner.js';
 
 /** @typedef {ReturnType<typeof import('./mission.js').createMission>['targets'][number]} MissionTarget */
 /** @typedef {MissionTarget | import('./sceneryLock.js').SceneryTarget} Target */
@@ -237,13 +238,24 @@ export function createTV(height, pick) {
     };
 }
 
+/** Mount the same soft, view-dependent glow used by the jets at the nozzle.
+ * @param {T.Mesh} model */
+export function addMaverickPlume(model) {
+    const flame = new T.Group();
+    flame.name = 'Maverick exhaust';
+    flame.position.x = -1.214;
+    model.add(flame);
+    const animate = createJetAfterburner(flame, undefined, 0.275);
+    return (/** @type {number} */ age) => animate(age > 0, age === 0, age);
+}
+
 // Arcade flight animation between the visible store and the selected prop.
 /** @param {T.Scene} scene @param {T.Object3D} airplane @param {(target:Target,p:T.Vector3)=>void} onArrival
  * @param {(side:number)=>void} [onLaunch] */
 export function createMavericks(scene, airplane, onArrival, onLaunch) {
     const template = maverickModel();
     /** @type {T.Mesh[]} */ const mounts = [];
-    /** @typedef {{mesh:T.Mesh,trail:T.Line,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number}} Flight */
+    /** @typedef {{mesh:T.Mesh,plume:ReturnType<typeof addMaverickPlume>,trail:T.Line,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number}} Flight */
     /** @type {Flight[]} */ const flights = [];
     const rails = new T.Group();
     airplane.add(rails);
@@ -266,30 +278,33 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             mounts.push(mesh);
         }
     const axis = new T.Vector3(1, 0, 0);
+    // Let the thin wake fade behind the glow instead of drawing a solid line.
+    const fade = new T.BufferAttribute(new Float32Array(24 * 4), 4);
+    for (let i = 0; i < fade.count; i++)
+        fade.setXYZW(i, 1, 1, 1, (i / (fade.count - 1)) ** 1.5);
+    const wake = new T.LineBasicMaterial({
+        color: 0xfff8eb,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false
+    });
     for (let i = 0; i < 6; i++) {
-        const mesh = template.clone(),
-            fire = new T.Mesh(
-                new T.ConeGeometry(0.15, 1.7, 8),
-                new T.MeshBasicMaterial({ color: 0xffcb71 })
-            );
-        fire.rotation.z = Math.PI / 2;
-        fire.position.x = -2;
-        mesh.add(fire);
+        const mesh = template.clone();
         const trail = new T.Line(
-            new T.BufferGeometry().setAttribute(
-                'position',
-                new T.BufferAttribute(new Float32Array(24 * 3), 3)
-            ),
-            new T.LineBasicMaterial({
-                color: 0xfff8db,
-                transparent: true,
-                opacity: 0.68
-            })
+            new T.BufferGeometry()
+                .setAttribute(
+                    'position',
+                    new T.BufferAttribute(new Float32Array(24 * 3), 3)
+                )
+                .setAttribute('color', fade),
+            wake
         );
         trail.frustumCulled = false;
         scene.add(mesh, trail);
         flights.push({
             mesh,
+            plume: addMaverickPlume(mesh),
             trail,
             target: null,
             start: vec(),
@@ -331,6 +346,7 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
         const mount = mounts[capacity - count];
         mount.getWorldPosition(f.start);
         f.age = 0;
+        f.plume(0);
         f.target = t;
         f.duration = clamp(f.start.distanceTo(t.position) / 310, 2.1, 8);
         f.forward.copy(axis).applyQuaternion(airplane.quaternion);
@@ -362,6 +378,7 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             const t = f.target;
             if (!t) continue;
             f.age += dt;
+            f.plume(f.age);
             const u = Math.min(1, f.age / f.duration);
             next.lerpVectors(f.start, t.position, u).addScaledVector(
                 f.forward,
@@ -404,6 +421,21 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
     }
     reset();
     return {
+        /** @param {number} left @param {number} timer */
+        restoreStores(left, timer) {
+            if (
+                !Number.isInteger(left) ||
+                left < 0 ||
+                left > capacity ||
+                !Number.isFinite(timer) ||
+                timer < 0 ||
+                timer > 30 ||
+                Boolean(timer) !== (capacity > 0 && left === 0)
+            )
+                return;
+            count = left;
+            reload = timer;
+        },
         get count() {
             return count;
         },

@@ -124,3 +124,78 @@ async function checkPhotoAnchor(page, mission) {
         )
         .toBe(0);
 }
+
+test('WebGPU rolling ground strips keep the canvas row order while moving', async ({
+    page
+}) => {
+    await page.goto('/3d-plane/');
+    const errors = await page.evaluate(async () => {
+        const adapter = await navigator.gpu?.requestAdapter();
+        if (!adapter) return null;
+        const { createGroundAtlas } =
+            await import('/3d-plane/src/scenery/groundAtlas.js');
+        const device = await adapter.requestDevice();
+        const size = 128;
+        const texture = device.createTexture({
+            size: [size, size],
+            format: 'rgba8unorm-srgb',
+            usage:
+                GPUTextureUsage.COPY_DST |
+                GPUTextureUsage.COPY_SRC |
+                GPUTextureUsage.RENDER_ATTACHMENT
+        });
+        const staging = document.createElement('canvas');
+        const atlas = createGroundAtlas(size, staging, {
+            isWebGPURenderer: true,
+            backend: { device, get: () => ({ texture }) }
+        });
+        const mismatches = [];
+        for (const [x, y, w, h] of [
+            [0, 0, size, size],
+            [112, 0, 16, 94],
+            [0, 94, 70, 34],
+            [0, 0, 103, 16],
+            [38, 42, 16, 64]
+        ]) {
+            staging.width = w + 4;
+            staging.height = h + 4;
+            const ctx = staging.getContext('2d');
+            for (let row = 0; row < h + 4; row++) {
+                ctx.fillStyle = `rgb(${(row * 13 + x) % 256},${y},75)`;
+                ctx.fillRect(0, row, w + 4, 1);
+            }
+            atlas.upload(x, y, w, h, 2);
+            const bytes = size * size * 4;
+            const buffer = device.createBuffer({
+                size: bytes,
+                usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+            });
+            const encoder = device.createCommandEncoder();
+            encoder.copyTextureToBuffer(
+                { texture },
+                { buffer, bytesPerRow: size * 4 },
+                [size, size]
+            );
+            device.queue.submit([encoder.finish()]);
+            await buffer.mapAsync(GPUMapMode.READ);
+            const actual = new Uint8Array(buffer.getMappedRange());
+            const expected = atlas.canvas
+                .getContext('2d')
+                .getImageData(0, 0, size, size).data;
+            mismatches.push(
+                actual.reduce(
+                    (n, v, i) => n + (Math.abs(v - expected[i]) > 1 ? 1 : 0),
+                    0
+                )
+            );
+            buffer.unmap();
+            buffer.destroy();
+        }
+        atlas.dispose();
+        texture.destroy();
+        device.destroy();
+        return mismatches;
+    });
+    test.skip(errors === null, 'WebGPU adapter unavailable');
+    expect(errors).toEqual([0, 0, 0, 0, 0]);
+});

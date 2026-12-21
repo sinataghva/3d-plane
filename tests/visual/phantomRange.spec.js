@@ -70,7 +70,9 @@ for (const mobile of [false, true])
                 mobile ? tap('.touch-fire') : page.keyboard.press('Space');
             await swap();
             await cycle();
-            const panel = page.locator('.phantom-panel').last();
+            const panel = page.locator(
+                '#cockpit-overlay[data-interior="phantom"]'
+            );
             await expect(panel).toBeVisible();
             await expect(page.locator('.cockpit-instruments')).toBeHidden();
             await expect(page.locator('.range-weapon')).toBeVisible();
@@ -707,7 +709,7 @@ test('TV keeps panning past HUD and browser edges without pointer lock', async (
     await expect(page.locator('body')).not.toHaveClass(/range-mouse-look/);
 });
 
-test('Cockpit radio and Follow share a compact row above the sight', async ({
+test('Cockpit radio and Follow stay clear of each other and the sight', async ({
     page
 }, info) => {
     await page.goto('/3d-plane/?mission=tehran');
@@ -754,8 +756,22 @@ test('Cockpit radio and Follow share a compact row above the sight', async ({
             );
         expect(caption.height).toBeGreaterThan(0);
         expect(caption.bottom).toBeLessThan(height * 0.4);
-        expect(caption.right).toBeLessThan(follow.left);
         expect(follow.width).toBeGreaterThan(0);
+        expect(follow.bottom).toBeLessThan(height * 0.4);
+        if (width === 844) {
+            // Landscape phones reserve the first row for actions and the
+            // second for captions. Both are centred between the HUD panels.
+            expect(follow.bottom).toBeLessThan(caption.top);
+            expect(
+                Math.abs(
+                    follow.x +
+                        follow.width / 2 -
+                        (caption.x + caption.width / 2)
+                )
+            ).toBeLessThan(1);
+        } else {
+            expect(caption.right).toBeLessThan(follow.left);
+        }
         await page.screenshot({
             path: info.outputPath('cockpit-follow-' + width + '.png')
         });

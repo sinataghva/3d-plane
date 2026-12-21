@@ -104,7 +104,7 @@ test.describe('touch maneuvers', () => {
         await airborne(page);
         await page.evaluate(() => window.planeAutomation.release());
         await page.locator('#gear-button').tap();
-        await expect(page.locator('#gear-button')).toContainText('extending');
+        await expect(page.locator('#gear-button')).toHaveText('Extending');
         await page.waitForFunction(() => {
             const s = window.planeAutomation.getState().plane;
             return s.gearExtension > 0.1 && s.gearExtension < 0.95;

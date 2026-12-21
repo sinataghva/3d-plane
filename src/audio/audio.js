@@ -123,7 +123,7 @@ export function createFlightAudio(displayEngines = []) {
         for (const [name, file] of [
             ['propeller', 'propeller.wav'],
             ['jet', 'jet.wav'],
-            ['gun', 'gunfire.wav']
+            ['gun', 'cannon.wav']
         ]) {
             try {
                 const buffer = await sample(file);
@@ -436,14 +436,14 @@ export function createFlightAudio(displayEngines = []) {
             if (active && firing && context.currentTime >= nextShot) {
                 burst(
                     shot || impact,
-                    isJet(state.aircraft) ? 0.85 : 0.75,
-                    0.13,
-                    isJet(state.aircraft) ? 0.85 : 1.1,
-                    0.025
+                    0.74,
+                    0.235,
+                    0.92 + 0.06 * Math.sin(nextShot * 183),
+                    0.068
                 );
                 nextShot =
                     context.currentTime +
-                    (isJet(state.aircraft) ? 0.055 : 0.15);
+                    (isJet(state.aircraft) ? 0.039 : 0.15);
             }
         },
         sonicBoom() {

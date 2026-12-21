@@ -9,7 +9,7 @@ test('Phantom twenty-four-store layout from below and on its wheels', async ({
             await import('/3d-plane/src/aircraft/phantom.js');
         const { createPhantomRacks, BOMB_MOUNTS } =
             await import('/3d-plane/src/aircraft/phantomLoadout.js');
-        const { createBombGeometry } =
+        const { createBombModel } =
             await import('/3d-plane/src/aircraft/bombModel.js');
         const resources = performance
             .getEntriesByType('resource')
@@ -21,10 +21,9 @@ test('Phantom twenty-four-store layout from below and on its wheels', async ({
         scene.background = new THREE.Color(0xcad2d2);
         const { airplane } = createPhantom();
         airplane.add(createPhantomRacks().group);
-        const geometry = createBombGeometry();
-        const material = new THREE.MeshStandardMaterial({ color: 0x81834e });
+        const template = createBombModel();
         for (const p of BOMB_MOUNTS) {
-            const mesh = new THREE.Mesh(geometry, material);
+            const mesh = template.clone();
             mesh.position.set(...p);
             airplane.add(mesh);
         }

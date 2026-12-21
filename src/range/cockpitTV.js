@@ -42,11 +42,13 @@ export function createCockpitTV(height) {
             renderer.setScissor(0, 0, side, side);
             renderer.setScissorTest(true);
             tv.render(renderer, scene, camera);
-            c.filter = 'grayscale(1) contrast(1.65)';
+            // The native WebGPU viewport starts at the top of the canvas.
+            // WebGL's origin is at the bottom. Copy only the rendered square.
+            c.filter = 'grayscale(1) contrast(1.35) brightness(0.85)';
             c.drawImage(
                 renderer.domElement,
                 0,
-                renderer.domElement.height - size,
+                scene.userData.gpu ? 0 : renderer.domElement.height - size,
                 size,
                 size,
                 0,

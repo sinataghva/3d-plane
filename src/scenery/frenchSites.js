@@ -269,8 +269,21 @@ export function frenchSite(m) {
             ]) {
                 m.house(x, z, w, d, 7.1, 0, 0xd4a18c, lead);
                 b.box(x, 7.2, z, w, 0.36, d, 0x85857e);
-                for (const s of sides)
-                    f.box(x, 7.56, z + s * (d / 2 - 0.2), w, 0.87, 0.5, marble);
+                for (const s of sides) {
+                    const edge = z + s * (d / 2 - 0.2);
+                    f.box(x, 7.56, edge, w, 0.87, 0.5, marble);
+                    f.box(x, 8.05, edge, w + 0.2, 0.19, 0.68, limestone);
+                    for (let i = 1.5; i < w; i += 3.8)
+                        f.box(
+                            x - w * 0.5 + i,
+                            7.43,
+                            edge,
+                            0.43,
+                            1.08,
+                            0.64,
+                            limestone
+                        );
+                }
             }
             m.block(13, -6, 20, 15, 7.6, limestone, 6.5);
             for (const x of [5, 8, 18, 21])
@@ -342,8 +355,13 @@ export function frenchSite(m) {
             for (const s of sides) {
                 m.facade(0, s * 5, 14, 0, 0, 26, 4.5);
                 m.facade(s * 7.5, 0, 10, Math.PI / 2, 0, 26);
-                for (const k of sides)
-                    m.drum(s * 6.9, k * 4.4, 1.4, 29, sandstone, -4, 8);
+                for (const k of sides) {
+                    const x = s * 6.9,
+                        z = k * 4.4;
+                    m.drum(x, z, 1.4, 29, sandstone, -4, 8);
+                    for (const h of [6, 12, 18, 24, 28.5])
+                        f.column(x, h, z, 1.53, 0.28, limestone);
+                }
             }
             for (const h of [6, 12, 18, 24, 27.5])
                 b.box(0, h, 0, 15.7, 0.45, 10.7, limestone);

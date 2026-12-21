@@ -388,6 +388,7 @@ export function createTehranLandmarks(world) {
             })
         );
         mesh.name = landmark.name;
+        mesh.userData.landmark = landmark.id;
         mesh.position.set(
             landmark.x,
             landmark.id === 'stadium' && world.stadium

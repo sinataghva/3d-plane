@@ -1,0 +1,771 @@
+import * as GPU from 'three/webgpu';
+import * as tsl from 'three/tsl';
+import {
+    BUILDING_ARRIVAL_SECONDS,
+    BUILDING_FADE_START
+} from '../scenery/regionDetail.js';
+import { TILE_SIZE } from '../map/detailMap.js';
+
+// TSL uses overloaded scalar/vector expressions. Keep the dynamic shader graph
+// boundary here so normal JS simulation inputs remain plain numbers and vectors.
+const N = /** @type {any} */ (tsl);
+const {
+    attribute,
+    vec2,
+    vec3,
+    vec4,
+    uniform,
+    texture,
+    uv,
+    positionWorld,
+    positionLocal,
+    positionGeometry,
+    cameraPosition,
+    normalWorld,
+    modelViewMatrix,
+    cameraProjectionMatrix,
+    mix,
+    smoothstep,
+    float
+} = N;
+/** @param {{value:any}} u */
+const live = (u) => uniform(u.value).onRenderUpdate(() => u.value);
+/** @param {any} value */ const oneMinus = (value) => float(1).sub(value);
+/** @param {any} m */
+function effects(m) {
+    const u = m.uniforms;
+    const mat = new GPU.MeshBasicNodeMaterial({
+        side: m.side,
+        transparent: m.transparent,
+        depthWrite: m.depthWrite,
+        depthTest: m.depthTest,
+        toneMapped: m.toneMapped,
+        fog: false,
+        alphaTest: 0.002
+    });
+    mat.forceSinglePass = true;
+    if (u.zenith) {
+        const h = N.normalize(positionGeometry).y;
+        mat.positionNode = positionLocal.mul(8900).add(cameraPosition);
+        mat.colorNode = mix(
+            mix(live(u.horizon), live(u.middle), smoothstep(0, 0.32, h)),
+            live(u.zenith),
+            smoothstep(0.18, 0.95, h)
+        );
+    } else if (u.cloudMap) {
+        // Whole billboards cross the near plane at once. Fade using their
+        // forward depth and blend soft edges continuously, even during banks.
+        mat.alphaTest = 0;
+        const coord = vec2(
+            uv().x.add(attribute('cloudVariant', 'float')).mul(0.25),
+            uv().y
+        );
+        const density = texture(u.cloudMap.value, coord).a;
+        const eye = live(u.observer),
+            span = u.span.value;
+        const relative = positionGeometry.xz.add(live(u.windOffset)).sub(eye);
+        const xz = N.fract(relative.div(span).add(0.5))
+            .sub(0.5)
+            .mul(span)
+            .add(eye);
+        const center = vec3(xz.x, positionGeometry.y, xz.y);
+        const view = modelViewMatrix.mul(vec4(center, 1));
+        mat.vertexNode = cameraProjectionMatrix.mul(
+            view.add(vec4(attribute('cloudOffset', 'vec2'), 0, 0))
+        );
+        const d = N.varying(N.length(view.xyz));
+        mat.colorNode = mix(
+            vec3(0.39, 0.5, 0.65),
+            vec3(1, 0.98, 0.92),
+            smoothstep(0.05, 0.85, uv().y.add(density.mul(0.24)))
+        ).mul(live(u.cloudTint));
+        mat.opacityNode = density
+            .mul(attribute('cloudOpacity', 'float'))
+            .mul(smoothstep(15, 165, N.varying(view.z.negate())))
+            .mul(oneMinus(smoothstep(7500, 12500, d)));
+    } else if (u.tricolor) {
+        const age = attribute('age', 'float'),
+            edge = attribute('edge', 'float');
+        const view = modelViewMatrix.mul(vec4(positionGeometry, 1)).xyz;
+        const direction = modelViewMatrix.mul(
+            vec4(attribute('tangent', 'vec3'), 0)
+        ).xyz;
+        const across = N.cross(direction, view.negate());
+        const width = smoothstep(0, 0.025, age)
+            .mul(4.15)
+            .add(0.35)
+            .add(age.mul(12));
+        mat.vertexNode = cameraProjectionMatrix.mul(
+            vec4(
+                view.add(
+                    across
+                        .div(N.max(0.00001, N.length(across)))
+                        .mul(width)
+                        .mul(edge)
+                ),
+                1
+            )
+        );
+        mat.colorNode = mix(
+            vec3(0.94),
+            attribute('smokeColor', 'vec3'),
+            live(u.tricolor).mul(oneMinus(age.mul(0.3)))
+        );
+        mat.opacityNode = N.exp(edge.mul(edge).mul(-5))
+            .mul(0.69)
+            .mul(oneMinus(age))
+            .mul(oneMinus(smoothstep(0.78, 1, edge.abs())));
+    } else if (u.noiseMap) {
+        const shape = attribute('shape', 'vec4'),
+            fx = attribute('effect', 'vec4');
+        const view = modelViewMatrix.mul(vec4(attribute('center', 'vec3'), 1));
+        const a = positionGeometry.xy.mul(shape.xy),
+            c = shape.z.cos(),
+            s = shape.z.sin();
+        const d = vec2(a.x.mul(c).sub(a.y.mul(s)), a.y.mul(c).add(a.x.mul(s)));
+        const ground = fx.x
+            .greaterThanEqual(6)
+            .and(fx.x.lessThan(9).or(fx.x.greaterThan(9.5)));
+        mat.vertexNode = cameraProjectionMatrix.mul(
+            view.add(
+                ground.select(
+                    modelViewMatrix.mul(vec4(d.x, 0, d.y, 0)),
+                    vec4(d, 0, 0)
+                )
+            )
+        );
+        const raw = uv().mul(2).sub(1),
+            burning = fx.x.lessThan(0),
+            tip = smoothstep(-0.7, 1, raw.y),
+            bend = fx.y
+                .mul(4.3)
+                .add(fx.w.mul(18))
+                .sin()
+                .mul(0.16)
+                .add(fx.y.mul(7.9).sin().mul(0.11)),
+            p = burning.select(
+                vec2(
+                    raw.x.add(bend.mul(tip)).mul(tip.mul(0.82).add(0.91)),
+                    raw.y
+                ),
+                raw
+            ),
+            r = p.length(),
+            q = p.mul(0.39).add(vec2(fx.w, fx.y.mul(-0.21)));
+        const n = texture(u.noiseMap.value, q).r,
+            b = texture(
+                u.noiseMap.value,
+                q.mul(2.35).add(vec2(n.mul(0.23), fx.y.mul(0.29)))
+            ).r;
+        const field = n.sub(0.47).mul(0.98).add(b.sub(0.46).mul(0.51)),
+            density = oneMinus(r).add(field);
+        const heat = density
+            .mul(0.8)
+            .add(b.mul(0.28))
+            .sub(burning.select(tip.mul(0.31), fx.y.mul(0.22)));
+        const flame = mix(
+            mix(
+                vec3(0.32, 0.021, 0.002),
+                vec3(1.6, 0.19, 0.012),
+                smoothstep(0.08, 0.38, heat)
+            ),
+            vec3(3.2, 1.87, 0.52),
+            smoothstep(0.35, 0.76, heat)
+        );
+        const ash = mix(
+            vec3(0.026, 0.023, 0.02),
+            vec3(0.39, 0.38, 0.35),
+            field.add(0.25).add(p.y.mul(0.24)).saturate()
+        );
+        const ring = fx.x.sub(7).abs().lessThan(0.5).or(fx.x.greaterThan(9.5));
+        mat.colorNode = ring.select(
+            vec3(0.81, 0.85, 0.85),
+            fx.x
+                .lessThan(0.5)
+                .select(
+                    flame,
+                    fx.x
+                        .lessThan(1.5)
+                        .select(
+                            ash,
+                            fx.x
+                                .lessThan(5)
+                                .select(
+                                    vec3(0.49, 0.42, 0.33).add(field.mul(0.3)),
+                                    fx.x
+                                        .lessThan(6)
+                                        .select(
+                                            vec3(2, 0.8, 0.2),
+                                            vec3(0.11, 0.08, 0.066)
+                                        )
+                                )
+                        )
+                )
+        );
+        mat.opacityNode = ring
+            .select(
+                oneMinus(
+                    smoothstep(
+                        0.01,
+                        0.13,
+                        r.sub(0.85).add(field.mul(0.1)).abs()
+                    )
+                ),
+                smoothstep(0.02, 0.48, density).mul(
+                    oneMinus(smoothstep(0.76, 1, r))
+                )
+            )
+            .mul(fx.z);
+    } else if (u.power) {
+        const stretch = live(u.stretch),
+            pulse = live(u.pulse);
+        const origin = N.modelWorldMatrixInverse.mul(
+            vec4(cameraPosition, 1)
+        ).xyz;
+        const ray = positionLocal.sub(origin);
+        // Local -X points aft. A rear view can project the brightest
+        // point of the plume through the exit plane and onto the petals.
+        // Stop the ray at the nozzle, as in the WebGL plume shader.
+        const exit = ray.x
+            .greaterThan(0)
+            .select(positionLocal.x.negate().max(0).div(ray.x.max(1e-8)), 1e8);
+        /** @param {any} x @param {number} length @param {number} radius */
+        const glow = (x, length, radius) => {
+            const scale = vec3(
+                float(1).div(stretch.mul(length)),
+                1 / radius,
+                1 / radius
+            );
+            const p = positionLocal.add(vec3(stretch.mul(x), 0, 0)).mul(scale);
+            const v = ray.mul(scale);
+            const t = N.clamp(p.dot(v).negate().div(v.dot(v)), 0, exit);
+            const hit = p.add(v.mul(t));
+            return oneMinus(hit.dot(hit)).saturate().pow(2);
+        };
+        const core = glow(0.06, 1.62, 0.395),
+            trail = glow(1.52, 2.85, 0.36),
+            mantle = glow(0.4, 2.58, 0.58);
+        const knots = glow(pulse.add(1.25), 0.54, 0.215).add(
+            glow(pulse.add(2.08), 0.49, 0.165).mul(0.6)
+        );
+        mat.colorNode = mix(
+            mix(
+                vec3(0.35, 0.21, 1),
+                vec3(2, 0.31, 0.05),
+                smoothstep(0.04, 0.56, trail.add(core))
+            ),
+            vec3(3.2, 2.55, 1.8),
+            core.mul(1.6).add(knots.mul(0.8)).saturate()
+        );
+        mat.opacityNode = mantle
+            .mul(0.73)
+            .add(trail.mul(0.72))
+            .add(core)
+            .add(knots.mul(0.46))
+            .saturate()
+            .mul(live(u.power).saturate());
+    }
+    return mat;
+}
+/** @param {any} mat @param {any} data */
+function terrain(mat, data) {
+    const u = data.fine,
+        v = data.close,
+        xz = positionWorld.xz;
+    let color = N.materialColor.rgb;
+    if (u?.fineGroundAtlas.value) {
+        const flight = live(u.fineGroundFlight),
+            blend = flight.z.mul(
+                oneMinus(
+                    smoothstep(
+                        live(u.fineGroundInner),
+                        flight.w,
+                        xz.distance(flight.xy)
+                    )
+                )
+            );
+        // Resolve the slot before sampling to keep a single atlas read per fragment.
+        let coords = vec2(0),
+            weight = float(0);
+        for (let i = 0; i < 9; i++) {
+            const tile = uniform(u.fineGroundTiles.value[i]),
+                local = xz.sub(tile.xy).div(N.max(1, tile.z));
+            const inside = local.x
+                .greaterThanEqual(0)
+                .and(local.y.greaterThanEqual(0))
+                .and(local.x.lessThan(1))
+                .and(local.y.lessThan(1))
+                .and(tile.w.greaterThan(0));
+            const xy = local
+                .mul(TILE_SIZE)
+                .add(2)
+                .div(TILE_SIZE + 4)
+                .add(vec2(i % 3, Math.floor(i / 3)))
+                .div(3);
+            coords = inside.select(xy, coords);
+            const edge = uniform(u.fineGroundEdges.value[i]);
+            const fade = mix(
+                N.min(vec4(tile.w), edge),
+                vec4(tile.w),
+                smoothstep(
+                    vec4(0),
+                    vec4(55),
+                    vec4(
+                        local.x,
+                        oneMinus(local.x),
+                        local.y,
+                        oneMinus(local.y)
+                    ).mul(tile.z)
+                )
+            );
+            weight = inside.select(
+                N.min(N.min(fade.x, fade.y), N.min(fade.z, fade.w)),
+                weight
+            );
+        }
+        color = mix(
+            color,
+            texture(u.fineGroundAtlas.value, coords).rgb,
+            blend.mul(weight)
+        );
+    }
+    if (v?.closeGroundAtlas.value) {
+        const flight = live(v.closeGroundFlight),
+            bounds = live(v.closeGroundBounds),
+            grid = live(v.closeGroundGrid);
+        const local = xz.sub(grid.xy).div(grid.z),
+            margin = N.min(xz.sub(bounds.xy), bounds.zw.sub(xz));
+        const strength = flight.z
+            .mul(live(v.closeGroundFade))
+            .mul(smoothstep(0, 16, N.min(margin.x, margin.y)))
+            .mul(
+                oneMinus(
+                    smoothstep(
+                        flight.w.mul(0.5),
+                        flight.w,
+                        xz.distance(flight.xy)
+                    )
+                )
+            );
+        color = mix(
+            color,
+            texture(v.closeGroundAtlas.value, local).rgb,
+            strength
+        );
+    }
+    // Band-limit both detail scales at grazing angles and in distant terrain.
+    const footprint = N.length(N.fwidth(xz));
+    const grain = N.mx_noise_float(vec3(xz.mul(0.066), 0.1))
+        .mul(0.115)
+        .mul(oneMinus(smoothstep(3, 10, footprint)))
+        .add(
+            N.mx_noise_float(vec3(xz.mul(0.59), 0.2))
+                .mul(0.07)
+                .mul(oneMinus(smoothstep(0.35, 1.2, footprint)))
+        );
+    const shade = smoothstep(
+        0.04,
+        0.6,
+        N.mx_noise_float(
+            vec3(
+                xz
+                    .mul(0.0018)
+                    .add(
+                        (data.cloudTime ? live(data.cloudTime) : float(0)).mul(
+                            vec2(0.003, 0.001)
+                        )
+                    ),
+                0.7
+            )
+        )
+    ).mul(0.114);
+    const relief = N.smoothstep(0.08, 0.48, oneMinus(normalWorld.y.abs()));
+    mat.colorNode = color
+        .mul(grain.add(1).sub(shade))
+        .mul(
+            mix(
+                vec3(1),
+                vec3(0.79, 0.71, 0.68),
+                relief.add(grain.mul(0.32)).saturate()
+            )
+        );
+}
+/** @param {any} mat @param {any} water */
+function river(mat, water) {
+    const t = live(water.waterTime),
+        xz = positionWorld.xz;
+    const curl = N.mx_noise_float(vec3(xz.mul(0.025), t.mul(0.09)));
+    const p = xz.add(vec2(curl.mul(6), curl.mul(4)));
+
+    const wave = texture(
+        water.waterRipples.value,
+        p.mul(0.018).add(t.mul(vec2(0.011, -0.014)))
+    )
+        .rg.sub(0.5)
+        .add(
+            texture(water.waterRipples.value, p.mul(0.065).sub(t.mul(0.021)))
+                .rg.sub(0.5)
+                .mul(0.5)
+        );
+    const flow = smoothstep(0.55, 1, attribute('waterCharacter', 'float'));
+    const slope = wave.mul(mix(0.12, 0.21, flow));
+    const normal = vec3(slope.x, 1, slope.y).normalize();
+    const fresnel = oneMinus(
+        N.abs(
+            N.dot(normal, cameraPosition.sub(positionWorld).normalize())
+        ).saturate()
+    ).pow(3);
+    mat.normalNode = N.cameraViewMatrix.mul(vec4(normal, 0)).xyz.normalize();
+    mat.roughnessNode = float(0.16).add(wave.x.abs().mul(0.25));
+    mat.metalnessNode = float(0.48);
+    // Keep skylight on the water even in the aircraft's shadow. Apply this
+    // to the water receiver only, so banks and bridge decks keep their contrast.
+    mat.receivedShadowNode = (/** @type {any} */ shadow) =>
+        mix(1, shadow, 0.22);
+    mat.colorNode = mix(
+        vec3(0.053, 0.151, 0.149),
+        vec3(0.32, 0.46, 0.59),
+        fresnel.add(curl.mul(0.083)).saturate()
+    );
+    const reflection = water.reflection;
+    if (!reflection?.sky) return;
+    const sky = reflection.sky;
+    const reflected = N.reflect(
+        positionWorld.sub(cameraPosition).normalize(),
+        normal
+    );
+    const h = reflected.y.max(0);
+    const light = mix(
+        mix(live(sky.horizon), live(sky.middle), smoothstep(0, 0.32, h)),
+        live(sky.zenith),
+        smoothstep(0.18, 0.95, h)
+    );
+    const shine = light
+        .mul(fresnel.mul(0.24).add(0.08))
+        .mul(mix(1, 0.65, flow));
+    // Project the water into the reflected camera. Sample a small, soft
+    // footprint so the reflection breaks up into moving streaks.
+    const clip = live(reflection.projection).mul(vec4(positionWorld, 1));
+    const st = clip.xy.div(clip.w.max(0.001)).mul(vec2(0.5, -0.5)).add(0.5);
+    const fine = texture(
+        water.waterRipples.value,
+        xz.mul(0.37).add(t.mul(0.1))
+    ).rg.sub(0.5);
+    const uvw = st.add(
+        fine
+            .mul(0.35)
+            .add(wave)
+            .mul(mix(0.025, 0.054, flow))
+    );
+    const blurred = texture(reflection.map, uvw)
+        .mul(0.5)
+        .add(texture(reflection.map, uvw.add(vec2(0.008, 0.015))).mul(0.25))
+        .add(texture(reflection.map, uvw.sub(vec2(0.008, 0.015))).mul(0.25));
+    const weight = live(reflection.strength)
+        .mul(smoothstep(0, 1, clip.w))
+        .mul(
+            oneMinus(
+                smoothstep(
+                    0.46,
+                    0.5,
+                    N.max(uvw.x.sub(0.5).abs(), uvw.y.sub(0.5).abs())
+                )
+            )
+        )
+        .mul(mix(0.82, 0.68, flow));
+    const coverage = weight.mul(blurred.a);
+    mat.colorNode = mat.colorNode.mul(oneMinus(coverage));
+    mat.emissiveNode = shine
+        .mul(oneMinus(coverage))
+        .add(blurred.rgb.mul(weight).mul(0.83));
+}
+/** @param {any} mat @param {any} data */
+function buildings(mat, data) {
+    const window = attribute('buildingWindow', 'vec3'),
+        dist = cameraPosition.sub(positionWorld).length();
+    const fac = N.fract(window.xy.div(vec2(3.45, 3.15)));
+    const pane = smoothstep(0.22, 0.26, fac.x)
+        .mul(oneMinus(smoothstep(0.71, 0.76, fac.x)))
+        .mul(smoothstep(0.25, 0.32, fac.y))
+        .mul(oneMinus(smoothstep(0.72, 0.79, fac.y)));
+    const face = oneMinus(smoothstep(0.35, 0.68, normalWorld.y.abs())).mul(
+        oneMinus(smoothstep(770, 2400, dist))
+    );
+    const detail = oneMinus(smoothstep(230, 630, dist)).mul(face);
+    const frame = oneMinus(smoothstep(0.018, 0.049, fac.x.sub(0.49).abs()));
+    const sill = smoothstep(0.18, 0.22, fac.y)
+        .mul(oneMinus(smoothstep(0.22, 0.26, fac.y)))
+        .mul(smoothstep(0.1, 0.17, fac.x))
+        .mul(oneMinus(smoothstep(0.81, 0.88, fac.x)));
+    const balcony = sill
+        .mul(detail)
+        .mul(
+            N.fract(window.z.abs().mul(0.314)).greaterThan(0.65).select(1, 0.32)
+        );
+    const glass = pane.mul(face).mul(oneMinus(frame.mul(detail).mul(0.86)));
+    const lit = window.z
+        .greaterThan(0.5)
+        .and(window.z.lessThan(2000))
+        .select(live(data.townNightIntensity), 0);
+    mat.colorNode = N.materialColor.rgb
+        .mul(mix(vec3(1), vec3(0.25, 0.39, 0.51), glass))
+        .mul(oneMinus(balcony.mul(0.52)));
+    mat.emissiveNode = vec3(1, 0.66, 0.28)
+        .mul(lit)
+        .add(vec3(0.07, 0.105, 0.15).mul(normalWorld.z.abs()))
+        .mul(glass);
+}
+
+/** Apply the same coverage ramp to the skyline, local streets and trim.
+ * Detailed fronts and their distant footprints use complementary pixels.
+ * @param {any} mat @param {any} data @param {any} geom */
+function regionFade(mat, data, geom) {
+    const range = live(data.regionDetailRange);
+    const streamed = geom.attributes.buildingBorn && data.buildingClock;
+    const delta = cameraPosition.sub(positionWorld);
+    const distance = delta.length();
+    let fade = oneMinus(
+        smoothstep(range.mul(BUILDING_FADE_START), range, distance)
+    );
+    if (streamed) {
+        const age = live(data.buildingClock).sub(
+            attribute('buildingBorn', 'float')
+        );
+        fade = fade
+            .mul(smoothstep(0, BUILDING_ARRIVAL_SECONDS, age))
+            .mul(live(data.buildingAltitudeMix));
+    }
+    const stipple = N.fract(
+        N.screenCoordinate.xy
+            .dot(vec2(0.06711056, 0.00583715))
+            .fract()
+            .mul(52.9829)
+    );
+    if (data.blockRange) {
+        const pixels = attribute('buildingSize', 'float')
+            .mul(live(data.focalPixels))
+            .div(N.max(1, distance));
+        const ready = live(data.buildingClock).sub(
+            attribute('blockLoaded', 'float')
+        );
+        const reach = live(data.blockRange);
+        const distant = smoothstep(0.55, 3.2, pixels)
+            .mul(smoothstep(0, 1.2, ready))
+            .mul(oneMinus(smoothstep(reach.mul(0.62), reach, distance)));
+        mat.maskNode = stipple
+            .greaterThanEqual(fade)
+            .and(stipple.lessThan(distant));
+    } else mat.maskNode = fade.greaterThan(stipple);
+}
+// Expand each vapor quad in camera space after animating its local cone.
+/** @param {any} mat @param {any} data */
+function machVapor(mat, data) {
+    const age = live(data.cloudAge),
+        wisp = attribute('wisp', 'vec2'),
+        p = uv().mul(2).sub(1);
+    const growth = smoothstep(0, 0.42, age)
+        .mul(0.35)
+        .add(0.65)
+        .add(age.mul(0.1));
+    const local = vec3(
+        positionGeometry.x.sub(age.mul(wisp.y.add(0.6)).mul(1.3)),
+        positionGeometry.yz.mul(growth)
+    );
+    const eye = modelViewMatrix.mul(vec4(local, 1));
+    const spread = p.mul(wisp.x).mul(age.mul(0.45).add(0.78));
+    mat.vertexNode = cameraProjectionMatrix.mul(eye.add(vec4(spread, 0, 0)));
+    const drift = age.mul(2.4).add(wisp.y.mul(17));
+    const edge = N.sin(p.y.mul(6).add(drift))
+        .mul(N.cos(p.x.mul(4.5).sub(drift)))
+        .mul(0.07)
+        .add(N.sin(p.x.mul(12).add(p.y.mul(7)).add(drift)).mul(0.025));
+    mat.opacityNode = oneMinus(smoothstep(0.06, 1, p.length().add(edge)))
+        .mul(smoothstep(0, 0.14, age.sub(wisp.y.mul(0.12))))
+        .mul(
+            oneMinus(
+                smoothstep(
+                    wisp.y.mul(0.23).add(0.34),
+                    wisp.y.mul(0.24).add(0.76),
+                    age
+                )
+            )
+        )
+        .mul(N.materialOpacity);
+    mat.alphaTest = 0.003;
+}
+/** @param {any} mat @param {any} data */
+function livery(mat, data) {
+    if (data.patrouilleBadge) {
+        const angle = uv()
+            .y.sub(0.5)
+            .mul(Math.PI * 2);
+        const point = vec2(
+            N.sign(angle).mul(uv().x.mul(16).sub(10.82)).div(0.4).add(0.5),
+            float(1.68).sub(angle.abs()).div(1.18).add(0.5)
+        );
+        const ink = texture(data.patrouilleBadge, point);
+        mat.colorNode = N.frontFacing.select(
+            mix(N.materialColor.rgb, ink.rgb, ink.a),
+            vec3(0.027, 0.036, 0.043)
+        );
+    } else if (data.rafaleBelly) {
+        mat.colorNode = mix(
+            N.materialColor.rgb,
+            texture(data.rafaleBelly, uv(1)).rgb,
+            smoothstep(0.26, 0.36, uv().y.sub(0.5).abs())
+        );
+    }
+}
+/** @param {any} renderer */
+export function installFlightNodes(renderer) {
+    const cache = new WeakMap();
+    const prepared = new WeakSet();
+    // Adjacent street cells share the same pack-wide vertex attributes.
+    // Avoid widening and uploading the entire pack once per visible cell.
+    const widened = new WeakMap();
+    // This callback runs for every draw, including shadow passes.
+    const draw = (
+        /** @type {any} */ object,
+        /** @type {any} */ scene,
+        /** @type {any} */ camera,
+        /** @type {any} */ geometry,
+        /** @type {any} */ source,
+        /** @type {any} */ group,
+        /** @type {any} */ lights,
+        /** @type {any} */ clipping,
+        /** @type {any} */ pass
+    ) => {
+        if (!prepared.has(geometry)) {
+            prepared.add(geometry);
+            // WebGPU requires four-byte vertex strides. Widen compact RGB and XYZ data once.
+            for (const name of Object.keys(geometry.attributes)) {
+                const a = geometry.attributes[name];
+                if (a.itemSize === 3 && a.array.BYTES_PER_ELEMENT < 4) {
+                    const shared = widened.get(a);
+                    if (shared && shared.version === a.version) {
+                        geometry.setAttribute(name, shared.attribute);
+                        continue;
+                    }
+                    const padded = new Float32Array(a.count * 3);
+                    for (let i = 0; i < a.count; i++) {
+                        padded[i * 3] = a.getX(i);
+                        padded[i * 3 + 1] = a.getY(i);
+                        padded[i * 3 + 2] = a.getZ(i);
+                    }
+                    const converted = new GPU.BufferAttribute(padded, 3);
+                    geometry.setAttribute(name, converted);
+                    widened.set(a, {
+                        version: a.version,
+                        attribute: converted
+                    });
+                }
+            }
+        }
+        const data = source.userData;
+        if (
+            (source.map || source.alphaMap) &&
+            !geometry.attributes.uv &&
+            geometry.attributes.position
+        ) {
+            // A few monochrome detail meshes reuse a painted material without a UV channel.
+            geometry.setAttribute(
+                'uv',
+                new GPU.Float32BufferAttribute(
+                    new Float32Array(2 * geometry.attributes.position.count),
+                    2
+                )
+            );
+        }
+        if (
+            !source.isNodeMaterial &&
+            (source.isShaderMaterial ||
+                data.water ||
+                data.cloudAge ||
+                data.patrouilleBadge ||
+                data.rafaleBelly ||
+                data.fine ||
+                data.ground ||
+                data.townNightIntensity ||
+                data.regionDetailRange ||
+                geometry.attributes.trafficFade ||
+                data.streetRange ||
+                data.treeRange)
+        ) {
+            let entry = cache.get(source);
+            if (
+                !entry ||
+                entry.fine !== data.fine?.fineGroundAtlas.value ||
+                entry.close !== data.close?.closeGroundAtlas.value
+            ) {
+                const m = source.isShaderMaterial
+                    ? effects(source)
+                    : renderer.library.fromMaterial(source);
+                // Three copies enumerable properties, including the original's
+                // dispose listeners. A replaced node must not dispose itself.
+                if (!source.isShaderMaterial) delete m._listeners;
+                if (data.cloudAge) machVapor(m, data);
+                if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
+                if (data.water) river(m, data.water);
+                if (data.fine || data.ground) terrain(m, data);
+                if (
+                    data.townNightIntensity &&
+                    geometry.attributes.buildingWindow
+                )
+                    buildings(m, data);
+                if (data.regionDetailRange) regionFade(m, data, geometry);
+                if (geometry.attributes.trafficFade)
+                    m.opacityNode = attribute('trafficFade', 'float');
+                if (data.streetRange || data.treeRange) {
+                    const r = live(data.streetRange || data.treeRange);
+                    const d = positionWorld
+                        .sub(
+                            data.streetFocus
+                                ? live(data.streetFocus)
+                                : cameraPosition
+                        )
+                        .length();
+                    m.maskNode = oneMinus(
+                        smoothstep(r.mul(0.82), r, d)
+                    ).greaterThan(
+                        N.fract(
+                            N.screenCoordinate.xy
+                                .dot(vec2(0.06711, 0.005837))
+                                .fract()
+                                .mul(52.9829)
+                        )
+                    );
+                }
+                if (entry) entry.material.dispose();
+                else {
+                    const original = source;
+                    original.addEventListener('dispose', () =>
+                        cache.get(original)?.material.dispose()
+                    );
+                }
+                entry = {
+                    material: m,
+                    fine: data.fine?.fineGroundAtlas.value,
+                    close: data.close?.closeGroundAtlas.value
+                };
+                cache.set(source, entry);
+            }
+            if (data.water || data.cloudAge) {
+                entry.material.opacity = source.opacity;
+                entry.material.depthWrite = source.depthWrite;
+            }
+            source = entry.material;
+        }
+        renderer.renderObject(
+            object,
+            scene,
+            camera,
+            geometry,
+            source,
+            group,
+            lights,
+            clipping,
+            pass
+        );
+    };
+    renderer.setRenderObjectFunction(draw);
+}

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /** Build nearby Paris building batches from the resident map. Collision and the
  * regional ground image stay available when the camera or aircraft changes.
  * @param {Map<string, import('./geography.js').GeoFeature[]>} tiles
- * @param {(features:import('./geography.js').GeoFeature[])=>THREE.Mesh} build
+ * @param {(features:import('./geography.js').GeoFeature[],deadline:number)=>THREE.Mesh|undefined} build
  */
 export function createParisBuildingStream(tiles, build) {
     const group = new THREE.Group();
@@ -15,8 +15,8 @@ export function createParisBuildingStream(tiles, build) {
     let last = '';
     return {
         group,
-        /** @param {{x:number,z:number}} position @param {string} quality */
-        update(position, quality) {
+        /** @param {{x:number,z:number,y?:number}} position @param {string} quality @param {number} [range] */
+        update(position, quality, range = Infinity) {
             const x = Math.floor(position.x / 500);
             const z = Math.floor(position.z / 500);
             const key = x + ',' + z + '/' + quality;
@@ -46,11 +46,29 @@ export function createParisBuildingStream(tiles, build) {
                     .filter((k) => !meshes.has(k))
                     .sort((a, b) => wanted.get(a) - wanted.get(b));
             }
-            const deadline = performance.now() + 2;
+            // This ring preloads full facades for flight in any direction.
+            // Keep off-range batches off the render and shadow queues.
+            for (const mesh of meshes.values()) {
+                const sphere = mesh.geometry.boundingSphere;
+                if (!sphere) continue;
+                const d = sphere.center.distanceToSquared({
+                    x: position.x,
+                    y: position.y ?? 0,
+                    z: position.z
+                });
+                mesh.visible = d < (range + sphere.radius) ** 2;
+                mesh.castShadow =
+                    quality !== 'low' && d < (1500 + sphere.radius) ** 2;
+            }
+            const deadline = performance.now() + 1;
             while (pending.length && performance.now() < deadline) {
                 const tile = pending.shift();
                 if (tile === undefined) break;
-                const mesh = build(tiles.get(tile) || []);
+                const mesh = build(tiles.get(tile) || [], deadline);
+                if (!mesh) {
+                    pending.unshift(tile);
+                    break;
+                }
                 mesh.castShadow = quality !== 'low';
                 meshes.set(tile, mesh);
                 group.add(mesh);

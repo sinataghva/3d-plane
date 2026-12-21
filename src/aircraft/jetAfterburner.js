@@ -1,4 +1,23 @@
 import * as THREE from 'three';
+import {
+    transparentLayer,
+    transparentOrder
+} from '../rendering/transparency.js';
+
+const nozzle = new THREE.Vector3();
+
+// Sort each active nozzle in the same camera-depth bands as clouds and
+// smoke. This runs before Three builds its render list, with current matrices.
+/** @param {THREE.Group} flame @param {THREE.Camera} camera */
+export function orderJetPlumes(flame, camera) {
+    if (!flame.visible) return;
+    for (const plume of flame.children) {
+        nozzle
+            .setFromMatrixPosition(plume.matrixWorld)
+            .applyMatrix4(camera.matrixWorldInverse);
+        plume.renderOrder = transparentOrder(transparentLayer(-nozzle.z), true);
+    }
+}
 
 // Project smooth ellipsoids along the view ray. This keeps the plume round
 // end-on and soft in profile in one pass, without textures or ray marching.

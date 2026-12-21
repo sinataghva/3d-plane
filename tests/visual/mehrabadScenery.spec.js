@@ -45,7 +45,7 @@ for (const mobile of [false, true]) {
                 icao: 'OIII',
                 runwayRef: '11R/29L'
             });
-            const { scene, camera, renderer, controls } = createScene({
+            const { scene, camera, renderer, controls } = await createScene({
                 region: 'tehran',
                 groundHeight: world.height,
                 container: document.getElementById('canvas-container')
@@ -94,7 +94,7 @@ for (const mobile of [false, true]) {
                 for (let i = 0; i < 120; i++)
                     detail.update(camera.position, 'high', 0.1, 0);
                 renderer.render(scene, camera);
-                return renderer.info.render.calls;
+                return renderer.info.render.drawCalls ?? renderer.info.render.calls;
             }, type);
             expect(draws).toBeLessThan(2000);
             await page.screenshot({ path: info.outputPath(`${type}.png`) });
@@ -120,9 +120,10 @@ for (const mobile of [false, true]) {
                 });
                 m.dispose();
             });
+            scene.userData.detach();
             controls.dispose();
             renderer.dispose();
-            renderer.forceContextLoss();
+            renderer.forceContextLoss?.();
         });
         await page.close();
     });
