@@ -48,6 +48,7 @@ export default defineConfig({
                     'paris/elevation.json',
                     'paris/fabric.png',
                     'tehran/map.json',
+                    'tehran/README.md',
                     'tehran/elevation.json',
                     'tehran/map-pois.json',
                     'luxeuil/map.json',

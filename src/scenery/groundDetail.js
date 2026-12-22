@@ -33,15 +33,17 @@ const CACHE_LIMIT = 80;
 /** @typedef {'road'|'path'|'asphalt'|'grass'|'taxiPaint'|'paint'|'wear'|`number${string}`|'ballast'|'rail'|'water'|'bank'} SurfaceKind */
 /** @typedef {{ax:number,az:number,bx:number,bz:number,width:number,kind:SurfaceKind,bridge?:number[],corners?:number[][]}} Strip */
 /** @typedef {{x:number,z:number,y:number,strips:Strip[],junctions?:{x:number,z:number,radius:number}[],ribbons?:import('./groundRibbons.js').RibbonTile[],patches?:import('./scenerySurfaces.js').SurfacePatch[],priority:number}} Tile */
-/** Interpolate the same triangles as the existing 256×256 terrain mesh. */
-/** @param {{width:number,depth:number,minX:number,minZ:number,height:(x:number,z:number)=>number,terrainHeight?:(x:number,z:number)=>number}} world */
+/** Interpolate the same triangles as the rendered terrain mesh. */
+/** @param {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number,height:(x:number,z:number)=>number,terrainHeight?:(x:number,z:number)=>number}} world */
 export function createRenderedHeight(world) {
-    const stepX = world.width / 256,
-        stepZ = world.depth / 256;
-    const heights = new Float32Array(257 * 257);
-    for (let z = 0; z <= 256; z++)
-        for (let x = 0; x <= 256; x++)
-            heights[z * 257 + x] = (world.terrainHeight ?? world.height)(
+    const segments = world.terrainSegments ?? 256,
+        stride = segments + 1;
+    const stepX = world.width / segments,
+        stepZ = world.depth / segments;
+    const heights = new Float32Array(stride * stride);
+    for (let z = 0; z <= segments; z++)
+        for (let x = 0; x <= segments; x++)
+            heights[z * stride + x] = (world.terrainHeight ?? world.height)(
                 world.minX + x * stepX,
                 world.minZ + z * stepZ
             );
@@ -50,21 +52,25 @@ export function createRenderedHeight(world) {
         const gx = THREE.MathUtils.clamp(
                 (x - world.minX) / stepX,
                 0,
-                255.999999
+                segments - 1e-6
             ),
-            gz = THREE.MathUtils.clamp((z - world.minZ) / stepZ, 0, 255.999999);
+            gz = THREE.MathUtils.clamp(
+                (z - world.minZ) / stepZ,
+                0,
+                segments - 1e-6
+            );
         const ix = Math.floor(gx),
             iz = Math.floor(gz),
             fx = gx - ix,
             fz = gz - iz,
-            i = iz * 257 + ix;
+            i = iz * stride + ix;
         return fx + fz <= 1
             ? heights[i] +
                   fx * (heights[i + 1] - heights[i]) +
-                  fz * (heights[i + 257] - heights[i])
-            : heights[i + 258] +
-                  (1 - fx) * (heights[i + 257] - heights[i + 258]) +
-                  (1 - fz) * (heights[i + 1] - heights[i + 258]);
+                  fz * (heights[i + stride] - heights[i])
+            : heights[i + stride + 1] +
+                  (1 - fx) * (heights[i + stride] - heights[i + stride + 1]) +
+                  (1 - fz) * (heights[i + 1] - heights[i + stride + 1]);
     };
 }
 /** @param {number} distance @param {number} radius */
@@ -74,17 +80,24 @@ export function detailOpacity(distance, radius) {
 }
 /** Clip a ribbon to the terrain mesh's existing triangle grid.
  * @param {number[][]} corners
- * @param {{width:number,depth:number,minX:number,minZ:number}} world
+ * @param {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number}} world
  * @returns {number[][]} */
 export function clipToTerrain(corners, world) {
-    const sx = world.width / 256,
-        sz = world.depth / 256;
+    const segments = world.terrainSegments ?? 256;
+    const sx = world.width / segments,
+        sz = world.depth / segments;
     const xs = corners.map((p) => p[0]),
         zs = corners.map((p) => p[1]);
     const x0 = Math.max(0, Math.floor((Math.min(...xs) - world.minX) / sx)),
-        x1 = Math.min(255, Math.floor((Math.max(...xs) - world.minX) / sx));
+        x1 = Math.min(
+            segments - 1,
+            Math.floor((Math.max(...xs) - world.minX) / sx)
+        );
     const z0 = Math.max(0, Math.floor((Math.min(...zs) - world.minZ) / sz)),
-        z1 = Math.min(255, Math.floor((Math.max(...zs) - world.minZ) / sz));
+        z1 = Math.min(
+            segments - 1,
+            Math.floor((Math.max(...zs) - world.minZ) / sz)
+        );
     const result = [];
     for (let iz = z0; iz <= z1; iz++)
         for (let ix = x0; ix <= x1; ix++) {

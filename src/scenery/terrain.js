@@ -1,3 +1,5 @@
+import { unpackBuilding } from './compactBuilding.js';
+import { sportsMeshes } from './sports.js';
 import {
     regionalBuildingStyle,
     planRidge,
@@ -86,7 +88,12 @@ export function createTerrain(
     const texture = new THREE.CanvasTexture(surface);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
-    const ground = new THREE.PlaneGeometry(world.width, world.depth, 256, 256);
+    const ground = new THREE.PlaneGeometry(
+        world.width,
+        world.depth,
+        world.terrainSegments ?? 256,
+        world.terrainSegments ?? 256
+    );
     ground.rotateX(-Math.PI / 2);
     const centerX = (world.minX + world.maxX) / 2;
     const centerZ = (world.minZ + world.maxZ) / 2;
@@ -155,11 +162,12 @@ export function createTerrain(
         apron.computeVertexNormals();
         group.add(new THREE.Mesh(apron, outer.material));
     }
-    /** @typedef {{positions:number[],colors:number[],windows:number[], fronts:import('./parisMansard.js').Front[]}} BuildingBatch */
+    /** @typedef {{positions:number[],colors:number[],windows:number[],quads:number[], fronts:import('./parisMansard.js').Front[]}} BuildingBatch */
     const emptyBatch = () => ({
         positions: [],
         colors: [],
         windows: [],
+        quads: [],
         fronts: []
     });
     /** @typedef {import('./geography.js').GeoFeature[]} Features */
@@ -406,23 +414,31 @@ export function createTerrain(
                         seed
                     ]
                 );
-                tri(
-                    [a[0], bottom, a[1]],
-                    [b[0], top, b[1]],
-                    [a[0], top, a[1]],
-                    wall,
-                    [
-                        0,
-                        uvBottom,
-                        seed,
-                        lengthForWindows,
-                        uvTop,
-                        seed,
-                        0,
-                        uvTop,
-                        seed
-                    ]
-                );
+                if (streamTehran && !f.palace) {
+                    // Two triangles on a wall share color, normal and UVs at
+                    // both diagonal endpoints. Keep only the fourth vertex.
+                    chunk.quads.push(chunk.positions.length / 3 - 3);
+                    chunk.positions.push(a[0], top, a[1]);
+                    chunk.colors.push(wall.r, wall.g, wall.b);
+                    chunk.windows.push(0, uvTop, seed);
+                } else
+                    tri(
+                        [a[0], bottom, a[1]],
+                        [b[0], top, b[1]],
+                        [a[0], top, a[1]],
+                        wall,
+                        [
+                            0,
+                            uvBottom,
+                            seed,
+                            lengthForWindows,
+                            uvTop,
+                            seed,
+                            0,
+                            uvTop,
+                            seed
+                        ]
+                    );
                 if (f.palace) {
                     const dx = b[0] - a[0],
                         dz = b[1] - a[1],
@@ -474,6 +490,7 @@ export function createTerrain(
         ? createParisLandmarks(world, defer)
         : createTehranLandmarks(world, defer);
     group.add(landmarks);
+    if (world.playingFields) group.add(sportsMeshes(world.playingFields));
     /** @param {BuildingBatch} c */
     function buildingMesh(c) {
         const geometry = new THREE.BufferGeometry();
@@ -489,6 +506,28 @@ export function createTerrain(
             'buildingWindow',
             new THREE.Float32BufferAttribute(c.windows, 3)
         );
+        if (c.quads.length) {
+            const count = c.positions.length / 3;
+            const indices =
+                count > 65535
+                    ? new Uint32Array(count + 2 * c.quads.length)
+                    : new Uint16Array(count + 2 * c.quads.length);
+            let j = 0,
+                q = 0;
+            for (let i = 0; i < count; ) {
+                if (i === c.quads[q]) {
+                    indices[j++] = i;
+                    indices[j++] = i + 1;
+                    indices[j++] = i + 2;
+                    indices[j++] = i;
+                    indices[j++] = i + 2;
+                    indices[j++] = i + 3;
+                    q++;
+                    i += 4;
+                } else indices[j++] = i++;
+            }
+            geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+        }
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
         roofDetails?.register(geometry, c.fronts);
@@ -588,7 +627,7 @@ export function createTerrain(
                 }
                 const { batch } = job;
                 while (job.next < features.length) {
-                    appendBuilding(features[job.next++], batch);
+                    appendBuilding(unpackBuilding(features[job.next++]), batch);
                     if (job.next % 8 === 0 && performance.now() >= deadline)
                         return;
                 }

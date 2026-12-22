@@ -6,8 +6,8 @@ During flight, **Fly Golden Crown** hands control to the leader of the six F-5Es
 [Formation controls and display notes](../../docs/full-reference.md#fly-golden-crown-at-mehrabad)
 
 Gameplay loads bundled assets from the game's own website, without calls to
-external map or elevation APIs. Source caches are preserved in the repository;
-they are distinct from the player's browser cache. Network access is needed to
+external map or elevation APIs. The repository includes processed inputs for offline builds and selected source caches.
+These are distinct from the player's browser cache. Network access is needed to
 load the app and its assets unless already browser-cached; offline play is not
 provided by the app.
 
@@ -20,7 +20,7 @@ terrain to the southeast. The northern edge is about 2.4 km beyond Sarband
 Square. The airport is not the map center, and the region does not cover the
 entire Tehran metropolitan area.
 
-| Current processed data | Value |
+| OSM base and original elevation | Value |
 | --- | --- |
 | Geographic features | 231,214 |
 | Building features | 71,208 |
@@ -39,14 +39,15 @@ The coordinate origin is **35.675 N, 51.38 E**. Mapped points use meters east
 than assuming that the coordinate origin is the rectangle's center.
 The flat distant backdrop exists only beyond the mapped terrain and its 3 km
 transition border, so lower-elevation neighborhoods are not covered by it.
-Elevation uses a **257 × 257** grid resampled from twelve zoom-11 Terrarium
-tiles, with approximately 198 m east–west / 139 m north–south sample spacing.
-Sampled heights range from 986 to 3,011 m above sea level. This is coarse regional
-relief, not surveyed runway geometry.
+The default streamed region uses a **513 × 513** grid, bilinearly resampled
+from twelve cached zoom-11 Terrarium tiles at roughly 99 × 70 m spacing.
+Samples range from 984 to 3,016 m above sea level. The original 257 × 257
+grid remains available. Both represent approximate regional relief.
 
 Mapped sand, rock, scree, scrub and heath share a stylized dry-land category.
-Unmapped ground uses an arid palette; this is not satellite imagery or a claim
-that all unclassified land is desert.
+Filtered satellite colors modulate the terrain before runways, roads and water
+are painted. Roof tints use the local palette where individual roofs are too small
+for direct sampling. Explicit roof colors and materials take priority.
 
 ## Aircraft and airfield
 
@@ -134,7 +135,7 @@ Birds are not enabled.
 ## Rendering and performance
 
 Building batches use 3 / 6 / 10 km draw ranges on Low / Balanced / High, with a
-screen-door fade over the outer quarter of each range. Building shadows are
+screen-door fade starting at 58% of each range. Building shadows are
 limited to nearby batches, approximately 1.5 km. Culling reduces rendering work,
 not the memory needed to load the region or its collision data.
 
@@ -165,7 +166,67 @@ cockpit and exhaust views. Automated checks cover runway render/physics alignmen
 takeoff and landing, map controls, all four map display levels, desktop/mobile-sized layouts,
 quality settings, lighting and audio.
 
+## Streamed Tehran
+
+The default build resolves 420,780 building features. It starts with the OSM
+base, omits twelve bus platforms, updates 34,970 matched footprints, adds
+349,603 footprints and replaces 19 building features with sports geometry.
+The 29 modeled sports grounds include two outside the municipal boundary.
+Eleven use tiered stands. Four sites with uncertain stands get only the mapped
+playing surface. The main Azadi Stadium keeps its separate custom model.
+Heights for untagged structures, seating tiers and field dimensions are estimates.
+
+The map footer offers the combined database as gzip-compressed JSON. The
+`features` array uses local meter coordinates, closed `points` rings, optional
+`holes` and above-ground `height` in meters. OSM keys keep the way or relation
+prefix and part suffix. New keys use `o`, the first 52 bits of the Overture
+identifier in decimal, and a part suffix. The importer checks key uniqueness.
+`sports` uses local meter coordinates about each venue's center and a rotation
+in radians. Terrain, vegetation and derived tints remain separate build inputs.
+The city generator also creates the startup collision index, streamed geometry
+and navigation map detail. A missing visual pack never removes its obstacles.
+
+To compare builds, set `TEHRAN_LAYERS` before starting Vite or building.
+The default is `buildings,land,roofs,sports,terrain`. Omit `terrain` to use
+the original grid. Use `buildings,pilot` for the Azadi–Mehrabad trial.
+An empty value uses the OSM inventory with the platform correction. Restart
+Vite after any change. All variants use the local city stream.
+
 ## Sources and reproduction
+
+- [Overture Maps Foundation Buildings 2026-11-18.0](https://stac.overturemaps.org/2026-11-18.0/buildings/building/collection.json)
+  includes © OpenStreetMap contributors and [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
+  in this region. The [combined geographic database](https://docs.overturemaps.org/attribution/#buildings)
+  uses [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+  `buildings.gz` stores matched replacements and new rings as flattened
+  decimeter pairs. `tree-cells.gz` updates affected vegetation cells.
+  `bus-platforms.json` lists typed OSM IDs classified from
+  `public_transport=platform` and `bus=yes`.
+- `sports.json` contains processed OpenStreetMap pitch, track and stand
+  geometry with fitted sections, including supplemental Overpass results from
+  December 22, 2026. Preserve the OpenStreetMap attribution and ODbL.
+- [ESA WorldCover annual composite](https://esa-worldcover.org/en/data-access),
+  N35E051 RGBNIR v200. © ESA WorldCover project 2021 / Contains modified
+  Copernicus Sentinel data (2021) processed by ESA WorldCover consortium,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  `land.png` is a filtered and resampled color field. `roofs.gz` maps feature
+  IDs to adjusted RGB medians. Bit 24 identifies an interior sample. Other
+  estimates use neighborhood colors. No original satellite image is streamed.
+- The Vite build needs only the supplied processed files. To refresh them,
+  prepare the OSM cache first. Use Python with NumPy, Shapely 2, PyArrow,
+  Rasterio and Pillow. The pinned Buildings subset has 482,342 bounding
+  boxes intersecting the regional bounds from partition 00420. Supply it
+  and a geographic RGBNIR crop with at least 150 m of padding separately.
+  The importer verifies the input checksum before writing. Run from the
+  project root with paths to those inputs and a local audit directory.
+
+```sh
+python3 scripts/scenery/tehran-buildings.py "$BUILDINGS_PARQUET" "$AUDIT_DIR"
+python3 scripts/scenery/tehran-colors.py "$SENTINEL_CROP"
+python3 scripts/scenery/tehran-relief.py
+```
+
+### Original map and terrain inputs
 
 - `map.json`: simplified geometry derived from **© OpenStreetMap contributors**,
   licensed under [ODbL 1.0](https://www.openstreetmap.org/copyright).

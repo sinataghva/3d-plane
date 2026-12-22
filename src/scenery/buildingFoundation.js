@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clipToTerrain } from './groundDetail.js';
 
-/** @typedef {{width:number,depth:number,minX:number,minZ:number,height:(x:number,z:number)=>number}} Ground */
+/** @typedef {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number,height:(x:number,z:number)=>number}} Ground */
 /** @type {WeakMap<Ground, WeakMap<object, number>>} */
 const bases = new WeakMap();
 
@@ -17,8 +17,9 @@ export function buildingBase(f, world) {
     // A linear triangle reaches its maximum at a footprint vertex.
     // Most houses fit inside one DEM triangle, so skip clipping and a
     // second triangulation in that case. Keep the exact path for ridges.
-    const sx = world.width / 256,
-        sz = world.depth / 256;
+    const segments = world.terrainSegments ?? 256;
+    const sx = world.width / segments,
+        sz = world.depth / segments;
     const gx = (f.points[0][0] - world.minX) / sx,
         gz = (f.points[0][1] - world.minZ) / sz;
     const col = Math.floor(gx),
@@ -26,9 +27,9 @@ export function buildingBase(f, world) {
     const lower = gx - col + gz - row <= 1;
     if (
         col >= 0 &&
-        col < 256 &&
+        col < segments &&
         row >= 0 &&
-        row < 256 &&
+        row < segments &&
         f.points.every(([x, z]) => {
             const u = (x - world.minX) / sx - col,
                 v = (z - world.minZ) / sz - row;
@@ -83,11 +84,11 @@ export function buildingBase(f, world) {
             )) {
                 const gx = Math.max(
                     0,
-                    Math.min(255.999999, (x - world.minX) / sx)
+                    Math.min(segments - 1e-6, (x - world.minX) / sx)
                 );
                 const gz = Math.max(
                     0,
-                    Math.min(255.999999, (z - world.minZ) / sz)
+                    Math.min(segments - 1e-6, (z - world.minZ) / sz)
                 );
                 const ix = Math.floor(gx),
                     iz = Math.floor(gz),

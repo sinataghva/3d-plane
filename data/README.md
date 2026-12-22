@@ -14,7 +14,7 @@ does not include an offline cache.
 | --- | --- | --- |
 | Saint-Cyr · Versailles | Overpass layers | [Saint-Cyr cache and import commands](saint-cyr/README.md) |
 | Luxeuil · Haute-Saône | Overpass layers | [Luxeuil cache and import commands](luxeuil/README.md) |
-| Tehran · Mehrabad | Overpass layers and OSM API extracts | [Tehran sources and reproduction](tehran/README.md#sources-and-reproduction) |
+| Tehran · Mehrabad | Overpass, OSM API, Overture and ESA WorldCover | [Tehran sources and reproduction](tehran/README.md#sources-and-reproduction) |
 | Paris Air Show · Le Bourget | Geofabrik Île-de-France PBF | [Paris sources and offline reproduction](paris/README.md#sources-and-offline-reproduction) |
 
 ## Saint-Cyr · Versailles
@@ -50,10 +50,12 @@ are kept. Gameplay never downloads map data from third-party services.
 
 The playable [Tehran / Mehrabad region](tehran/README.md) covers
 **35.53–35.85 N, 51.10–51.66 E**, approximately **50.6 × 35.6 km**, including
-Darband and the full mapped Saadabad complex. Its processed map contains
+Darband and the full mapped Saadabad complex. Its OSM base map contains
 **231,214 features: 71,208 building features, 144,660 road segments** and other
 scenery, plus **953 place labels**. Road segments do not represent distinct
-named streets. Elevation uses a 257 × 257 grid from twelve cached terrain tiles.
+named streets. The default streamed build incorporates Overture, derived ground
+and roof colors and sports sites. It has 420,780 building features. The 513 × 513
+elevation grid uses the original twelve cached Terrarium tiles.
 Use `--tehran` with the scenery scripts; the region README documents the
 source cache, reproduction steps and measurement procedure.
 

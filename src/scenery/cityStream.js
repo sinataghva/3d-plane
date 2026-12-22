@@ -17,6 +17,10 @@ async function unpack(url, signal) {
         : new Response(r.body.pipeThrough(new DecompressionStream('gzip')));
 }
 
+export async function tehranElevation() {
+    return (await unpack(cityPath + 'tehran/elevation')).json();
+}
+
 /** @param {ArrayBuffer} buffer */
 export function cityCollision(buffer) {
     const words = new Int16Array(buffer);
@@ -77,20 +81,31 @@ export async function loadCity(city, compact) {
         await img.decode();
         return img;
     }
-    const [{ region, life, manifest, counts }, collision, surface, overview] =
-        await Promise.all([
-            unpack(url + 'region').then((r) => r.json()),
-            unpack(url + 'collision').then((r) => r.arrayBuffer()),
-            image(compact ? 3072 : 4096),
-            image()
-        ]);
+    const [
+        { region, life, manifest, counts, land },
+        collision,
+        surface,
+        overview
+    ] = await Promise.all([
+        unpack(url + 'region').then((r) => r.json()),
+        unpack(url + 'collision').then((r) => r.arrayBuffer()),
+        image(compact ? 3072 : 4096),
+        image()
+    ]);
+    let tint;
+    if (land) {
+        tint = new Image();
+        tint.src = land;
+        await tint.decode();
+    }
     region.city = createCityStream(
         url,
         new Set(manifest),
         cityCollision(collision),
         surface,
         overview,
-        counts
+        counts,
+        tint
     );
     life.trees = region.city.trees;
     return { region, life };
@@ -99,14 +114,16 @@ export async function loadCity(city, compact) {
 /** @param {string} url @param {Set<string>} available
  * @param {ReturnType<typeof cityCollision>} collision
  * @param {HTMLImageElement} surface @param {HTMLImageElement} overview
- * @param {{trees:number,buildings:number}} counts */
+ * @param {{trees:number,buildings:number}} counts
+ * @param {HTMLImageElement} [tint] */
 export function createCityStream(
     url,
     available,
     collision,
     surface,
     overview,
-    counts
+    counts,
+    tint
 ) {
     /** @typedef {{apply:(value:any)=>()=>void, drop?:()=>void,until:number,controller?:AbortController,ready?:any}} Task */
     /** @type {Map<string,Task>} */
@@ -264,6 +281,7 @@ export function createCityStream(
         collision,
         surface,
         overview,
+        tint,
         counts,
         update,
         read,

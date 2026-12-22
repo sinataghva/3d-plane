@@ -1,3 +1,4 @@
+import { sportsLayout } from './sports.js';
 import { regionalCrossings } from './regionalCrossings.js';
 import { siteDistricts } from './siteDistricts.js';
 import { sitesFor } from './regionalSites.js';
@@ -30,8 +31,8 @@ import {
     landmarkContains,
     tabiatApproachHeight
 } from './tehranLandmarks.js';
-/** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{city?:import('./cityStream.js').CityStream,airfield?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofTint?:number,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
+/** @typedef {{sports?:import('./sports.js').Venue[],city?:import('./cityStream.js').CityStream,airfield?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {{size:number,values:number[]}} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -242,7 +243,12 @@ export function createGeography(data, dem, departure) {
     // all on land. Bring the shore vertices to the same level as the interior,
     // tapering back into the DEM over one further cell. Preserve the island
     // mask for both the material and water contact.
-    const spacing = Math.hypot(width / 256, depth / 256);
+    const terrainSegments =
+        data.airfield?.includes('OIII') && dem.size === 513 ? 512 : 256;
+    const spacing = Math.hypot(
+        width / terrainSegments,
+        depth / terrainSegments
+    );
     /** @type {{f:GeoFeature,level:number,left:number,right:number,north:number,south:number}[]} */
     const shores = [];
     if (data.regionalSites && !data.airfield?.includes('LFPB'))
@@ -272,9 +278,7 @@ export function createGeography(data, dem, departure) {
     // the coarse rendered mesh bridges over the flat physics surface.
     const luxeuil = Boolean(data.airfield?.includes('LFSX'));
     const flattenGrid = Boolean(departure) || luxeuil;
-    const runwayShoulder = flattenGrid
-        ? Math.hypot(width / 256, depth / 256) + 2
-        : 20;
+    const runwayShoulder = flattenGrid ? spacing + 2 : 20;
     /** @param {number} x @param {number} z */
     const sourceHeight = (x, z) => {
         let h = sample(x, z) - baseElevation;
@@ -342,6 +346,7 @@ export function createGeography(data, dem, departure) {
         departure ||
         data.features.some((f) => f.kind === 'airfield' && f.icao === 'OIII')
             ? createRenderedHeight({
+                  terrainSegments,
                   width,
                   depth,
                   minX,
@@ -396,8 +401,12 @@ export function createGeography(data, dem, departure) {
     const invalides = northGate
         ? invalidesPlan(northGate, surfaceHeight)
         : null;
+    const playingFields = data.sports?.length
+        ? sportsLayout(data.sports, surfaceHeight)
+        : null;
     /** @param {number} x @param {number} z */
     const height = (x, z) =>
+        playingFields?.field(x, z) ??
         versailles?.height(x, z) ??
         invalides?.height(x, z) ??
         surfaceHeight(x, z);
@@ -433,6 +442,7 @@ export function createGeography(data, dem, departure) {
         );
     /** @param {number} x @param {number} z @param {number} y @param {number} [clearance] */
     const obstacle = (x, z, y, clearance = 1) => {
+        if (playingFields?.obstacle(x, z, y - clearance)) return 'building';
         if (crossings.contains(x, z, y) || districts.contains(x, z, y))
             return 'building';
         if (versailles?.water(x, z, y)) return 'water';
@@ -518,10 +528,18 @@ export function createGeography(data, dem, departure) {
             return 'building';
         return '';
     };
-    const foundationGround = { width, depth, minX, minZ, height };
+    const foundationGround = {
+        terrainSegments,
+        width,
+        depth,
+        minX,
+        minZ,
+        height
+    };
     return {
         data,
         dem,
+        terrainSegments,
         width,
         depth,
         minX,
@@ -575,6 +593,7 @@ export function createGeography(data, dem, departure) {
         invalides,
         versailles,
         stadium,
+        playingFields,
         onRunway,
         obstacle,
         sample

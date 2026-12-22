@@ -11,11 +11,13 @@ import {
 // The dev server and Pages build consume the same immutable output. Cache
 // outside public/ so previous builds never accumulate in the deployment.
 export function cityPlugin() {
-    const hash = createHash('sha256');
+    const hash = createHash('sha256').update(
+        process.env.TEHRAN_LAYERS ?? 'default'
+    );
     for (const file of globSync([
-        'scripts/scenery/{citySources.js,prepare-cities.mjs,mobile-aircraft.mjs}',
+        'scripts/scenery/{citySources.js,tehranLayers.mjs,prepare-cities.mjs,mobile-aircraft.mjs}',
         'src/{map,scenery}/*.js',
-        'data/{paris,tehran}/*.{json,png}',
+        'data/{paris,tehran}/*.{json,png,gz}',
         'public/aircraft/{rafale.glb,day.webp}'
     ]).sort()) {
         hash.update(file).update(readFileSync(file));

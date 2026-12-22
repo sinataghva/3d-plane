@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
     createDetailIndex,
     CLOSE_DETAIL_WIDTH,
+    paintLandTint,
     paintFeature,
     detailRegion
 } from '../map/detailMap.js';
@@ -501,6 +502,14 @@ export function createCloseGroundTexture(
                             region
                         );
                     else {
+                        paintLandTint(
+                            ctx,
+                            world,
+                            pending.layer,
+                            1 / texel,
+                            minX,
+                            minZ
+                        );
                         pending.layer++;
                         pending.item = 0;
                     }

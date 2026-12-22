@@ -44,6 +44,23 @@ const ORDER = [
     'taxiway',
     'runway'
 ];
+// End of the land-use pass, before paved areas, water and roads.
+/** @param {CanvasRenderingContext2D} ctx @param {Bounds} world
+ * @param {number} layer @param {number} scale @param {number} x @param {number} z */
+export function paintLandTint(ctx, world, layer, scale, x, z) {
+    const tint = world.data?.city?.tint;
+    if (!tint || ORDER[layer] !== 'forest') return;
+    ctx.save();
+    ctx.globalAlpha = 0.68;
+    ctx.drawImage(
+        tint,
+        (world.minX - x) * scale + 2,
+        (world.minZ - z) * scale + 2,
+        world.width * scale,
+        world.depth * scale
+    );
+    ctx.restore();
+}
 const ROAD_RANK = [
     'motorway',
     'trunk',

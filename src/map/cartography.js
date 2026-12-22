@@ -44,13 +44,14 @@ export function frenchRoadColor(f) {
     return (f.width || 4) >= 5 ? '#767773' : '#a69f8e';
 }
 /** Shared geographic surface for the 3D terrain and overview map.
- * @param {Geography} world @param {number} size @param {boolean} [map] @param {HTMLCanvasElement} [reliefCanvas]
+ * @param {Geography} world @param {number} size @param {boolean} [map] @param {HTMLCanvasElement} [reliefCanvas] @param {CanvasImageSource} [landTint]
  */
 export function createGeographicCanvas(
     world,
     size = 2048,
     map = false,
-    reliefCanvas
+    reliefCanvas,
+    landTint
 ) {
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -92,6 +93,12 @@ export function createGeographicCanvas(
         'building'
     ];
     for (const kind of order) {
+        if (kind === 'airfield' && tehranGround && landTint) {
+            ctx.save();
+            ctx.globalAlpha = 0.68;
+            ctx.drawImage(landTint, 0, 0, canvas.width, canvas.height);
+            ctx.restore();
+        }
         if (kind === 'road' && world.data.fabric)
             ctx.drawImage(world.data.fabric, 0, 0, canvas.width, canvas.height);
         if (kind === 'building' && !map) continue;

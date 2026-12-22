@@ -1,3 +1,5 @@
+import { packBuilding } from '../../src/scenery/compactBuilding.js';
+import { assembleTehran, layers, tehranSurface } from './tehranLayers.mjs';
 import { Buffer } from 'node:buffer';
 import process from 'node:process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -50,8 +52,15 @@ function collisionCells(world, buildings) {
                 const out = cells.get(key);
                 out.push(...top, 1 + f.holes.length);
                 for (const ring of [f.points, ...f.holes]) {
-                    out.push(ring.length);
-                    for (const [u, v] of ring) {
+                    const count =
+                        world.data.airfield?.includes('OIII') &&
+                        ring[0][0] === ring.at(-1)[0] &&
+                        ring[0][1] === ring.at(-1)[1]
+                            ? ring.length - 1
+                            : ring.length;
+                    out.push(count);
+                    for (let k = 0; k < count; k++) {
+                        const [u, v] = ring[k];
                         const a = Math.round(u * 10) - x * 2500,
                             b = Math.round(v * 10) - z * 2500;
                         if (
@@ -95,13 +104,37 @@ async function generate(city) {
     if (paris) {
         data.centralSeine = read('seine');
         data.fabric = await loadImage('data/paris/fabric.png');
-    } else api.prepareRegion(data, life);
+    } else {
+        assembleTehran(data, life);
+        api.prepareRegion(data, life);
+    }
+    const elevation = read(
+        !paris && layers.has('terrain') ? 'relief' : 'elevation'
+    );
+    if (!paris) {
+        writeFileSync(
+            root + 'elevation.gz',
+            gzipSync(JSON.stringify(elevation))
+        );
+        writeFileSync(
+            root + 'map.gz',
+            gzipSync(
+                JSON.stringify({
+                    ...data,
+                    license: 'ODbL-1.0',
+                    credits:
+                        '© OpenStreetMap contributors, Overture Maps Foundation 2026-11-18.0, Microsoft. Roof tints © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. CC BY 4.0.'
+                }),
+                { level: 4 }
+            )
+        );
+    }
     // Keep an unmodified set of runway and crossing features for the runtime
     // geography constructor. Its joining and height corrections run only once.
     const raw = data.features.map((f) => ({ ...f }));
     const world = api.createGeography(
         data,
-        read('elevation'),
+        elevation,
         paris
             ? { icao: 'LFPB', runwayRef: '03/21', reverse: true }
             : { icao: 'OIII', runwayRef: '11R/29L' }
@@ -111,8 +144,15 @@ async function generate(city) {
     const persistent = new Set(world.replacedLandmarks);
     const structures = api.getRoadStructures(world, persistent);
     const features = world.data.features;
+    const tint = paris ? undefined : await tehranSurface();
     for (const size of [2048, 3072, 4096]) {
-        const sheet = api.createGeographicCanvas(world, size, size === 2048);
+        const sheet = api.createGeographicCanvas(
+            world,
+            size,
+            size === 2048,
+            undefined,
+            tint
+        );
         writeFileSync(root + size + '.webp', sheet.toBuffer('image/webp', 95));
         sheet.width = sheet.height = 1;
     }
@@ -163,7 +203,7 @@ async function generate(city) {
                 continue;
             }
             const batch = Math.floor(x / 500) + ',' + Math.floor(z / 500);
-            (pack('b', x, z)[batch] ??= []).push(f);
+            (pack('b', x, z)[batch] ??= []).push(paris ? f : packBuilding(f));
             buildings.push(f);
         } else if (
             f.kind === 'road' &&
@@ -265,7 +305,25 @@ async function generate(city) {
             if (!local.length) return;
             const name = 'm' + columns + '-' + id;
             manifest.push(name);
-            write(name, JSON.stringify(local));
+            // Flight-only attributes, including roof colors, need not be
+            // repeated at each map zoom. Map drawing uses only the rings.
+            write(
+                name,
+                JSON.stringify(
+                    paris
+                        ? local
+                        : local.map((f) =>
+                              f.kind === 'building'
+                                  ? {
+                                        kind: 'building',
+                                        points: f.points,
+                                        holes: f.holes,
+                                        line: false
+                                    }
+                                  : f
+                          )
+                )
+            );
             if (!paris && columns >= 16) {
                 const roads = local.filter((f) => f.kind === 'road');
                 if (roads.length) {
@@ -276,7 +334,18 @@ async function generate(city) {
             }
         });
     }
+    // Carry a small, shared color sample for the two rolling ground atlases.
+    // The full filtered image is already baked into the distant surface.
+    let land;
+    if (tint) {
+        const sample = createCanvas(384, 220);
+        sample
+            .getContext('2d')
+            .drawImage(tint, 0, 0, sample.width, sample.height);
+        land = sample.toDataURL('image/webp', 0.95);
+    }
     const payload = {
+        land,
         region,
         manifest,
         life: {

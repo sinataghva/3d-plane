@@ -1,4 +1,4 @@
-import { loadCity } from './scenery/cityStream.js';
+import { loadCity, cityPath, tehranElevation } from './scenery/cityStream.js';
 import { createInterior } from './aircraft/interior.js';
 import { createImpacts, BOMB_LIFETIME } from './effects/impacts.js';
 import { impactMotion } from './flight/impact.js';
@@ -225,10 +225,23 @@ export async function startApp(mission, sceneryLoading, startup) {
             import.meta.env.DEV &&
             new URLSearchParams(location.search).get('stream') === 'off'
         );
+    if (dataLink && streamCity && mission.id === 'tehran') {
+        dataLink.setAttribute('href', cityPath + 'tehran/map.gz');
+        dataLink.setAttribute('download', 'tehran-map.json.gz');
+        dataLink.textContent = '© OpenStreetMap · Overture · ODbL data';
+        const sources = document.createElement('a');
+        sources.href = import.meta.env.BASE_URL + 'data/tehran/README.md';
+        sources.textContent = 'Microsoft · ESA WorldCover · Credits';
+        sources.target = '_blank';
+        sources.rel = 'noopener';
+        dataLink.after(sources);
+    }
     const [region, elevationData, fabric, seine, regionalLife] =
         await Promise.all([
             streamCity ? loadCity(mission.id, compact) : loadData(mission.map),
-            loadData(mission.elevation),
+            streamCity && mission.id === 'tehran'
+                ? tehranElevation()
+                : loadData(mission.elevation),
             !streamCity && mission.id === 'paris'
                 ? (async () => {
                       const image = new Image();

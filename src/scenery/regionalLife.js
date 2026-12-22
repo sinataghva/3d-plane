@@ -1,19 +1,9 @@
 import { tehranBuildingStyle } from './tehranBuildingStyle.js';
 
-// Valiasr bus platforms tagged public_transport=platform, bus=yes and
-// building=yes/roof in the Tehran OSM cache. The map retains only the building.
-const valiasrPlatforms = new Set([
-    'w1332143707-0',
-    'w1332143705-0',
-    'w1332143704-0',
-    'w1332143701-0',
-    'w1258366675-0',
-    'w1332143700-0',
-    'w1332143691-0',
-    'w1114945177-0',
-    'w654160965-0',
-    'w1240948364-0'
-]);
+import platformSources from '../../data/tehran/bus-platforms.json';
+
+// Classified offline from public_transport=platform and bus=yes.
+const busPlatforms = new Set(platformSources);
 
 // Merge source attributes before map painting, obstacle indexing and batching.
 // Only the untagged eight-metre fallback is eligible for a height estimate.
@@ -27,7 +17,11 @@ export function prepareRegion(data, life) {
     data.features = data.features.filter(
         (f) =>
             !buried.has(f.id) &&
-            !(arid && f.kind === 'building' && valiasrPlatforms.has(f.id))
+            !(
+                arid &&
+                f.kind === 'building' &&
+                busPlatforms.has(f.id.split('-')[0])
+            )
     );
     for (const f of data.features) {
         const key = f.id.split('-')[0];

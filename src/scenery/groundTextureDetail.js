@@ -9,6 +9,7 @@ import {
     FINE_DETAIL_WIDTH,
     TILE_SIZE,
     detailRegion,
+    paintLandTint,
     paintFeature
 } from '../map/detailMap.js';
 import { createReliefCanvas } from '../map/cartography.js';
@@ -354,6 +355,14 @@ function createGroundLayer(world, material, baseRelief, renderer) {
                         region
                     );
                 else {
+                    paintLandTint(
+                        ctx,
+                        world,
+                        pending.layer,
+                        resolution / world.width,
+                        minX,
+                        minZ
+                    );
                     pending.layer++;
                     pending.item = 0;
                 }
@@ -421,6 +430,11 @@ export function createGroundTextureDetail(
     baseRelief,
     renderer
 ) {
+    // Standalone detail renderers also share the dense DEM shading across
+    // both levels, just as they do when the main terrain supplies it.
+    if (!baseRelief && world.terrainSegments > 256 && detailRegion(world))
+        baseRelief = createReliefCanvas(world);
+    const tint = world.data.city?.tint;
     const cloudTime = (material.userData.cloudTime = { value: 0 });
     const intermediate = createGroundLayer(
         world,
@@ -465,6 +479,9 @@ export function createGroundTextureDetail(
                 groundTexturePending:
                     a.groundTexturePending + b.groundTexturePending,
                 groundTextureBytes:
+                    (tint && (a.groundTextureBytes || b.groundTextureBytes)
+                        ? tint.width * tint.height * 4
+                        : 0) +
                     a.groundTextureBytes +
                     b.groundTextureBytes -
                     (baseRelief && b.groundTextureBytes && a.groundTextureBytes

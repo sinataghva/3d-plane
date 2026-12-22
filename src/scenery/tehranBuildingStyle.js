@@ -51,6 +51,18 @@ export function tehranBuildingStyle(feature) {
             ? parseInt(value.slice(1), 16)
             : (named[value || ''] ?? fallback);
     const brick = tags['building:material'] === 'brick';
+    const palette = roofPalette[(seed >>> 8) % roofPalette.length];
+    const sample = feature.roofTint;
+    let roof = palette;
+    if (sample && !tags['roof:colour'] && !tags['roof:material']) {
+        const weight = sample & 0x1000000 ? 0.8 : 0.46;
+        roof = 0;
+        for (const shift of [16, 8, 0]) {
+            const a = (palette >> shift) & 255,
+                b = (sample >> shift) & 255;
+            roof |= Math.round(a + (b - a) * weight) << shift;
+        }
+    }
     return {
         wall: color(
             tags['building:colour'],
@@ -58,9 +70,7 @@ export function tehranBuildingStyle(feature) {
         ),
         roof: color(
             tags['roof:colour'],
-            tags['roof:material'] === 'roof_tiles'
-                ? 0xa37b64
-                : roofPalette[(seed >>> 8) % roofPalette.length]
+            tags['roof:material'] === 'roof_tiles' ? 0xa37b64 : roof
         ),
         type
     };

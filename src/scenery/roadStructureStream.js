@@ -34,8 +34,9 @@ function terrainCuts(world, data, terrain) {
     index.setUsage(THREE.DynamicDrawUsage);
     /** @type {Map<number,{signature:string,mesh:THREE.Mesh}>} */
     const patches = new Map();
-    const sx = world.width / 256,
-        sz = world.depth / 256;
+    const segments = world.terrainSegments ?? 256;
+    const sx = world.width / segments,
+        sz = world.depth / segments;
     /** @param {any[]} portals */
     function update(portals) {
         /** @type {Map<number,{masks:number[][][],ids:number[]}>} */
@@ -52,7 +53,7 @@ function terrainCuts(world, data, terrain) {
                     );
                     x <=
                     Math.min(
-                        255,
+                        segments - 1,
                         Math.floor((Math.max(...xs) - world.minX) / sx)
                     );
                     x++
@@ -64,12 +65,12 @@ function terrainCuts(world, data, terrain) {
                         );
                         z <=
                         Math.min(
-                            255,
+                            segments - 1,
                             Math.floor((Math.max(...zs) - world.minZ) / sz)
                         );
                         z++
                     ) {
-                        const cell = z * 256 + x;
+                        const cell = z * segments + x;
                         if (!cells.has(cell))
                             cells.set(cell, { masks: [], ids: [] });
                         cells.get(cell)?.masks.push(mask);
