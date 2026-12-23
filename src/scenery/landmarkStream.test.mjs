@@ -1,3 +1,4 @@
+import { sceneryBudget } from './sceneryBudget.js';
 import { it, expect, vi, afterEach } from 'vitest';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -10,7 +11,7 @@ function asset() {
     base.name = 'base';
     return { scene: new T.Group().add(base), base };
 }
-async function fixture(fail = false) {
+async function fixture(fail = false, budget) {
     let t = 0;
     vi.spyOn(globalThis.performance, 'now').mockImplementation(() => t);
     vi.spyOn(globalThis.console, 'warn').mockImplementation(() => {});
@@ -38,7 +39,15 @@ async function fixture(fail = false) {
     const flag = new T.Group();
     root.add(flag);
     scene.add(root);
-    await loadScenery(scene, camera, { height: 720 }, false, []);
+    await loadScenery(
+        scene,
+        camera,
+        { height: 720 },
+        false,
+        [],
+        { landmarks: { milad: 435 }, landmarkBytes: { milad: 100 } },
+        budget
+    );
     function at(time, distance) {
         t = time;
         camera.position.z = distance;
@@ -86,4 +95,23 @@ it('keeps the procedural fallback through errors and discards a late response af
     await settle();
     expect(freed).toHaveBeenCalledOnce();
     expect(root.children).toHaveLength(1);
+});
+
+it('keeps the far model when short of space and charges one close replacement', async () => {
+    const budget = sceneryBudget(true, 350);
+    const other = budget.reserve(100);
+    const { root, at, requests, far, scene } = await fixture(false, budget);
+    at(0, 1000);
+    expect(root.geometry).toBe(far.base.geometry);
+    expect(requests).toHaveLength(0);
+    other.release();
+    at(1000, 1000);
+    expect(budget.stats().streamPendingBytes).toBe(300);
+    requests[0].resolve(asset());
+    await settle();
+    at(1200, 1000);
+    expect(budget.stats().streamBytes).toBe(200);
+    expect(root.children).toHaveLength(2);
+    scene.userData.releaseDetails();
+    expect(budget.stats().streamBytes).toBe(0);
 });

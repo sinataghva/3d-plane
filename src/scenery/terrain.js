@@ -1,3 +1,4 @@
+import { DISTRICT } from './spatial.js';
 import { unpackBuilding } from './compactBuilding.js';
 import { sportsMeshes } from './sports.js';
 import {
@@ -58,36 +59,41 @@ import {
 import { instanceStaticScenery } from '../rendering/instancing.js';
 import {
     addRegionDistanceFade,
-    TEHRAN_BUILDING_RANGES
+    REGIONAL_BUILDING_RANGES
 } from './regionDetail.js';
 import { roofFittings } from './roofFittings.js';
 import { parisTrees } from './parisTrees.js';
 import { terrainVisibility } from './terrainVisibility.js';
 import { districtStream } from './districtStream.js';
 import { treeDetail } from './treeDetail.js';
-import { attachRural } from './ruralDetail.js';
 import { createTehranLandmarks } from './tehranLandmarks.js';
 
-/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} [treeCells]
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[]|Uint32Array>} [treeCells]
  * @param {boolean} [compact] @param {boolean} [defer]
  * @param {Awaited<ReturnType<typeof import('./ruralDetail.js').ruralDetail>>} [rural]
- * @param {boolean} [gpu] */
+ * @param {Record<string,string>} [mapped]
+ * @param {boolean} [gpu] @param {import('./sceneryBudget.js').Budget} [budget] */
 export function createTerrain(
     world,
     treeCells,
     compact = false,
     defer = false,
     rural = undefined,
-    gpu = false
+    gpu = false,
+    budget,
+    mapped
 ) {
     const group = new THREE.Group();
-    group.name = world.data.airfield || 'Saint-Cyr – Versailles';
+    group.name =
+        world.data.airfieldLabel ||
+        world.data.airfield ||
+        'Saint-Cyr – Versailles';
     const groundRelief = detailRegion(world)
         ? createReliefCanvas(world)
         : undefined;
-    const city = world.data.city;
+    const city = world.data.buildingStream ?? world.data.city;
     const surface =
-        city?.surface ??
+        world.data.city?.surface ??
         createGeographicCanvas(
             world,
             compact ? 3072 : 4096,
@@ -124,10 +130,14 @@ export function createTerrain(
         new THREE.MeshLambertMaterial({ map: texture })
     );
     terrain.receiveShadow = true;
-    const inside = rural ? attachRural(world, terrain, rural) : null;
-    const fallback = treeCells && !gpu ? parisTrees(world, treeCells) : null;
+    if (gpu && rural?.material)
+        terrain.material.userData.rural = rural.material;
+    const fallback =
+        treeCells && !gpu ? parisTrees(world, treeCells, rural) : null;
     const woodland =
-        treeCells && gpu ? treeDetail(world, treeCells, inside, compact) : null;
+        treeCells && gpu
+            ? treeDetail(world, treeCells, rural, compact, budget)
+            : null;
     const selectTerrain = gpu
         ? terrainVisibility(terrain.geometry, world.terrainSegments ?? 256)
         : null;
@@ -147,7 +157,8 @@ export function createTerrain(
         woodland?.update(camera.position, pixels, frustum);
     };
     group.userData.disposeDetail = () => {
-        if (rural) for (const map of Object.values(rural)) map.dispose();
+        rural?.close();
+        woodland?.dispose();
         woodland?.group.children.forEach((m) => {
             if (m instanceof THREE.InstancedMesh) m.dispose();
         });
@@ -201,18 +212,24 @@ export function createTerrain(
         apron.computeVertexNormals();
         group.add(new THREE.Mesh(apron, outer.material));
     }
-    /** @typedef {{positions:number[],colors:number[],windows:number[],quads:number[], fronts:import('./parisMansard.js').Front[]}} BuildingBatch */
+    /** @typedef {{positions:number[],colors:number[],windows:number[],quads:number[], parts:number[],fronts:import('./parisMansard.js').Front[]}} BuildingBatch */
     const emptyBatch = () => ({
         positions: [],
         colors: [],
         windows: [],
         quads: [],
+        parts: [],
         fronts: []
     });
     /** @typedef {import('./geography.js').GeoFeature[]} Features */
     /** @type {Map<string,Features>} */
     const chunks = new Map();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
+    // A long runway can place the far shelters well outside the ordinary
+    // startup radius. Keep the entire departure field ready for takeoff.
+    const departureFields = boundaries.filter((f) =>
+        inFeature(world.spawn.x, world.spawn.z, f)
+    );
     const bounds = boundaries.map((f) => {
         const xs = f.points.map((p) => p[0]),
             zs = f.points.map((p) => p[1]);
@@ -225,18 +242,23 @@ export function createTerrain(
         };
     });
     const luxeuil = Boolean(world.data.airfield?.includes('LFSX'));
-    const regional = luxeuil || Boolean(world.data.airfield?.includes('LFPZ'));
+    const paris =
+        !!world.data.centralSeine ||
+        Boolean(world.data.airfield?.includes('LFPB'));
+    const closeBuildings =
+        world.data.landscape === 'arid' || isMehrabad(world.data);
+    const regional = !paris && !closeBuildings;
+
     const militaryAprons = isMehrabad(world.data)
         ? world.data.features.filter((f) =>
               MEHRABAD_MILITARY_APRONS.includes(f.id)
           )
         : [];
-    const closeBuildings = isMehrabad(world.data);
-    const streamTehran = (compact || !!city) && closeBuildings;
-    const registered = streamTehran ? new Set() : null;
+
+    const streamedDistricts = !paris && (!!city || (compact && closeBuildings));
     let detailedBuildings = 0;
     const landmarkSources = world.replacedLandmarks;
-    const paris = Boolean(world.data.airfield?.includes('LFPB'));
+
     const fittings = !paris && treeCells ? roofFittings(closeBuildings) : null;
     if (fittings) group.add(fittings.group);
     const roofDetails = paris ? createParisRoofDetails() : null;
@@ -305,7 +327,7 @@ export function createTerrain(
             paris && !f.palace ? parisBuildingStyle(f, x, z, area) : null;
         const local =
             regional && !f.palace
-                ? regionalBuildingStyle(f, x, z, area, luxeuil)
+                ? regionalBuildingStyle(f, x, z, area, !world.versailles)
                 : null;
         const finish = parisStyle ?? local;
         const ridge = local?.pitch
@@ -347,12 +369,18 @@ export function createTerrain(
                 : 0);
         const base = buildingBase(f, world),
             top = base + (f.height || 8) - (mansard?.rise ?? ridge?.rise ?? 0);
-        // A streamed block can return after eviction. Fittings already have
-        // their own spatial index and must only be registered once.
-        if (!mansard && fittings && !registered?.has(f.id)) {
-            fittings.register(f, x, z, top, area, ridge?.rise ?? 0);
-            registered?.add(f.id);
-        }
+        // Fittings belong to the finished mesh. An interrupted or evicted
+        // district must never leave an orphaned rooftop in the spatial index.
+        if (!mansard && fittings && !mapped?.[f.id])
+            fittings.register(
+                chunk.parts,
+                f,
+                x,
+                z,
+                top,
+                area,
+                ridge?.rise ?? 0
+            );
         const wall = new THREE.Color(
             f.palace ? 0xe8d1a1 : (finish?.wall ?? style?.wall ?? 0xc6bc9f)
         );
@@ -453,7 +481,7 @@ export function createTerrain(
                         seed
                     ]
                 );
-                if (streamTehran && !f.palace) {
+                if (streamedDistricts && !f.palace) {
                     // Two triangles on a wall share color, normal and UVs at
                     // both diagonal endpoints. Keep only the fourth vertex.
                     chunk.quads.push(chunk.positions.length / 3 - 3);
@@ -518,10 +546,10 @@ export function createTerrain(
     });
     addBuildingWindowShader(material);
     if (paris || regional) {
-        if (paris || luxeuil) addRegionDistanceFade(material);
+        if (city || paris || luxeuil) addRegionDistanceFade(material);
         addParisBuildingDetail(material);
     }
-    if (isMehrabad(world.data)) {
+    if (closeBuildings) {
         addRegionDistanceFade(material);
         addCloseBuildingDetail(material);
     }
@@ -570,6 +598,7 @@ export function createTerrain(
         geometry.computeVertexNormals();
         geometry.computeBoundingSphere();
         roofDetails?.register(geometry, c.fronts);
+        fittings?.attach(geometry, c.parts);
         const mesh = new THREE.Mesh(geometry, material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -591,10 +620,28 @@ export function createTerrain(
         const ring = f.points.slice(0, -1);
         const x = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
         const z = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
-        const tile = Math.floor(x / 500) + ',' + Math.floor(z / 500);
+        if (mapped && Object.hasOwn(mapped, f.id)) {
+            // Keep the original footprint and collision. Only replace this
+            // building's mesh, in local metres around its foundation.
+            const batch = emptyBatch();
+            appendBuilding(f, batch);
+            batch.fronts.length = 0;
+            const mesh = buildingMesh(batch);
+            const y = buildingBase(f, world);
+            mesh.geometry.translate(-x, -y, -z);
+            mesh.position.set(x, y, z);
+            mesh.userData.landmark = mapped[f.id];
+            landmarks.add(mesh);
+            continue;
+        }
+        const tile = Math.floor(x / DISTRICT) + ',' + Math.floor(z / DISTRICT);
         // Keep skyline footprints ready for turns, but allocate their
         // vertex buffers only within the existing regional fade range.
-        if (city && Math.hypot(x - world.spawn.x, z - world.spawn.z) > 2000) {
+        if (
+            city &&
+            Math.hypot(x - world.spawn.x, z - world.spawn.z) > 2000 &&
+            !airfieldBuilding(f, departureFields)
+        ) {
             const list = distant.get(tile) ?? [];
             list.push(f);
             distant.set(tile, list);
@@ -603,12 +650,12 @@ export function createTerrain(
         const skyline = Math.floor(x / 360) + ',' + Math.floor(z / 360);
         if (
             !city &&
-            (paris || streamTehran) &&
+            (paris || streamedDistricts) &&
             !f.palace &&
             !f.aeroway &&
             (f.height || 0) < 52 &&
             skylineCells.has(skyline) &&
-            (!streamTehran ||
+            (!streamedDistricts ||
                 (Math.hypot(x - world.spawn.x, z - world.spawn.z) > 2000 &&
                     !airfieldBuilding(f, boundaries)))
         ) {
@@ -616,7 +663,7 @@ export function createTerrain(
             if (list) list.push(f);
             else tiles.set(tile, [f]);
         } else {
-            if (paris || streamTehran) skylineCells.add(skyline);
+            if (paris || streamedDistricts) skylineCells.add(skyline);
             // The sparse Paris skyline keeps only a few buildings in each
             // streaming cell. Batch those permanent meshes in larger blocks.
             // Tehran has more permanent buildings, so use smaller blocks
@@ -636,7 +683,7 @@ export function createTerrain(
         for (const f of features) appendBuilding(f, batch);
         group.add(buildingMesh(batch));
     }
-    if (paris || streamTehran) {
+    if (paris || streamedDistricts) {
         const streamedMaterial = () => {
             const m = new THREE.MeshLambertMaterial({
                 vertexColors: true,
@@ -644,7 +691,7 @@ export function createTerrain(
             });
             addBuildingWindowShader(m, material.userData.townNightIntensity);
             addRegionDistanceFade(m, true);
-            if (streamTehran) addCloseBuildingDetail(m);
+            if (closeBuildings) addCloseBuildingDetail(m);
             else addParisBuildingDetail(m);
             return m;
         };
@@ -685,7 +732,7 @@ export function createTerrain(
             };
         }
         const districts =
-            streamTehran && city && gpu
+            streamedDistricts && city && gpu
                 ? districtStream(
                       tiles,
                       builder(regionalSkin),
@@ -737,14 +784,14 @@ export function createTerrain(
                           ? 'balanced'
                           : 'high';
                 // The distant batches share the resident building material.
-                const reach = TEHRAN_BUILDING_RANGES[tier];
+                const reach = REGIONAL_BUILDING_RANGES[tier];
                 material.userData.regionDetailRange.value = reach;
                 horizon.update(position, quality, reach);
             }
             stream.update(position, quality, range);
         };
-        if (streamTehran) {
-            stream.group.name = 'Tehran neighbourhoods';
+        if (streamedDistricts) {
+            stream.group.name = 'Regional neighbourhoods';
             group.add(stream.group);
             /** @param {{x:number,y:number,z:number}} position @param {string} quality */
             group.userData.updateNeighbourhoods = (
@@ -758,12 +805,13 @@ export function createTerrain(
                         : quality === 'balanced'
                           ? 'balanced'
                           : 'high';
-                const range = TEHRAN_BUILDING_RANGES[tier];
+                const range = REGIONAL_BUILDING_RANGES[tier];
                 regionalSkin.userData.regionDetailRange.value = range;
-                regionalSkin.userData.closeBuildingRange.value =
-                    CLOSE_BUILDING_RANGES[tier].map(
-                        (n) => n * (group.userData.detailScale ?? 1)
-                    );
+                if (regionalSkin.userData.closeBuildingRange)
+                    regionalSkin.userData.closeBuildingRange.value =
+                        CLOSE_BUILDING_RANGES[tier].map(
+                            (n) => n * (group.userData.detailScale ?? 1)
+                        );
                 regionalSkin.userData.buildingClock.value = now;
                 loadArea(position, quality, range);
             };
@@ -773,8 +821,9 @@ export function createTerrain(
                 world,
                 landmarkSources,
                 builder(localSkin),
-                Float32Array.from({ length: 257 * 257 }, (_, i) =>
-                    positions.getY(i)
+                Float32Array.from(
+                    { length: (world.terrainSegments + 1) ** 2 },
+                    (_, i) => positions.getY(i)
                 ),
                 localSkin
             );
@@ -1050,6 +1099,7 @@ export function createTerrain(
             world.data.features.filter((f) => f.kind === 'building').length,
         trees: trees.length,
         treeCandidates:
+            rural?.manifest.count ??
             city?.counts.trees ??
             (treeCells
                 ? Object.values(treeCells).reduce((n, c) => n + c.length, 0)

@@ -6,8 +6,17 @@ import { landmarkSizes, landmarkFallback } from './landmarkAssets.js';
 
 /** @param {T.Scene} scene @param {T.PerspectiveCamera} camera
  * @param {HTMLCanvasElement} canvas @param {boolean} range
- * @param {[string,T.Object3D[]][]} fleet */
-export async function loadScenery(scene, camera, canvas, range, fleet) {
+ * @param {[string,T.Object3D[]][]} fleet
+ * @param {import('../regions.js').Region} [spec] @param {import('./sceneryBudget.js').Budget} [budget] */
+export async function loadScenery(
+    scene,
+    camera,
+    canvas,
+    range,
+    fleet,
+    spec,
+    budget
+) {
     const loader = new GLTFLoader();
     const resources = new Set();
     /** @param {string} key */
@@ -55,7 +64,7 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
     // Keep the coarse mesh as the permanent parent. An independently owned
     // child can be evicted without invalidating the parent's WebGPU buffers or
     // hiding its other children (flags, lights and architectural details).
-    /** @typedef {{mesh:T.Mesh,key:string,size:number,mask:number,detail:T.Mesh|null,
+    /** @typedef {{lease?:import('./sceneryBudget.js').Lease,mesh:T.Mesh,key:string,size:number,mask:number,detail:T.Mesh|null,
      * distance:number,time:number,far:boolean,away:number,retry:number,failures:number}} Landmark */
     /** @type {Landmark[]} */
     const landmarks = [];
@@ -63,9 +72,18 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
         disposed = false,
         latency = 0.3;
     scene.traverse((mesh) => {
-        const key = mesh.userData.landmark,
-            size = landmarkSizes.get(key);
-        if (!size || !(mesh instanceof T.Mesh)) return;
+        const key = mesh.userData.landmark;
+        if (!(mesh instanceof T.Mesh) || !key) return;
+        let size = spec ? spec.landmarks[key] : landmarkSizes.get(key);
+        if (size === 0) {
+            mesh.geometry.computeBoundingBox();
+            const span = mesh.geometry.boundingBox.getSize(new T.Vector3());
+            size = Math.max(span.x, span.y, span.z);
+        }
+        if (!size) {
+            mesh.geometry = landmarkFallback(mesh.geometry);
+            return;
+        }
         landmarks.push({
             mesh,
             key,
@@ -102,6 +120,14 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
     }
     /** @param {Landmark} entry */
     async function promote(entry) {
+        // The GLB, decoded geometry and GPU buffers overlap during promotion.
+        const bytes = spec?.landmarkBytes[entry.key] ?? 0;
+        const lease = budget?.reserve(2 * bytes, bytes, !entry.far);
+        if (budget && !lease) {
+            entry.retry = performance.now() / 1000 + 0.35;
+            return;
+        }
+        entry.lease = lease;
         busy = true;
         try {
             const start = performance.now() / 1000;
@@ -124,8 +150,10 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
             detail.visible = false;
             entry.mesh.add(detail);
             entry.detail = detail;
+            lease?.ready();
             entry.failures = 0;
         } finally {
+            if (!entry.detail) lease?.release();
             busy = false;
         }
     }
@@ -164,6 +192,7 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
                 if (entry.detail && now - entry.away > 1.8) {
                     mesh.remove(entry.detail);
                     release(entry.detail);
+                    entry.lease?.release();
                     entry.detail = null;
                 }
             }
@@ -212,6 +241,7 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
     };
     scene.userData.releaseDetails = () => {
         disposed = true;
+        for (const entry of landmarks) entry.lease?.release();
         for (const r of resources) r.dispose();
         resources.clear();
     };

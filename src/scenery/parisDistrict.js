@@ -8,6 +8,8 @@ import { parisBuildingStyle } from './parisMaterials.js';
  * close mesh's windows, pitched roofs, fittings or collision structures.
  * @param {Row[]} rows @param {Grid} grid @param {Set<string>} excluded */
 export function districtGeometry(rows, grid, excluded) {
+    const stride = Math.sqrt(grid.heights.length),
+        segments = stride - 1;
     const position = [],
         color = [],
         size = [],
@@ -58,22 +60,28 @@ export function districtGeometry(rows, grid, excluded) {
         // Interpolate on the same pair of triangles as the rendered DEM.
         const u = Math.max(
             0,
-            Math.min(255.999, (256 * (x - grid.minX)) / grid.width)
+            Math.min(
+                segments - 0.001,
+                (segments * (x - grid.minX)) / grid.width
+            )
         );
         const v = Math.max(
             0,
-            Math.min(255.999, (256 * (z - grid.minZ)) / grid.depth)
+            Math.min(
+                segments - 0.001,
+                (segments * (z - grid.minZ)) / grid.depth
+            )
         );
-        const i = Math.floor(u) + 257 * Math.floor(v),
+        const i = Math.floor(u) + stride * Math.floor(v),
             a = u % 1,
             b = v % 1,
             h = grid.heights;
         const base =
             a + b <= 1
-                ? h[i] * (1 - a - b) + h[i + 1] * a + h[i + 257] * b
-                : h[i + 258] * (a + b - 1) +
+                ? h[i] * (1 - a - b) + h[i + 1] * a + h[i + stride] * b
+                : h[i + stride + 1] * (a + b - 1) +
                   h[i + 1] * (1 - b) +
-                  h[i + 257] * (1 - a);
+                  h[i + stride] * (1 - a);
         const top = base + (height || 8);
         minY = Math.min(minY, base - 3);
         maxY = Math.max(maxY, top);

@@ -13,16 +13,13 @@ export function roofFittings(dry = false) {
     const box = new THREE.BoxGeometry(1, 1, 1),
         matrix = new THREE.Matrix4(),
         color = new THREE.Color();
-    /** @type {Map<number,number[]>} */ const cells = new Map();
-    /** @type {Map<number,THREE.InstancedMesh>} */ const live = new Map();
-    function part(x = 0, z = 0, y = 0, w = 1, d = 1, h = 1, c = 0) {
-        const id = Math.floor(x / 500) * 10000 + Math.floor(z / 500);
-        const cell = cells.get(id) || [];
-        cell.push(x, z, y, w, d, h, c);
-        cells.set(id, cell);
-    }
-    /** @param {import('./geography.js').GeoFeature} f @param {number} x @param {number} z @param {number} y @param {number} area @param {number} rise */
-    function register(f, x, z, y, area, rise) {
+    /** @type {Map<string,Set<number[]>>} */ const cells = new Map();
+    /** @type {Map<string,THREE.InstancedMesh>} */ const live = new Map();
+    /** @param {number[]} out @param {import('./geography.js').GeoFeature} f @param {number} x @param {number} z @param {number} y @param {number} area @param {number} rise */
+    function register(out, f, x, z, y, area, rise) {
+        function part(x = 0, z = 0, y = 0, w = 1, d = 1, h = 1, c = 0) {
+            out.push(x, z, y, w, d, h, c);
+        }
         const seed = -unlitFacadeSeed(f.id);
         if (
             f.aeroway ||
@@ -106,6 +103,45 @@ export function roofFittings(dry = false) {
     let lastX = Infinity,
         lastZ = Infinity,
         last = 0;
+    /** @param {string} id */
+    function invalidate(id) {
+        const m = live.get(id);
+        if (m) {
+            group.remove(m);
+            pool.release(m);
+            live.delete(id);
+        }
+        last = -1;
+    }
+    /** @param {THREE.BufferGeometry} geometry @param {number[]} parts */
+    function attach(geometry, parts) {
+        if (!parts.length) return;
+        /** @type {Map<string,number[]>} */
+        const owned = new Map();
+        for (let i = 0; i < parts.length; i += 7) {
+            const key =
+                Math.floor(parts[i] / 500) +
+                ',' +
+                Math.floor(parts[i + 1] / 500);
+            const cell = owned.get(key) ?? [];
+            for (let j = 0; j < 7; j++) cell.push(parts[i + j]);
+            owned.set(key, cell);
+        }
+        for (const [key, cell] of owned) {
+            if (!cells.has(key)) cells.set(key, new Set());
+            cells.get(key)?.add(cell);
+            invalidate(key);
+        }
+        geometry.addEventListener('dispose', () => {
+            for (const [key, cell] of owned) {
+                const bucket = cells.get(key);
+                bucket?.delete(cell);
+                if (!bucket?.size) cells.delete(key);
+                invalidate(key);
+            }
+            owned.clear();
+        });
+    }
     /** @param {{x:number,z:number}} p @param {string} quality */
     function update(p, quality) {
         const range =
@@ -122,16 +158,17 @@ export function roofFittings(dry = false) {
                 for (let j = -3; j <= 3; j++) {
                     const a = Math.floor(p.x / 500) + i,
                         b = Math.floor(p.z / 500) + j,
-                        id = a * 10000 + b;
+                        id = a + ',' + b;
                     if (
                         Math.hypot(a * 500 + 250 - p.x, b * 500 + 250 - p.z) >
                         range + 460
                     )
                         continue;
-                    const cell = cells.get(id);
-                    if (!cell) continue;
+                    const bucket = cells.get(id);
+                    if (!bucket) continue;
                     keep.add(id);
                     if (live.has(id)) continue;
+                    const cell = [...bucket].flat();
                     const mesh = pool.acquire(cell.length / 7);
                     for (let k = 0; k < cell.length; k += 7) {
                         matrix.makeScale(cell[k + 3], cell[k + 5], cell[k + 4]);
@@ -153,5 +190,5 @@ export function roofFittings(dry = false) {
                 pool.release(mesh);
             }
     }
-    return { group, register, update };
+    return { group, register, attach, update };
 }

@@ -1,4 +1,6 @@
-import { loadCity, cityPath, tehranElevation } from './scenery/cityStream.js';
+import { sceneryBudget } from './scenery/sceneryBudget.js';
+import { packPath } from './regions.js';
+import { loadRegion } from './scenery/loadRegion.js';
 import { createInterior } from './aircraft/interior.js';
 import { createImpacts, BOMB_LIFETIME } from './effects/impacts.js';
 import { impactMotion } from './flight/impact.js';
@@ -12,7 +14,6 @@ import { createRoadStructures } from './scenery/roadStructures.js';
 import { isJet } from './aircraft/capabilities.js';
 import { aircraftCapabilities } from './aircraft/capabilities.js';
 import { createPhantom } from './aircraft/phantom.js';
-import { prepareRegion } from './scenery/regionalLife.js';
 import { createParisTrains } from './scenery/parisTrains.js';
 import { createRoadTraffic } from './scenery/roadTraffic.js';
 import { createPhotoMode } from './ui/photoMode.js';
@@ -41,8 +42,7 @@ import {
 import { createMirage, updateMirage } from './aircraft/mirage.js';
 import { orderJetPlumes } from './aircraft/jetAfterburner.js';
 import { createJetControls } from './flight/jetControls.js';
-import { createGeography, setGeography } from './scenery/geography.js';
-import { ruralDetail } from './scenery/ruralDetail.js';
+import { setGeography } from './scenery/geography.js';
 import { createTerrain } from './scenery/terrain.js';
 import { createTehranHorizon } from './scenery/tehranHorizon.js';
 import { tehranLandmarks } from './scenery/tehranLandmarks.js';
@@ -148,10 +148,11 @@ export async function startApp(mission, sceneryLoading, startup) {
     }
     const crashOverlayElement = crashOverlay;
 
+    const spec = mission.region;
     const displayEngines =
-        mission.id === 'paris'
+        spec.icao === 'LFPB'
             ? ['alpha-jet', 'atlas-turboprop']
-            : mission.id === 'tehran'
+            : spec.icao === 'OIII'
               ? ['f5']
               : [];
     const [formationEngine] = displayEngines;
@@ -215,73 +216,53 @@ export async function startApp(mission, sceneryLoading, startup) {
         document.documentElement.classList.add('visual-test-mode');
     }
 
-    const loadData = async (/** @type {string} */ name) => {
-        const response = await fetch(`${import.meta.env.BASE_URL}data/${name}`);
-        if (!response.ok) throw new Error(`Unable to load scenery: ${name}`);
-        return response.json();
-    };
     const streamCity =
-        ['paris', 'tehran'].includes(mission.id) &&
+        spec.streamed &&
         !(
             import.meta.env.DEV &&
             new URLSearchParams(location.search).get('stream') === 'off'
         );
-    if (dataLink && streamCity && mission.id === 'tehran') {
-        dataLink.setAttribute('href', cityPath + 'tehran/map.gz');
-        dataLink.setAttribute('download', 'tehran-map.json.gz');
+    if (dataLink && streamCity && spec.provider === 'overture') {
+        dataLink.setAttribute('href', packPath(spec) + 'map.gz');
+        dataLink.setAttribute('download', spec.id + '-map.json.gz');
         dataLink.textContent = '© OpenStreetMap · Overture · ODbL data';
         const sources = document.createElement('a');
-        sources.href = import.meta.env.BASE_URL + 'data/tehran/README.md';
+        sources.href =
+            import.meta.env.BASE_URL +
+            'data/' +
+            spec.id +
+            '/' +
+            spec.sources.credits;
         sources.textContent = 'Microsoft · ESA WorldCover · Credits';
         sources.target = '_blank';
         sources.rel = 'noopener';
         dataLink.after(sources);
     }
-    const [region, elevationData, fabric, seine, regionalLife, rural] =
-        await Promise.all([
-            streamCity ? loadCity(mission.id, compact) : loadData(mission.map),
-            streamCity && mission.id === 'tehran'
-                ? tehranElevation()
-                : loadData(mission.elevation),
-            !streamCity && mission.id === 'paris'
-                ? (async () => {
-                      const image = new Image();
-                      image.src = `${import.meta.env.BASE_URL}data/paris/fabric.png`;
-                      await image.decode();
-                      return image;
-                  })()
-                : null,
-            mission.id === 'paris' ? loadData('paris/seine.json') : null,
-            streamCity ? null : loadData(mission.id + '/life.json'),
-            prefersWebGPU() ? ruralDetail(mission.id) : undefined
-        ]);
-    const geoData = streamCity ? region.region : region;
-    const life = streamCity ? region.life : regionalLife;
-    if (closed) return;
+    const budget = sceneryBudget(
+        compact || matchMedia('(pointer: coarse)').matches
+    );
+    const { world, life, rural } = await loadRegion(
+        spec,
+        streamCity,
+        compact,
+        prefersWebGPU(),
+        budget
+    );
+    if (closed) {
+        world.data.buildingStream?.dispose();
+        rural?.close();
+        return;
+    }
     if (sceneryLoading)
         await sceneryLoading.paint('Preparing terrain and aircraft…');
-    geoData.airfield = mission.airfield;
-    geoData.regionalSites = true;
-    if (!streamCity && mission.id !== 'paris') prepareRegion(geoData, life);
-    if (fabric) geoData.fabric = fabric;
-    if (seine) geoData.centralSeine = seine;
-    const world = createGeography(
-        geoData,
-        elevationData,
-        mission.id === 'tehran'
-            ? { icao: 'OIII', runwayRef: '11R/29L' }
-            : mission.id === 'paris'
-              ? { icao: 'LFPB', runwayRef: '03/21', reverse: true }
-              : undefined
-    );
     setGeography(world);
     const { scene, camera, renderer, controls } = await createScene({
         container,
-        region: mission.id,
+        region: spec.id,
         groundHeight: world.height
     });
-    if (mission.id === 'tehran') {
-        camera.far = 150000;
+    if (spec.far) {
+        camera.far = spec.far;
         camera.updateProjectionMatrix();
     }
 
@@ -319,13 +300,21 @@ export async function startApp(mission, sceneryLoading, startup) {
     const settings = new URLSearchParams(location.search);
     const useModels =
         !scene.userData.legacy && settings.get('models') !== 'original';
+    rural?.update(
+        planeState.position,
+        renderer,
+        planeState.position.y -
+            world.height(planeState.position.x, planeState.position.z)
+    );
     const airbase = createTerrain(
         world,
         life?.trees,
         compact,
         compact && useModels,
-        scene.userData.gpu ? rural : undefined,
-        scene.userData.gpu
+        rural,
+        scene.userData.gpu,
+        budget,
+        useModels ? spec.mapped : undefined
     );
     if (sceneryLoading) await sceneryLoading.paint();
     roadStructures.attachTerrain(
@@ -345,7 +334,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     scene.add(createTehranHorizon(world));
     scene.add(airbase);
     const atlasDisplay =
-        mission.id === 'paris' ? createAtlasDisplay(world) : null;
+        spec.icao === 'LFPB' ? createAtlasDisplay(world) : null;
     if (atlasDisplay) scene.add(atlasDisplay.root, atlasDisplay.jumpers.group);
     const parkedAircraft = createParkedAircraft(world);
     scene.add(parkedAircraft.group);
@@ -360,7 +349,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     // A longer near plane preserves facade depth precision in the chase view.
     const originalNear = camera.near;
     function flightClip(/** @type {string} */ mode) {
-        if (mission.id !== 'paris' && mission.id !== 'tehran') return;
+        if (!spec.near) return;
         // Reserve precision for Tehran's road decks at altitude. Keep the
         // short clip plane for the cockpit, weapon view and close inspection.
         const external =
@@ -368,18 +357,14 @@ export async function startApp(mission, sceneryLoading, startup) {
             (mode === 'orbit' &&
                 !photoMode.active &&
                 controls.getDistance() >= 20);
-        const near = external
-            ? mission.id === 'tehran'
-                ? 3
-                : 2
-            : originalNear;
+        const near = external ? spec.near : originalNear;
         if (camera.near === near) return;
         camera.near = near;
         camera.updateProjectionMatrix();
     }
     const groundDetail = createGroundDetail(world);
     // Warm up the active runway or restored position during aircraft loading.
-    world.data.city?.update(
+    world.data.buildingStream?.update(
         planeState.position,
         1300,
         scene.userData.quality !== 'low'
@@ -411,7 +396,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         import.meta.env.DEV &&
         new URLSearchParams(location.search).get('goldenCrown') === 'review';
     const goldenReview =
-        mission.id === 'tehran' && goldenCrown && developmentReview
+        spec.icao === 'OIII' && goldenCrown && developmentReview
             ? (
                   await import('./display/goldenCrownReview.js')
               ).createGoldenCrownReview({
@@ -434,7 +419,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         if (atlasDisplay) fleet.push(['atlas', [atlasDisplay.root]]);
         if (goldenCrown)
             fleet.push([
-                mission.id === 'paris' ? 'alpha' : 'f5',
+                spec.icao === 'LFPB' ? 'alpha' : 'f5',
                 goldenCrown.jets.map(({ jet }) => jet)
             ]);
         await Promise.all([
@@ -447,8 +432,10 @@ export async function startApp(mission, sceneryLoading, startup) {
                         scene,
                         camera,
                         renderer.domElement,
-                        mission.id === 'tehran',
-                        fleet
+                        spec.icao === 'OIII',
+                        fleet,
+                        spec,
+                        budget
                     )
                 ),
             settings.get('lighting') !== 'original' &&
@@ -461,7 +448,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     if (restoreRandom) {
         restoreRandom();
     }
-    world.data.city?.update(
+    world.data.buildingStream?.update(
         planeState.position,
         1300,
         scene.userData.quality !== 'low'
@@ -537,7 +524,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     let wasFollowing = false;
     timer.connect(document);
     disposeFlight = () => {
-        world.data.city?.dispose();
+        world.data.buildingStream?.dispose();
         interior.dispose();
         scene.userData.releaseDetails?.();
         crashView.dispose();
@@ -736,7 +723,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     }
     if (import.meta.env.DEV && goldenCrown && goldenPlayable)
         Object.assign(window, {
-            [mission.id === 'paris' ? 'patrouilleTest' : 'goldenCrownTest']: {
+            [spec.icao === 'LFPB' ? 'patrouilleTest' : 'goldenCrownTest']: {
                 range,
                 visibleCars: roadTraffic.visibleCars,
                 display: goldenCrown,
@@ -784,6 +771,16 @@ export async function startApp(mission, sceneryLoading, startup) {
         }
 
         if (visualScenario.name === 'traffic-detail') {
+            // A static inspection has no flight loop to publish incoming lanes.
+            const stream = world.data.city;
+            if (stream)
+                for (let frame = 0; frame < 180; frame++) {
+                    stream.update(planeState.position, 1300, true);
+                    if (stream.trafficReady() && roadTraffic.preview()) break;
+                    await new Promise((resolve) =>
+                        requestAnimationFrame(resolve)
+                    );
+                }
             const p = roadTraffic.preview();
             if (p) {
                 roadTraffic.update(
@@ -929,7 +926,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                     visualScenario.name
                 )
             ];
-        if (mission.id === 'paris' && scenicView) {
+        if (spec.icao === 'LFPB' && scenicView) {
             const [lat, lon, d] = scenicView;
             const x =
                 (lon - world.data.origin[1]) *
@@ -959,7 +956,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             camera.lookAt(airplane.position);
         }
         if (
-            mission.id === 'tehran' &&
+            spec.icao === 'OIII' &&
             ['card', 'azadi-detail', 'milad-detail', 'tehran-horizon'].includes(
                 visualScenario.name
             )
@@ -1047,7 +1044,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                     l.z + size
                 );
                 camera.lookAt(l.x, y + l.height * 0.35, l.z);
-                if (mission.id === 'paris' && 'yaw' in l) {
+                if (spec.icao === 'LFPB' && 'yaw' in l) {
                     const local = new THREE.Vector3(
                         size * 0.32,
                         size * 0.48,
@@ -1215,7 +1212,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             }
         }
         if (
-            mission.id === 'paris' &&
+            spec.icao === 'LFPB' &&
             goldenCrown &&
             ['card', 'paris-patrouille'].includes(visualScenario.name)
         ) {
@@ -1304,10 +1301,16 @@ export async function startApp(mission, sceneryLoading, startup) {
                 !loadingPhoto && !photoMode.active && !goldenPlayable?.active
             );
         }
-        if (mission.id === 'paris' || compact || streamCity) {
+        if (rural || spec.icao === 'LFPB' || compact || streamCity) {
             // Local roofs and ground tiles stream after the camera is placed.
             // Let this still use the same neighbourhood as the live flight.
             for (let i = 0; i < 180; i++) {
+                rural?.update(
+                    camera.position,
+                    renderer,
+                    camera.position.y -
+                        world.height(camera.position.x, camera.position.z)
+                );
                 updateRegionDetail(
                     airbase,
                     camera.position,
@@ -1318,7 +1321,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                     scene.userData.quality,
                     0.1
                 );
-                if (streamCity && i % 4 === 0)
+                if (world.data.city && i % 4 === 0)
                     groundDetail.update(
                         camera.position,
                         scene.userData.quality,
@@ -1338,6 +1341,12 @@ export async function startApp(mission, sceneryLoading, startup) {
             );
         }
         goldenCrown?.prepareCamera(camera);
+        rural?.update(
+            camera.position,
+            renderer,
+            camera.position.y -
+                world.height(camera.position.x, camera.position.z)
+        );
         airbase.userData.updateView(
             camera,
             focalPixels(camera, renderer.domElement)
@@ -1349,9 +1358,11 @@ export async function startApp(mission, sceneryLoading, startup) {
             document.documentElement.dataset.sceneryStats = JSON.stringify({
                 calls: renderer.info.render.calls,
                 triangles: renderer.info.render.triangles,
-                ...world.data.city?.stats(),
+                ...world.data.buildingStream?.stats(),
                 ...roadTraffic.stats(),
                 ...roadStructures.stats(),
+                ...budget.stats(),
+                ...rural?.stats(),
                 ...groundDetail.stats(),
                 ...groundTexture.stats(),
                 wreckParts: crashView.count,
@@ -1523,11 +1534,11 @@ export async function startApp(mission, sceneryLoading, startup) {
                           .getContext()
                           .getParameter(renderer.getContext().RENDERER),
                 run(/** @type {number} */ count, frames = 90, travel = 0) {
-                    if (!route) throw new Error('No traffic benchmark road');
-                    return new Promise((resolve) => {
+                    return new Promise((resolve, reject) => {
                         roadTraffic.setLimit(count);
                         roadTraffic.reset();
                         let frame = 0,
+                            waiting = 0,
                             previous = 0;
                         /** @type {object[]} */
                         const samples = [];
@@ -1535,23 +1546,22 @@ export async function startApp(mission, sceneryLoading, startup) {
                             position() {
                                 const town = world.data.places.find((p) =>
                                     p.name.includes(
-                                        mission.id === 'luxeuil'
+                                        spec.icao === 'LFSX'
                                             ? 'Luxeuil-les-Bains'
-                                            : mission.id === 'paris'
+                                            : spec.icao === 'LFPB'
                                               ? 'Paris'
                                               : 'Saint-Cyr'
                                     )
                                 );
-                                const origin =
-                                    (mission.id === 'tehran'
-                                        ? [
-                                              tehranLandmarks(world.data)[1].x,
-                                              tehranLandmarks(world.data)[1].z
-                                          ]
-                                        : town?.point) ||
-                                    route.points[
+                                const origin = (spec.icao === 'OIII'
+                                    ? [
+                                          tehranLandmarks(world.data)[1].x,
+                                          tehranLandmarks(world.data)[1].z
+                                      ]
+                                    : town?.point) ||
+                                    route?.points[
                                         Math.floor(route.points.length / 2)
-                                    ];
+                                    ] || [world.spawn.x, world.spawn.z];
                                 const p = [
                                     origin[0] + frame * travel,
                                     origin[1]
@@ -1578,6 +1588,23 @@ export async function startApp(mission, sceneryLoading, startup) {
                                 /** @type {number} */ timestamp,
                                 /** @type {number} */ trafficMs
                             ) {
+                                // Hold the camera at the start until the local
+                                // lane packs have populated the moving fleet.
+                                if (
+                                    !frame &&
+                                    count &&
+                                    !roadTraffic.stats().trafficActive
+                                ) {
+                                    if (++waiting > 240) {
+                                        trafficBench = null;
+                                        reject(
+                                            new Error(
+                                                'No traffic at the benchmark origin'
+                                            )
+                                        );
+                                    }
+                                    return;
+                                }
                                 if (frame >= 15)
                                     samples.push({
                                         frameMs: timestamp - previous,
@@ -1945,6 +1972,12 @@ export async function startApp(mission, sceneryLoading, startup) {
         );
         const trafficMs = performance.now() - trafficStarted;
         goldenCrown?.prepareCamera(camera);
+        rural?.update(
+            camera.position,
+            renderer,
+            camera.position.y -
+                world.height(camera.position.x, camera.position.z)
+        );
         airbase.userData.updateView(
             camera,
             pixels,
@@ -1976,9 +2009,11 @@ export async function startApp(mission, sceneryLoading, startup) {
                 machTransitions: machTransition.count,
                 wreckParts: crashView.count,
                 ...bombing?.stats(),
-                ...world.data.city?.stats(),
+                ...world.data.buildingStream?.stats(),
                 ...roadTraffic.stats(),
                 ...roadStructures.stats(),
+                ...budget.stats(),
+                ...rural?.stats(),
                 ...groundDetail.stats(),
                 ...groundTexture.stats(),
                 ...airbase.userData.summary

@@ -1,3 +1,7 @@
+export { roadWidth, roadKind } from '../../src/scenery/roadSurface.js';
+export { crossingProfiles } from '../../src/scenery/bridgeApproaches.js';
+export { createRenderedHeight } from '../../src/scenery/groundDetail.js';
+export { districtStyle } from '../../src/scenery/districtStyle.js';
 export { createGeography } from '../../src/scenery/geography.js';
 export { buildingBase } from '../../src/scenery/buildingFoundation.js';
 export { airfieldBuilding } from '../../src/scenery/airfieldScenery.js';

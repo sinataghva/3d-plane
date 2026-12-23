@@ -1,0 +1,43 @@
+{
+    "id": "saint-cyr",
+    "title": "Saint-Cyr · Versailles",
+    "airport": "Saint-Cyr",
+    "icao": "LFPZ",
+    "import": {
+        "bounds": [
+            48.775,
+            2.015,
+            48.845,
+            2.155
+        ],
+        "origin": [
+            48.81,
+            2.085
+        ],
+        "zoom": 12,
+        "size": 129
+    },
+    "sources": {
+        "map": "map.json",
+        "elevation": "elevation.json",
+        "life": "life.json",
+        "credits": "README.md"
+    },
+    "departure": "longest",
+    "flights": [
+        {
+            "id": "saint-cyr",
+            "aircraft": "cessna",
+            "image": "saint-cyr.png",
+            "preview": "sunset-approach",
+            "name": "Robin DR400",
+            "description": "A quiet departure, royal gardens, and room to wander.",
+            "traits": [
+                "Relaxed pace",
+                "Gentle handling",
+                "Sightseeing"
+            ],
+            "order": 1
+        }
+    ]
+}

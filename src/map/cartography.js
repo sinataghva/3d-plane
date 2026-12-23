@@ -1,3 +1,8 @@
+import {
+    DRY_ROAD_PAINT,
+    roadWidth,
+    roadPaint
+} from '../scenery/roadSurface.js';
 import { parcelColor } from '../scenery/regionalLife.js';
 import {
     TEHRAN_SOIL,
@@ -41,7 +46,7 @@ export function fieldColor(id) {
 }
 /** @param {import('../scenery/geography.js').GeoFeature} f */
 export function frenchRoadColor(f) {
-    return (f.width || 4) >= 5 ? '#767773' : '#a69f8e';
+    return roadPaint(f);
 }
 /** Shared geographic surface for the 3D terrain and overview map.
  * @param {Geography} world @param {number} size @param {boolean} [map] @param {HTMLCanvasElement} [reliefCanvas] @param {CanvasImageSource} [landTint]
@@ -60,7 +65,8 @@ export function createGeographicCanvas(
     if (!ctx) throw new Error('Map drawing unavailable');
     const sx = canvas.width / world.width,
         sy = canvas.height / world.depth;
-    const frenchGround = !map && /LFPZ|LFSX/.test(world.data.airfield || '');
+    const frenchGround =
+        !map && !world.data.fabric && world.data.landscape !== 'arid';
     const tehranGround = !map && world.data.airfield?.includes('OIII');
     ctx.fillStyle = tehranGround
         ? TEHRAN_SOIL
@@ -114,7 +120,10 @@ export function createGeographicCanvas(
             if (f.line) {
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
-                ctx.lineWidth = Math.max(map ? 1 : 0.6, (f.width || 4) * sx);
+                ctx.lineWidth = Math.max(
+                    map ? 1 : 0.6,
+                    (kind === 'road' ? roadWidth(f) : f.width || 4) * sx
+                );
                 ctx.strokeStyle =
                     kind === 'runway'
                         ? pavedAirfieldSurface(
@@ -138,7 +147,7 @@ export function createGeographicCanvas(
                               : kind === 'road' &&
                                   !map &&
                                   world.data.airfield?.includes('OIII')
-                                ? '#60676a'
+                                ? DRY_ROAD_PAINT
                                 : '#c3baa4';
                 if (frenchGround && kind === 'road')
                     ctx.strokeStyle = frenchRoadColor(f);

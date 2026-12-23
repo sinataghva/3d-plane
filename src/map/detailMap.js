@@ -1,3 +1,4 @@
+import { DRY_ROAD_PAINT, roadWidth } from '../scenery/roadSurface.js';
 import { parcelColor } from '../scenery/regionalLife.js';
 import { parisCartography } from './parisCartography.js';
 import {
@@ -21,7 +22,7 @@ import {
 import poiData from '../../data/tehran/map-pois.json';
 
 /** @typedef {import('../scenery/geography.js').GeoFeature} Feature */
-/** @typedef {{minX:number,minZ:number,width:number,depth:number,data?:{city?:import('../scenery/cityStream.js').CityStream}}} Bounds */
+/** @typedef {{minX:number,minZ:number,width:number,depth:number,data?:{city?:import('../scenery/cityStream.js').CityStream,buildingStream?:import('../scenery/cityStream.js').CityStream}}} Bounds */
 /** @typedef {{name:string,point:number[],priority:number,icon?:string}} DetailLabel */
 export const DETAIL_WIDTH = 4096;
 export const FINE_DETAIL_WIDTH = 8192;
@@ -127,7 +128,7 @@ export function createDetailIndex(
     ];
     // Local geometry is held only while painting. Keep the much cheaper
     // finished canvas and street labels in the existing map cache.
-    const city = world.data?.city;
+    const city = world.data?.buildingStream ?? world.data?.city;
     /** @type {Map<number,{lengths:number[]}>} */
     const loaded = new Map();
     /** @type {Map<number,number>} */
@@ -340,7 +341,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
     const major = ['motorway', 'trunk', 'primary'].includes(f.class || '');
     ctx.lineWidth = Math.max(
         f.kind === 'road' ? (major ? 1.25 : 0.55) : 0.7,
-        (f.width || 4) * scale
+        (f.kind === 'road' ? roadWidth(f) : f.width || 4) * scale
     );
     ctx.strokeStyle =
         f.kind === 'runway'
@@ -355,7 +356,10 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
                     ? '#f0d9a5'
                     : '#e5ddc9';
     if (ground) {
-        ctx.lineWidth = Math.max(0.6, (f.width || 4) * scale);
+        ctx.lineWidth = Math.max(
+            0.6,
+            (f.kind === 'road' ? roadWidth(f) : f.width || 4) * scale
+        );
         ctx.strokeStyle =
             f.kind === 'runway' || f.kind === 'taxiway'
                 ? (ground === TEHRAN || f.kind === 'runway') &&
@@ -369,7 +373,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
                   : f.kind === 'rail'
                     ? '#756e63'
                     : f.kind === 'road' && ground === TEHRAN
-                      ? '#60676a'
+                      ? DRY_ROAD_PAINT
                       : '#c3baa4';
     }
     if (ground === LUXEUIL && f.kind === 'road')

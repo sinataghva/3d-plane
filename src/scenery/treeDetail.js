@@ -1,14 +1,15 @@
+import { WOOD } from './landGrid.js';
 import * as THREE from 'three';
 import { treeShapes } from './treeShapes.js';
 import { scatterTrees } from './forest.js';
 
 // Store only visible and recently visited cells. Each tree occupies 11 floats,
 // including its precomputed rotation/scale and stable detail bias.
-/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} cells @param {((x:number,z:number)=>boolean)|null} inside @param {boolean} small */
-export function treeDetail(world, cells, inside, small) {
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[]|Uint32Array>} cells @param {Pick<ReturnType<typeof import('./landStream.js').landStream>,'revision'|'arrivalTime'>|undefined} stream @param {boolean} small @param {import('./sceneryBudget.js').Budget} [budget] */
+export function treeDetail(world, cells, stream, small, budget) {
     const group = new THREE.Group(),
         shapes = treeShapes(group, small);
-    /** @typedef {{id:string,i:number,j:number,x:number,y:number,z:number,source:number[],until:number,data:Float32Array|null}} Cell */
+    /** @typedef {{id:string,i:number,j:number,x:number,y:number,z:number,source:number[]|Uint32Array,arrival:number,until:number,lease?:import('./sceneryBudget.js').Lease,data:Float32Array|null}} Cell */
     /** @type {Map<string,Cell>} */
     const grid = new Map();
     const sphere = new THREE.Sphere();
@@ -38,16 +39,16 @@ export function treeDetail(world, cells, inside, small) {
         C[c + 2] = F[j + 9];
     }
 
-    /** @param {Cell} cell */
-    function build(cell) {
-        const F = new Float32Array(cell.source.length * (inside ? 3 : 1) * 11);
+    /** @param {Cell} cell @param {number} capacity */
+    function build(cell, capacity) {
+        const F = new Float32Array(capacity * 11);
         let n = 0;
         scatterTrees(
             world,
             cell.source,
             cell.i,
             cell.j,
-            inside || (() => false),
+            null,
             (x, y, z, h, w, a, key, kind, c, shade) => {
                 F[n++] = x;
                 F[n++] = y;
@@ -78,7 +79,7 @@ export function treeDetail(world, cells, inside, small) {
         const cx = Math.floor(ex / 400),
             cz = Math.floor(ez / 400),
             center = cx + ',' + cz;
-        const version = world.data.city?.revision ?? 0;
+        const version = stream?.revision ?? 0;
         if (previous !== center || revision !== version) {
             previous = center;
             revision = version;
@@ -90,6 +91,7 @@ export function treeDetail(world, cells, inside, small) {
                     if (!source) continue;
                     let cell = grid.get(id);
                     if (cell?.source !== source) {
+                        cell?.lease?.release();
                         const x = i * 400 + 200,
                             z = j * 400 + 200;
                         cell = {
@@ -100,6 +102,7 @@ export function treeDetail(world, cells, inside, small) {
                             x,
                             z,
                             y: world.height(x, z),
+                            arrival: stream?.arrivalTime(source) ?? -Infinity,
                             until: 0,
                             data: null
                         };
@@ -128,7 +131,23 @@ export function treeDetail(world, cells, inside, small) {
             if (!cell.data) {
                 if (spent > 1.5) continue;
                 const start = performance.now();
-                cell.data = build(cell);
+                // scatterTrees can emit two extra neighbours in woodland.
+                // Keep room for the trimmed copy until the build completes.
+                let capacity = cell.source.length;
+                for (const code of cell.source) {
+                    if (code & (WOOD << 1)) capacity++;
+                    if (code & (WOOD << 2)) capacity++;
+                }
+                const bytes = capacity * 11 * Float32Array.BYTES_PER_ELEMENT;
+                const lease = budget?.reserve(
+                    bytes,
+                    bytes,
+                    dx * dx + dz * dz < 2200 ** 2
+                );
+                if (budget && !lease) continue;
+                cell.lease = lease;
+                cell.data = build(cell, capacity);
+                lease?.ready(cell.data.buffer.byteLength);
                 spent += performance.now() - start;
             }
             sphere.radius = 410;
@@ -138,6 +157,9 @@ export function treeDetail(world, cells, inside, small) {
                 (plane) => plane.distanceToPoint(sphere.center) >= 410
             );
             const F = cell.data;
+            // Under network delay, interleave full-sized crowns rather than
+            // revealing a rectangular block. Prefetched cells skip this path.
+            const arrival = (time - cell.arrival) / 450;
             const distant =
                 dx * dx + dz * dz > ((pixels * 19.52 * 1.151) / 7.6 + 300) ** 2;
             for (let j = 0; j < F.length; j += 11) {
@@ -147,6 +169,7 @@ export function treeDetail(world, cells, inside, small) {
                     h = F[j + 3],
                     key = F[j + 4],
                     kind = F[j + 10];
+                if (arrival < 1 && (key * 127) % 1 > arrival) continue;
                 if (!all) {
                     sphere.center.set(u, v + 10, w);
                     sphere.radius = 27;
@@ -176,7 +199,9 @@ export function treeDetail(world, cells, inside, small) {
         }
 
         for (const [id, cell] of grid)
-            if (time > cell.until) {
+            if (time > cell.until || cell.source !== cells[id]) {
+                cell.lease?.release();
+                cell.lease = undefined;
                 cell.data = null;
                 if (
                     Math.abs(cell.i - cx) > 12 ||
@@ -194,5 +219,13 @@ export function treeDetail(world, cells, inside, small) {
             }
         }
     }
-    return { group, update };
+    return {
+        group,
+        update,
+        dispose() {
+            for (const cell of grid.values()) cell.lease?.release();
+            grid.clear();
+            nearby = [];
+        }
+    };
 }

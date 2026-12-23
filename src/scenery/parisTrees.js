@@ -1,11 +1,12 @@
+import { CODE_MASK, WOOD } from './landGrid.js';
 import { instancePool } from './instancePool.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Keep only the cells around the viewer. The outer margin is wider than
 // the update step so the shader finishes the transition before eviction.
-/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} cells */
-export function parisTrees(world, cells) {
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[]|Uint32Array>} cells @param {{revision:number}} [stream] */
+export function parisTrees(world, cells, stream) {
     const group = new THREE.Group(),
         range = { value: 0 };
     const crown = new THREE.IcosahedronGeometry(1, 0);
@@ -61,14 +62,11 @@ export function parisTrees(world, cells) {
         `
             );
     };
-    const dry = world.data?.airfield?.includes('OIII'),
-        rural = world.data?.airfield?.includes('LFSX');
+    const dry = world.data?.landscape === 'arid';
     const palette = (
         dry
             ? [0x697940, 0x596339, 0x718045, 0x44633f, 0x788948]
-            : rural
-              ? [0x425e40, 0x557043, 0x3c563f, 0x63814b, 0x476744]
-              : [0x687947, 0x53643b, 0x697e4d, 0x485e3e, 0x586c46, 0x71834d]
+            : [0x687947, 0x53643b, 0x697e4d, 0x485e3e, 0x586c46, 0x71834d]
     ).map((c) => new THREE.Color(c));
     /** @type {Map<string, THREE.InstancedMesh>} */
     const active = new Map();
@@ -81,20 +79,16 @@ export function parisTrees(world, cells) {
     function update({ x, z }, quality, scale = 1) {
         const radius =
             Math.min(1, Math.round(scale * 10) / 10) *
-            (rural
-                ? [600, 920, 1340]
-                : dry
-                  ? [650, 960, 1370]
-                  : [740, 1120, 1490])[
+            (dry ? [650, 960, 1370] : [740, 1120, 1490])[
                 quality === 'high' ? 2 : quality === 'low' ? 0 : 1
             ];
         if (
-            version === (world.data?.city?.revision ?? 0) &&
+            version === (stream?.revision ?? 0) &&
             range.value === radius &&
             Math.hypot(x - lastX, z - lastZ) < 90
         )
             return;
-        version = world.data?.city?.revision ?? 0;
+        version = stream?.revision ?? 0;
         lastX = x;
         lastZ = z;
         range.value = radius;
@@ -121,7 +115,8 @@ export function parisTrees(world, cells) {
                 if (active.has(key)) continue;
                 const mesh = pool.acquire(cell.length);
                 let n = 0;
-                for (const code of cell) {
+                for (const raw of cell) {
+                    const code = raw & CODE_MASK;
                     const street = code >= 160000,
                         p = code % 160000;
                     const u = i * 400 + (p % 400),
@@ -140,7 +135,7 @@ export function parisTrees(world, cells) {
                             h *
                             (street
                                 ? 0.64
-                                : rural && seed % 4 === 0
+                                : raw & WOOD && seed % 4 === 0
                                   ? 0.51
                                   : 0.77 + (seed % 31) * 0.01);
                     matrix.makeScale(w, h, w).setPosition(u, y - 0.22, v);

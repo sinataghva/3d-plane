@@ -1,61 +1,143 @@
 import * as THREE from 'three';
 import { cityPath, unpack } from './cityStream.js';
-/** @param {string} url @param {THREE.PixelFormat} format @param {number} size @param {number} height @param {number} channels */
-async function raster(url, size, height, format, channels) {
-    const data = new Uint8Array(await (await unpack(url)).arrayBuffer());
-    if (data.length !== size * height * channels)
-        throw Error('Invalid raster ' + url);
-    const t = new THREE.DataTexture(data, size, height, format);
-    t.magFilter = t.minFilter = THREE.LinearFilter;
+import { landStream } from './landStream.js';
+import { EDGE, GUTTER, PAGE, SLOTS, TEXELS, wrap } from './landGrid.js';
+
+/** @param {Uint8Array} data @param {number} width @param {number} height @param {boolean} [mip] */
+function raster(data, width, height, mip = false) {
+    const mono = data.length === width * height;
+    if (!mono && data.length !== width * height * 4)
+        throw Error('Invalid land raster');
+    const t = new THREE.DataTexture(
+        data,
+        width,
+        height,
+        mono ? THREE.RedFormat : THREE.RGBAFormat
+    );
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = mip;
+    t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
     t.needsUpdate = true;
     return t;
 }
-/** @param {string} id */
-export async function ruralDetail(id) {
-    if (id !== 'luxeuil' && id !== 'saint-cyr') return;
-    const url = cityPath + id + '/',
-        size = id === 'luxeuil' ? 2560 : 1536;
+const size = SLOTS * EDGE;
+
+/** @param {import('./landStream.js').Landscape} manifest @param {string} url @param {import('./sceneryBudget.js').Budget} budget */
+async function createSurface(manifest, url, budget) {
+    const { width, height, wood, cover } = manifest;
+    // CPU backing, GPU allocation including mip levels and decode scratch.
+    const extra = (wood ? width * height : 1) + (cover ? 512 * 512 * 4 : 0);
+    const lease = budget.reserve(
+        8 * size * size + Math.ceil(extra * 2.4) + 512,
+        extra,
+        true
+    );
+    if (!lease) return;
+    /** @param {string} file */
+    const bytes = async (file) =>
+        new Uint8Array(await (await unpack(file)).arrayBuffer());
     try {
-        const [forest, cover, grain] = await Promise.all([
-            raster(url + 'forest', size, size, THREE.RedFormat, 1),
-            raster(url + 'cover', 1536, 1344, THREE.RGFormat, 2),
-            raster(cityPath + 'grain', 512, 512, THREE.RGBAFormat, 4)
+        const [base, pattern] = await Promise.all([
+            wood ? bytes(url + 'canopy') : new Uint8Array([153]),
+            cover ? bytes(cityPath + 'grain') : null
         ]);
-        grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-        grain.generateMipmaps = true;
-        grain.minFilter = THREE.LinearMipmapLinearFilter;
-        grain.anisotropy = 4;
-        forest.generateMipmaps = true;
-        forest.minFilter = THREE.LinearMipmapLinearFilter;
-        return { forest, cover, grain };
+        const overview = raster(
+            base,
+            wood ? width : 1,
+            wood ? height : 1,
+            true
+        );
+        const grain = pattern ? raster(pattern, 512, 512, true) : null;
+        if (grain) {
+            grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+            grain.anisotropy = 4;
+        }
+        const backing = new Uint8Array(size * size * 4),
+            atlas = raster(backing, size, size);
+        const ages = new Uint8Array(4 * SLOTS * SLOTS),
+            readiness = raster(ages, SLOTS * 2, SLOTS * 2);
+        readiness.wrapS = readiness.wrapT = THREE.RepeatWrapping;
+        lease.ready();
+        return {
+            material: { ...manifest, overview, grain, atlas, readiness },
+            /** @param {number} x @param {number} z @param {number} amount */
+            fade(x, z, amount) {
+                const k = 2 * wrap(x, SLOTS) + 4 * SLOTS * wrap(z, SLOTS),
+                    value = Math.round(amount * 255);
+                if (ages[k] === value) return;
+                ages[k] =
+                    ages[k + 1] =
+                    ages[k + 2 * SLOTS] =
+                    ages[k + 2 * SLOTS + 1] =
+                        value;
+                readiness.needsUpdate = true;
+            },
+            /** @param {number} i @param {number} j @param {Uint8Array} bytes @param {unknown} renderer */
+            upload(i, j, bytes, renderer) {
+                const x = wrap(i, SLOTS) * EDGE,
+                    z = wrap(j, SLOTS) * EDGE;
+                for (let row = 0; row < EDGE; row++)
+                    backing.set(
+                        bytes.subarray(row * EDGE * 4, (row + 1) * EDGE * 4),
+                        4 * (x + (z + row) * size)
+                    );
+                // Keep the CPU mirror for first draw and device recreation.
+                const backend = /** @type {any} */ (renderer)?.backend;
+                const gpu = backend?.get(atlas);
+                if (
+                    gpu?.texture &&
+                    !gpu.texture.isDefaultTexture &&
+                    gpu.texture.width === size &&
+                    gpu.texture.height === size &&
+                    backend.device?.queue
+                )
+                    backend.device.queue.writeTexture(
+                        { texture: gpu.texture, origin: { x, y: z } },
+                        bytes,
+                        { bytesPerRow: 4 * EDGE },
+                        [EDGE, EDGE]
+                    );
+                else atlas.needsUpdate = true;
+            },
+            dispose() {
+                for (const t of [overview, grain, atlas, readiness])
+                    t?.dispose();
+                lease.release();
+            }
+        };
     } catch (error) {
-        console.warn('Missing rural detail', error);
+        lease.release();
+        console.warn('Missing ground detail', error);
     }
 }
-/** @param {import('./geography.js').Geography} world @param {THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>} terrain @param {NonNullable<Awaited<ReturnType<typeof ruralDetail>>>} detail */
-export function attachRural(world, terrain, detail) {
-    const { forest } = detail;
-    const { minX, minZ, width, depth } = world;
-    const span = Math.max(width, depth),
-        size = forest.image.width;
-    terrain.material.userData.rural = {
-        ...detail,
-        minX,
-        minZ,
-        width,
-        depth,
-        span
-    };
-    /** @param {number} x @param {number} z */
-    return (x, z) => {
-        const i = Math.floor(((x - minX) * size) / span),
-            j = Math.floor(((z - minZ) * size) / span);
-        return (
-            i >= 0 &&
-            i < size &&
-            j >= 0 &&
-            j < size &&
-            forest.image.data?.[i + j * size] !== 153
-        );
-    };
+
+/** @param {string} url @param {boolean} gpu @param {import('./sceneryBudget.js').Budget} budget */
+export async function ruralDetail(url, gpu, budget) {
+    /** @type {import('./landStream.js').Landscape} */
+    const manifest = await (await unpack(url + 'landscape')).json();
+    if (
+        manifest.page !== PAGE ||
+        manifest.gutter !== GUTTER ||
+        manifest.texels !== TEXELS
+    )
+        throw Error('Incompatible land grid');
+    const surface =
+        gpu && (manifest.wood || manifest.cover)
+            ? await createSurface(manifest, url, budget)
+            : undefined;
+    const stream = landStream(
+        manifest,
+        gpu,
+        budget,
+        async (name, signal) =>
+            (await unpack(url + name, signal)).arrayBuffer(),
+        surface
+    );
+    return Object.assign(stream, {
+        material: surface?.material,
+        close() {
+            stream.dispose();
+            surface?.dispose();
+        }
+    });
 }

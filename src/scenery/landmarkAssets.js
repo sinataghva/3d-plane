@@ -1,17 +1,8 @@
 import { BufferGeometry } from 'three';
 
+import { regions } from '../regions.js';
 export const landmarkSizes = new Map(
-    Object.entries({
-        azadi: 60,
-        stadium: 300,
-        milad: 435,
-        tabiat: 270,
-        eiffel: 330,
-        triomphe: 50,
-        sacre: 85,
-        notre: 128,
-        pyramid: 36
-    })
+    regions.flatMap((spec) => Object.entries(spec.landmarks))
 );
 
 // Don't construct a large procedural mesh only to throw it away when the

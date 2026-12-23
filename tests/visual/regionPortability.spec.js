@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { readRegions } from '../../scripts/scenery/regions.mjs';
+
+// A local map can have several flight IDs and no optional layers at all.
+// Discover the real catalog so a new airfield gets these checks automatically.
+for (const region of readRegions().filter((r) => r.provider === 'local')) {
+    for (const flight of region.flights) {
+        for (const renderer of ['webgl', 'webgpu']) {
+            test(`${flight.id} opens its own ${region.icao} package and map on ${renderer}`, async ({
+                page
+            }, info) => {
+                test.setTimeout(60000);
+                const errors = [],
+                    packages = [],
+                    files = [];
+                page.on('pageerror', (e) => errors.push(e.message));
+                page.on('request', (request) => {
+                    const path = new URL(request.url()).pathname;
+                    if (
+                        path.endsWith('/region.gz') ||
+                        path.endsWith('/collision.gz')
+                    )
+                        packages.push(path.split('/').slice(-2).join('/'));
+                    if (path.includes('/data/' + region.id + '/'))
+                        files.push(path.split('/').pop());
+                });
+                await page.goto(
+                    `/3d-plane/?mission=${flight.id}&renderer=${renderer}&quality=standard`
+                );
+                const canvas = page.locator('canvas[data-backend]');
+                await expect(canvas).toBeVisible({ timeout: 40000 });
+                await expect(page.locator('#scenery-loading')).toBeHidden({
+                    timeout: 30000
+                });
+                const backend = await canvas.getAttribute('data-backend');
+                if (renderer === 'webgpu' && backend !== 'webgpu') {
+                    const available = await page.evaluate(async () =>
+                        Boolean(await navigator.gpu?.requestAdapter())
+                    );
+                    test.skip(!available, 'No WebGPU adapter on this host');
+                }
+                expect(backend).toBe(
+                    renderer === 'webgl' ? 'webgl2' : 'webgpu'
+                );
+                await expect(page).toHaveTitle(region.title + ' · Open Skies');
+                expect(packages.sort()).toEqual([
+                    region.id + '/collision.gz',
+                    region.id + '/region.gz'
+                ]);
+                expect(files).toContain(region.sources.elevation);
+                expect(files).not.toContain(region.sources.map);
+                if (region.sources.life)
+                    expect(files).not.toContain(region.sources.life);
+                await page.screenshot({
+                    path: info.outputPath(backend + '-start.jpg')
+                });
+                await page.locator('#mini-map').click();
+                await expect(page.locator('#world-map')).toBeVisible();
+                await expect(page.locator('#world-map p')).toContainText(
+                    region.title
+                );
+                await expect(
+                    page.locator('#world-map a[download]')
+                ).toHaveAttribute(
+                    'href',
+                    '/3d-plane/data/' + region.id + '/' + region.sources.map
+                );
+                await page.screenshot({
+                    path: info.outputPath(backend + '-map.jpg')
+                });
+                await page.locator('#close-world-map').click();
+                await expect(page.locator('#runtime-fallback')).toBeHidden();
+                expect(errors).toEqual([]);
+            });
+        }
+    }
+}

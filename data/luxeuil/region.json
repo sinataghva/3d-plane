@@ -1,0 +1,93 @@
+{
+    "id": "luxeuil",
+    "title": "Luxeuil · Haute-Saône",
+    "airport": "Luxeuil",
+    "icao": "LFSX",
+    "import": {
+        "bounds": [
+            47.69,
+            6.2,
+            47.89,
+            6.54
+        ],
+        "origin": [
+            47.79,
+            6.37
+        ],
+        "zoom": 11,
+        "size": 257
+    },
+    "sources": {
+        "map": "map.json",
+        "elevation": "elevation.json",
+        "life": "life.json",
+        "credits": "README.md"
+    },
+    "flights": [
+        {
+            "id": "luxeuil",
+            "aircraft": "mirage",
+            "image": "luxeuil.png",
+            "preview": "mirage-evening",
+            "name": "Mirage 2000",
+            "description": "Light the afterburner and explore the foothills of the Vosges.",
+            "traits": [
+                "Jet speed",
+                "Responsive handling",
+                "Navigation"
+            ],
+            "order": 2,
+            "badge": "french"
+        }
+    ],
+    "crossings": [
+        [
+            "w524216533-0",
+            "w224445052-0",
+            "w224445053-0",
+            2.2
+        ],
+        [
+            "w191907700-0",
+            "w860060043-0",
+            "w860060042-0",
+            2.2
+        ],
+        [
+            "w560564045-0",
+            "w224990868-0",
+            "w224990867-0",
+            2.2
+        ],
+        [
+            "w309264049-0",
+            "w323801489-0",
+            "w323801490-0",
+            2.2
+        ],
+        [
+            "w335200411-0",
+            "w113117397-0",
+            "w113117400-0",
+            2.4
+        ],
+        [
+            "w250927494-0",
+            "w251124285-0",
+            "w251124286-0",
+            2.2
+        ],
+        [
+            "w126788517-0",
+            "w309534293-0",
+            "w309534296-0",
+            2.2
+        ],
+        [
+            "w161973168-0",
+            "w309522970-0",
+            "w309522969-0",
+            2.2
+        ]
+    ]
+}

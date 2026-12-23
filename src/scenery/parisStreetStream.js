@@ -1,3 +1,4 @@
+import { ROAD_BLEND_START } from './roadSurface.js';
 import * as THREE from 'three';
 
 const ranges = { low: 450, balanced: 900, high: 1380 };
@@ -105,7 +106,11 @@ export function createParisStreetStream(world) {
     group.name = 'Paris local streets';
     const sx = world.width / 32,
         sz = world.depth / 32;
-    const url = import.meta.env.BASE_URL + 'paris-detail/streets/';
+    const url =
+        import.meta.env.BASE_URL +
+        (world.data?.supplementalStreets ?? 'paris-detail/streets') +
+        '/';
+    const budget = world.data?.city?.budget;
     const focus = { value: new THREE.Vector3() },
         range = { value: ranges.high };
     const material = new THREE.MeshLambertMaterial({
@@ -116,8 +121,7 @@ export function createParisStreetStream(world) {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -2
     });
-    material.userData.streetRange = range;
-    material.userData.streetFocus = focus;
+    material.userData.roadBlend = { range };
     material.onBeforeCompile = (shader) => {
         shader.uniforms.streetFocus = focus;
         shader.uniforms.streetRange = range;
@@ -131,10 +135,12 @@ export function createParisStreetStream(world) {
             'varying vec3 streetPosition; uniform vec3 streetFocus; uniform float streetRange;\n' +
             shader.fragmentShader.replace(
                 '#include <color_fragment>',
-                '#include <color_fragment>\nfloat d=distance(streetPosition,streetFocus); if(d>=streetRange) discard; diffuseColor.a*=1.-smoothstep(streetRange*.67,streetRange,d);'
+                '#include <color_fragment>\nfloat d=distance(streetPosition,streetFocus); if(d>=streetRange) discard; diffuseColor.a*=1.-smoothstep(streetRange*' +
+                    ROAD_BLEND_START +
+                    ',streetRange,d);'
             );
     };
-    /** @typedef {{key:string,x:number,z:number,controller:AbortController,mesh?:THREE.Group,bytes?:ArrayBuffer,loading:boolean,retry:number}} Pack */
+    /** @typedef {{key:string,x:number,z:number,controller:AbortController,mesh?:THREE.Group,paint?:THREE.MeshLambertMaterial,lease?:import("./sceneryBudget.js").Lease,bytes?:ArrayBuffer,loading:boolean,retry:number}} Pack */
     /** @type {Map<string,Pack>} */ const packs = new Map();
     /** @type {Set<string>|undefined} */ let available;
     let manifestLoading = false,
@@ -170,7 +176,21 @@ export function createParisStreetStream(world) {
                         .stream()
                         .pipeThrough(new DecompressionStream('gzip'))
                 ).arrayBuffer();
-            if (!p.controller.signal.aborted) p.bytes = bytes;
+            if (p.controller.signal.aborted) return;
+            // Decoded vertex/index arrays and GPU copies coexist with the
+            // packed source during upload. A denied tile keeps its base paint.
+            if (budget) {
+                p.lease = budget.reserve(
+                    5 * bytes.byteLength,
+                    bytes.byteLength,
+                    true
+                );
+                if (!p.lease) {
+                    p.retry = performance.now() + 800;
+                    return;
+                }
+            }
+            p.bytes = bytes;
         } catch {
             p.retry = performance.now() + 5000;
         } finally {
@@ -184,20 +204,22 @@ export function createParisStreetStream(world) {
             for (const cell of p.mesh.children)
                 if (cell instanceof THREE.Mesh) cell.geometry.dispose();
         }
+        p.paint?.dispose();
+        p.lease?.release();
         packs.delete(p.key);
     }
     return {
         group,
         /** @param {{x:number,y:number,z:number}} pos @param {string} quality @param {number} dt */
-        update(pos, quality, dt) {
+        update(pos, quality, dt, scale = 1) {
             if (!available) {
                 if (!manifestLoading && performance.now() >= retryManifest)
                     void manifest();
                 return;
             }
             const radius =
-                ranges[/** @type {keyof typeof ranges} */ (quality)] ??
-                ranges.high;
+                (ranges[/** @type {keyof typeof ranges} */ (quality)] ??
+                    ranges.high) * scale;
             focus.value.set(pos.x, pos.y, pos.z);
             scan -= dt;
             if (scan <= 0 || range.value !== radius) {
@@ -257,6 +279,11 @@ export function createParisStreetStream(world) {
                 (pos.x - p.x - sx / 2) ** 2 + (pos.z - p.z - sz / 2) ** 2;
             for (const p of packs.values()) {
                 if (p.mesh) {
+                    if (p.paint)
+                        p.paint.opacity = Math.min(
+                            1,
+                            p.paint.opacity + dt / 0.55
+                        );
                     for (const cell of p.mesh.children) {
                         if (!(cell instanceof THREE.Mesh)) continue;
                         const sphere = cell.geometry.boundingSphere;
@@ -277,16 +304,22 @@ export function createParisStreetStream(world) {
             }
             if (next && loading < 2) void load(next);
             if (ready?.bytes) {
+                const paint = material.clone();
+                paint.userData.roadBlend = material.userData.roadBlend;
+                paint.onBeforeCompile = material.onBeforeCompile;
+                paint.opacity = 0;
+                ready.paint = paint;
                 ready.mesh = streetCells(
                     ready.bytes,
                     Math.round(ready.x),
                     Math.round(ready.z),
                     sx,
                     sz,
-                    material,
+                    paint,
                     world
                 );
                 ready.bytes = undefined;
+                ready.lease?.ready();
 
                 group.add(ready.mesh);
             }

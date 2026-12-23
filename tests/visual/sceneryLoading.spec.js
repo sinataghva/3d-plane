@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { MISSIONS } from '../../src/ui/missions.js';
+import { readRegions } from '../../scripts/scenery/regions.mjs';
 
 /** Hold the scenery download so the loading UI can be inspected reliably. */
 async function holdScenery(page, region = 'tehran') {
@@ -7,19 +7,16 @@ async function holdScenery(page, region = 'tehran') {
     const gate = new Promise((resolve) => {
         release = resolve;
     });
-    await page.route(
-        ['tehran', 'paris'].includes(region)
-            ? `**/cities/*/${region}/region.gz`
-            : `**/data/${region}/map.json`,
-        async (route) => {
-            await gate;
-            await route.continue();
-        }
-    );
+    await page.route(`**/cities/*/${region}/region.gz`, async (route) => {
+        await gate;
+        await route.continue();
+    });
     return release;
 }
 
-for (const mission of Object.values(MISSIONS)) {
+for (const mission of readRegions().flatMap((r) =>
+    r.flights.filter((f) => f.preview).map((f) => ({ ...f, title: r.title }))
+)) {
     const region = mission.id;
     const destination = mission.title.split(' · ')[0];
 

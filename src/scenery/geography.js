@@ -1,3 +1,4 @@
+import { COLLISION, sceneryGrid } from './spatial.js';
 import { sportsLayout } from './sports.js';
 import { regionalCrossings } from './regionalCrossings.js';
 import { siteDistricts } from './siteDistricts.js';
@@ -32,7 +33,7 @@ import {
     tabiatApproachHeight
 } from './tehranLandmarks.js';
 /** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofTint?:number,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{sports?:import('./sports.js').Venue[],city?:import('./cityStream.js').CityStream,airfield?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{crossings?:import('./bridgeApproaches.js').Crossing[],tunnelIds?:string[],supplementalStreets?:string,sports?:import('./sports.js').Venue[],city?:import('./cityStream.js').CityStream,buildingStream?:import('./cityStream.js').CityStream,airfield?:string,airfieldLabel?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {{size:number,values:number[]}} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -95,14 +96,8 @@ export function createGeography(data, dem, departure) {
             )
         };
     if (departure) data = joinAirportRunways(data, departure.icao);
-    const [south, west, north, east] = data.bounds;
-    const mx = 111320 * Math.cos((data.origin[0] * Math.PI) / 180);
-    const minX = (west - data.origin[1]) * mx,
-        maxX = (east - data.origin[1]) * mx;
-    const minZ = (data.origin[0] - north) * 111320,
-        maxZ = (data.origin[0] - south) * 111320;
-    const width = maxX - minX,
-        depth = maxZ - minZ;
+    const { minX, minZ, maxX, maxZ, width, depth, terrainSegments } =
+        sceneryGrid(data, dem.size);
     /** @param {number} x @param {number} z */
     const sample = (x, z) => {
         const u = Math.max(
@@ -209,13 +204,16 @@ export function createGeography(data, dem, departure) {
         const xs = f.points.map((p) => p[0]),
             zs = f.points.map((p) => p[1]);
         for (
-            let ix = Math.floor((Math.min(...xs) - (f.width || 0)) / 250);
-            ix <= Math.floor((Math.max(...xs) + (f.width || 0)) / 250);
+            let ix = Math.floor((Math.min(...xs) - (f.width || 0)) / COLLISION);
+            ix <= Math.floor((Math.max(...xs) + (f.width || 0)) / COLLISION);
             ix++
         )
             for (
-                let iz = Math.floor((Math.min(...zs) - (f.width || 0)) / 250);
-                iz <= Math.floor((Math.max(...zs) + (f.width || 0)) / 250);
+                let iz = Math.floor(
+                    (Math.min(...zs) - (f.width || 0)) / COLLISION
+                );
+                iz <=
+                Math.floor((Math.max(...zs) + (f.width || 0)) / COLLISION);
                 iz++
             ) {
                 const key = `${ix},${iz}`;
@@ -243,8 +241,6 @@ export function createGeography(data, dem, departure) {
     // all on land. Bring the shore vertices to the same level as the interior,
     // tapering back into the DEM over one further cell. Preserve the island
     // mask for both the material and water contact.
-    const terrainSegments =
-        data.airfield?.includes('OIII') && dem.size === 513 ? 512 : 256;
     const spacing = Math.hypot(
         width / terrainSegments,
         depth / terrainSegments
@@ -332,7 +328,7 @@ export function createGeography(data, dem, departure) {
                     nearest.blend ** 2 *
                     (3 - 2 * nearest.blend);
         for (const f of cells.get(
-            `${Math.floor(x / 250)},${Math.floor(z / 250)}`
+            `${Math.floor(x / COLLISION)},${Math.floor(z / COLLISION)}`
         ) || []) {
             if (waterLevels.has(f) && inFeature(x, z, f))
                 return waterLevels.get(f) ?? h;
@@ -479,10 +475,13 @@ export function createGeography(data, dem, departure) {
         if (x < minX || x > maxX || z < minZ || z > maxZ) return '';
         if (quays?.bridges.contains(x, z, y, clearance)) return 'building';
         // Paris source footprints precede water polygons at the quays.
-        if (parisSites.length && data.city?.collision(x, z, y - clearance))
+        if (
+            parisSites.length &&
+            (data.buildingStream ?? data.city)?.collision(x, z, y - clearance)
+        )
             return 'building';
         for (const f of cells.get(
-            `${Math.floor(x / 250)},${Math.floor(z / 250)}`
+            `${Math.floor(x / COLLISION)},${Math.floor(z / COLLISION)}`
         ) || []) {
             if (f.kind === 'waterway') {
                 if (
@@ -524,7 +523,10 @@ export function createGeography(data, dem, departure) {
                     return 'building';
             }
         }
-        if (!parisSites.length && data.city?.collision(x, z, y - clearance))
+        if (
+            !parisSites.length &&
+            (data.buildingStream ?? data.city)?.collision(x, z, y - clearance)
+        )
             return 'building';
         return '';
     };
@@ -561,13 +563,13 @@ export function createGeography(data, dem, departure) {
                 const xs = f.points.map((p) => p[0]),
                     zs = f.points.map((p) => p[1]);
                 for (
-                    let x = Math.floor(Math.min(...xs) / 250);
-                    x <= Math.floor(Math.max(...xs) / 250);
+                    let x = Math.floor(Math.min(...xs) / COLLISION);
+                    x <= Math.floor(Math.max(...xs) / COLLISION);
                     x++
                 )
                     for (
-                        let z = Math.floor(Math.min(...zs) / 250);
-                        z <= Math.floor(Math.max(...zs) / 250);
+                        let z = Math.floor(Math.min(...zs) / COLLISION);
+                        z <= Math.floor(Math.max(...zs) / COLLISION);
                         z++
                     ) {
                         const key = x + ',' + z,

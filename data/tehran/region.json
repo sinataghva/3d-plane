@@ -1,0 +1,56 @@
+{
+    "id": "tehran",
+    "title": "Tehran · Mehrabad",
+    "airport": "Mehrabad",
+    "icao": "OIII",
+    "import": {
+        "bounds": [
+            35.53,
+            51.1,
+            35.85,
+            51.66
+        ],
+        "origin": [
+            35.675,
+            51.379999999999995
+        ],
+        "zoom": 11,
+        "size": 257
+    },
+    "sources": {
+        "map": "map.json",
+        "elevation": "elevation.json",
+        "life": "life.json",
+        "credits": "README.md"
+    },
+    "provider": "overture",
+    "departure": {
+        "runwayRef": "11R/29L"
+    },
+    "near": 3,
+    "far": 150000,
+    "landmarks": {
+        "azadi": 60,
+        "stadium": 300,
+        "milad": 435,
+        "tabiat": 270
+    },
+    "flights": [
+        {
+            "id": "tehran",
+            "aircraft": "phantom",
+            "image": "tehran.png",
+            "preview": "phantom-stadium",
+            "portraitPreview": "phantom-stadium-portrait",
+            "name": "F-4 Phantom · Golden Crown F-5s",
+            "description": "Depart Mehrabad in the F-4, or take command of the Golden Crown F-5 formation.",
+            "traits": [
+                "Twin-engine jet",
+                "Imperial Iranian livery",
+                "Free flight"
+            ],
+            "order": 3,
+            "badge": "iiaf"
+        }
+    ]
+}

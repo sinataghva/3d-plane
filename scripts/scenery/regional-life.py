@@ -16,6 +16,8 @@ from shapely import LineString, Point, Polygon, STRtree, box, contains_xy, prepa
 
 def routes(region, ways, xy, bounds):
     """Route along original shared node IDs. Include invisible tunnel links."""
+    if region not in ('luxeuil','saint-cyr','tehran'):
+        return []
     adj = defaultdict(list)
     pos = {}
     for way in ways:
@@ -108,7 +110,8 @@ def routes(region, ways, xy, bounds):
 
 def generate(region):
     folder = Path('data',region)
-    data = json.loads((folder/'map.json').read_text())
+    sources = json.loads((folder/'region.json').read_text())['sources']
+    data = json.loads((folder/sources['map']).read_text())
     lat, lon = data['origin']
     south,west,north,east = data['bounds']
     mx = math.cos(math.radians(lat))*111320
@@ -207,7 +210,7 @@ def generate(region):
     result=dict(source='© OpenStreetMap contributors',license='ODbL-1.0',trees=cells,
                 services=services,fixed=fixed,uses=uses,land=land,buried=buried)
     print(region,len(taken),len(cells),len(fixed),len(uses),len(buried))
-    (folder/'life.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
+    (folder/sources.get('life', 'life.json')).write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
 
 
 if __name__=='__main__':

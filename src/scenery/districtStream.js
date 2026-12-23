@@ -1,9 +1,11 @@
+import { PACK, DISTRICT, MASK_SIZE, districtIndex } from './spatial.js';
 import * as THREE from 'three';
 import { unpackBuilding } from './compactBuilding.js';
 import { buildingBase } from './buildingFoundation.js';
-import { tehranBuildingStyle } from './tehranBuildingStyle.js';
+import { districtStyle } from './districtStyle.js';
+import { needsFacades, footprint } from './buildingLod.js';
 import { addRegionDistanceFade } from './regionDetail.js';
-import { cityPath, unpack } from './cityStream.js';
+
 /** @typedef {import('./geography.js').GeoFeature[]} Features */
 /** @typedef {import('./cityStream.js').Position} Position */
 
@@ -14,7 +16,7 @@ export function districtStream(tiles, full, skin, world, root) {
     const group = new THREE.Group();
     /** @type {Map<string,THREE.Mesh>} */
     const meshes = new Map();
-    group.name = 'Tehran neighbourhoods';
+    group.name = 'Regional neighbourhoods';
     const proxy = new THREE.MeshLambertMaterial({
         vertexColors: true,
         side: THREE.DoubleSide,
@@ -22,11 +24,18 @@ export function districtStream(tiles, full, skin, world, root) {
     });
     addRegionDistanceFade(proxy, true);
 
-    const layer = edgeLayer(root, meshes, skin.userData);
+    const layer = edgeLayer(
+        root,
+        meshes,
+        skin.userData,
+        world.data?.buildingStream ?? world.data?.city
+    );
     const px = { value: 560 };
     for (const m of [skin, proxy]) {
         m.userData.districtPixels = px;
         m.userData.edgeFlag = layer.flag;
+        m.userData.districtCells = layer.cells;
+        m.userData.districtOrigin = layer.origin;
         m.userData.compactDistrict = m === proxy;
     }
 
@@ -45,12 +54,20 @@ export function districtStream(tiles, full, skin, world, root) {
             wall = new THREE.Color();
         while (job.i < list.length) {
             const f = unpackBuilding(list[job.i++]),
-                style = tehranBuildingStyle(f);
+                { x, z, area } = footprint(f),
+                style = districtStyle(
+                    f,
+                    x,
+                    z,
+                    area,
+                    world.data?.landscape === 'arid',
+                    !!world.versailles
+                );
             const base = buildingBase(f, world),
                 height = f.height || 8,
                 top = base + height;
-            roof.setHex(style.roof);
-            wall.setHex(style.wall);
+            roof.setHex(style.roof).multiplyScalar(style.district);
+            wall.setHex(style.wall).multiplyScalar(style.district);
             const rings = [f.points, ...f.holes].map((r) =>
                 r.slice(0, -1).map(([x, z]) => new THREE.Vector2(x, z))
             );
@@ -58,10 +75,7 @@ export function districtStream(tiles, full, skin, world, root) {
                 rings[0],
                 rings.slice(1)
             );
-            const size = Math.max(
-                height,
-                Math.sqrt(Math.abs(THREE.ShapeUtils.area(rings[0]))) * 0.68
-            );
+            const size = Math.max(height, Math.sqrt(area) * 0.68);
             const first = v.length / 3;
             for (const [a, b, d] of faces)
                 ix.push(first + 3 * d, first + 3 * b, first + 3 * a);
@@ -85,7 +99,7 @@ export function districtStream(tiles, full, skin, world, root) {
                         factor
                     ] of /** @type {[THREE.Color,number][]} */ ([
                         [roof, 1],
-                        [wall, 0.6],
+                        [wall, style.shade],
                         [wall, 1]
                     ]))
                         c.push(
@@ -116,6 +130,10 @@ export function districtStream(tiles, full, skin, world, root) {
         m.name = 'Compact district';
         return m;
     }
+    const budget = world.data?.buildingStream?.budget?.geometry;
+    // Remember the cost of a failed promotion without pinning its source.
+    /** @type {WeakMap<Features,{near:boolean,bytes:number}>} */
+    const deferred = new WeakMap();
     let last = '',
         dirty = true,
         cycle = 0;
@@ -127,6 +145,7 @@ export function districtStream(tiles, full, skin, world, root) {
     function drop(m) {
         group.remove(m);
         m.geometry.dispose();
+        m.userData.lease?.release();
     }
     /** @param {Position} p @param {string} quality */
     function update(p, quality, range = 6000) {
@@ -134,9 +153,9 @@ export function districtStream(tiles, full, skin, world, root) {
         skin.userData.regionDetailRange.value =
             proxy.userData.regionDetailRange.value = range;
         px.value = root.userData.focalPixels || 560;
-        const x = Math.floor(p.x / 500),
-            z = Math.floor(p.z / 500),
-            R = Math.ceil(range / 500 + Math.SQRT2);
+        const x = Math.floor(p.x / DISTRICT),
+            z = Math.floor(p.z / DISTRICT),
+            R = Math.ceil(range / DISTRICT + Math.SQRT2);
         const key = x + ',' + z + '/' + R;
         if (dirty || last !== key || cycle++ % 10 === 0) {
             if (dirty || last !== key) {
@@ -152,8 +171,8 @@ export function districtStream(tiles, full, skin, world, root) {
                         keep.add(id);
                         wanted.push({
                             id,
-                            x: (x + i + 0.5) * 500,
-                            z: (z + j + 0.5) * 500
+                            x: (x + i + 0.5) * DISTRICT,
+                            z: (z + j + 0.5) * DISTRICT
                         });
                     }
                 for (const [id, m] of meshes)
@@ -163,12 +182,25 @@ export function districtStream(tiles, full, skin, world, root) {
                     }
             }
             queue = [];
-            const threshold = Math.max(2340, (px.value * 3.2) / 1.1 + 760);
             for (const tile of wanted) {
                 const { id } = tile,
                     d = Math.hypot(tile.x - p.x, tile.z - p.z),
                     m = meshes.get(id);
-                const near = d < threshold + (m?.material === skin ? 520 : 0);
+                const list = tiles.get(id);
+                if (!list) continue;
+                const near = needsFacades(
+                    list.length,
+                    px.value,
+                    d,
+                    m?.material === skin
+                );
+                const wait = deferred.get(list);
+                if (
+                    budget &&
+                    wait?.near === near &&
+                    !budget.fits(wait.bytes, near)
+                )
+                    continue;
                 if (!m || (m.material === skin) !== near)
                     queue.push({
                         id,
@@ -191,7 +223,25 @@ export function districtStream(tiles, full, skin, world, root) {
             queue.shift();
             const old = meshes.get(id),
                 born = old?.userData.districtBorn ?? performance.now() / 1000;
+            if (budget) {
+                const bytes =
+                    Object.values(m.geometry.attributes).reduce(
+                        (sum, a) => sum + a.array.byteLength,
+                        0
+                    ) + (m.geometry.index?.array.byteLength ?? 0);
+                // Keep the previous mesh leased until the replacement fits.
+                const lease = budget.reserve(bytes, 0, near);
+                if (!lease) {
+                    m.geometry.dispose();
+                    deferred.set(list, { near, bytes });
+                    continue;
+                }
+                deferred.delete(list);
+                lease.ready();
+                m.userData.lease = lease;
+            }
             if (old) drop(old);
+            m.userData.districtId = id;
             m.userData.districtBorn = born;
             m.geometry.attributes.buildingBorn.array.fill(born);
             meshes.set(id, m);
@@ -214,7 +264,12 @@ export function districtStream(tiles, full, skin, world, root) {
     return {
         group,
         update,
-        dispose: layer.dispose,
+        dispose() {
+            for (const mesh of meshes.values()) drop(mesh);
+            meshes.clear();
+            proxy.dispose();
+            layer.dispose();
+        },
         invalidate() {
             dirty = true;
         }
@@ -224,19 +279,25 @@ export function districtStream(tiles, full, skin, world, root) {
 // Four triangles per building fill distant and still-loading cells. The
 // readiness mask uses the same cell coordinates and arrival clock as the
 // detailed batches, so they exchange coverage instead of growing in height.
-/** @param {THREE.Group} root @param {Map<string,THREE.Mesh>} meshes @param {THREE.Material["userData"]} skin */
-function edgeLayer(root, meshes, skin) {
+/** @param {THREE.Group} root @param {Map<string,THREE.Mesh>} meshes @param {THREE.Material["userData"]} skin @param {import('./cityStream.js').CityStream} [stream] */
+function edgeLayer(root, meshes, skin, stream) {
     const flag = { value: 0 },
-        controller = new AbortController();
+        origin = { value: new THREE.Vector2(-MASK_SIZE / 2, -MASK_SIZE / 2) };
 
     const group = new THREE.Group(),
-        ages = new Uint8Array(128 * 128);
-    const cells = new THREE.DataTexture(ages, 128, 128, THREE.RedFormat);
+        ages = new Uint8Array(2 * MASK_SIZE ** 2);
+    const cells = new THREE.DataTexture(
+        ages,
+        MASK_SIZE,
+        MASK_SIZE,
+        THREE.RGFormat
+    );
     cells.needsUpdate = true;
     group.name = 'Mapped city in the distance';
     root.add(group);
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     material.userData.edgeCells = cells;
+    material.userData.districtOrigin = origin;
     material.userData.edgeNight = skin.townNightIntensity;
     material.userData.edgeReach = skin.regionDetailRange;
     material.userData.edgeFlag = flag;
@@ -252,91 +313,99 @@ function edgeLayer(root, meshes, skin) {
         1
     );
 
-    let startTime = Infinity;
-    async function load() {
-        const response = await unpack(
-            cityPath + 'tehran/horizon',
-            controller.signal
-        );
-        const buffer = await response.arrayBuffer();
-        if (controller.signal.aborted) return;
-        const count = new Int32Array(buffer, 0, 1)[0];
-        const blocks = new Int32Array(buffer, 4, count * 4);
-        const packed = new Uint16Array(buffer, 4 + blocks.byteLength);
-        let total = 0;
-        for (let i = 0; i < blocks.length; i += 4) {
-            const [x, z, start, n] = blocks.subarray(i, i + 4);
-            if (start !== total || n < 0 || 4 * (start + n) > packed.length)
-                throw Error('Invalid city directory');
-            if (!n) continue;
-            const geo = new THREE.InstancedBufferGeometry();
-            geo.setIndex(indices);
-            geo.setAttribute('position', corner);
-            const a = packed.subarray(4 * start, 4 * (start + n));
-            geo.setAttribute(
-                'edgeCode',
-                new THREE.InstancedBufferAttribute(a, 4, true)
-            );
-            geo.instanceCount = n;
-            let lo = Infinity,
-                hi = -Infinity;
-            for (let i = 2; i < a.length; i += 4) {
-                const y = (a[i] - 8192) / 8;
-                lo = Math.min(lo, y);
-                hi = Math.max(hi, y + (a[i + 1] & 255));
+    // An 8-bit arrival channel for each side of the handoff. A failed
+    // horizon request must not suppress a working detailed district.
+    let disposed = false;
+    /** @typedef {ReturnType<typeof import('./buildingLod.js').skylineBlocks>} Blocks */
+    stream?.register('h', (/** @type {Blocks} */ blocks) => {
+        if (disposed) return () => {};
+        const born = performance.now() / 1000;
+        const batch = blocks.map(
+            ({ x, y, z, codes, tints, length, ceiling }) => {
+                const geo = new THREE.InstancedBufferGeometry();
+                geo.setIndex(indices.clone());
+                geo.setAttribute('position', corner.clone());
+                geo.setAttribute(
+                    'edgeCode',
+                    new THREE.InstancedBufferAttribute(codes, 4, true)
+                );
+                geo.setAttribute(
+                    'edgeTint',
+                    new THREE.InstancedBufferAttribute(tints, 2, true)
+                );
+                geo.instanceCount = length;
+                geo.boundingSphere = new THREE.Sphere(
+                    new THREE.Vector3(PACK / 2, ceiling / 2, PACK / 2),
+                    Math.hypot(PACK / Math.SQRT2 + 150, ceiling / 2 + 4)
+                );
+                const m = new THREE.Mesh(geo, material);
+                m.position.set(x, y, z);
+                m.visible = false;
+                m.userData.born = born;
+                group.add(m);
+                return m;
             }
-            geo.boundingSphere = new THREE.Sphere(
-                new THREE.Vector3(x, (lo + hi) / 2, z),
-                Math.hypot(1560, (hi - lo) / 2 + 12)
-            );
-            const m = new THREE.Mesh(geo, material);
-            m.visible = false;
-            group.add(m);
-            total += n;
-        }
-
-        if (total * 4 !== packed.length) throw Error('Incomplete city');
-        startTime = performance.now() / 1000;
-    }
-    load().catch((error) => {
-        group.clear();
-        if (!controller.signal.aborted) console.warn('Missing horizon', error);
+        );
+        return () => {
+            for (const m of batch)
+                if (m.parent === group) {
+                    group.remove(m);
+                    m.geometry.dispose();
+                }
+        };
     });
     function dispose() {
-        controller.abort();
+        disposed = true;
+        for (const m of group.children)
+            if (m instanceof THREE.Mesh) m.geometry.dispose();
+        group.clear();
+        root.remove(group);
         cells.dispose();
         material.dispose();
     }
+    /** @param {number} delta */
+    function age(delta) {
+        const a = Math.max(0, Math.min(1, delta / 0.82));
+        return Math.round(255 * a * a * (3 - 2 * a));
+    }
     /** @param {Position} p @param {number} now */
     function update(p, now) {
-        flag.value = Math.min(1, Math.max(0, (now - startTime) / 0.82));
-        if (!flag.value) return;
+        flag.value = group.children.length ? 1 : 0;
+        const ox = Math.floor(p.x / DISTRICT) - MASK_SIZE / 2,
+            oz = Math.floor(p.z / DISTRICT) - MASK_SIZE / 2;
+        origin.value.set(ox, oz);
         ages.fill(0);
-        for (const [id, m] of meshes) {
-            let index = m.userData.edgeIndex;
-            if (index === undefined) {
-                const [x, z] = id.split(',').map(Number);
-                index = m.userData.edgeIndex = x + 64 + 128 * (z + 64);
-            }
-            const a = Math.max(
-                0,
-                Math.min(1, (now - m.userData.districtBorn) / 0.82)
+        for (const m of meshes.values()) {
+            const coord = (m.userData.cell ??= m.userData.districtId
+                .split(',')
+                .map(Number));
+            ages[2 * districtIndex(coord[0], coord[1], ox, oz)] = age(
+                now - m.userData.districtBorn
             );
-            ages[index] = Math.round(255 * a * a * (3 - 2 * a));
         }
-        cells.needsUpdate = true;
         for (const m of group.children) {
             if (!(m instanceof THREE.Mesh)) continue;
             const { center, radius } = m.geometry.boundingSphere;
             const d = Math.hypot(
-                center.x - p.x,
-                center.y - (p.y ?? 0),
-                center.z - p.z
+                center.x + m.position.x - p.x,
+                center.y + m.position.y - (p.y ?? 0),
+                center.z + m.position.z - p.z
             );
-            m.visible =
-                d - radius < skin.regionDetailRange.value + 5800 &&
-                d + radius > 650;
+            m.visible = d - radius < skin.regionDetailRange.value + 5800;
+            if (!m.visible) continue;
+            const a = age(now - m.userData.born);
+            for (let i = 0; i < PACK / DISTRICT; i++)
+                for (let j = 0; j < PACK / DISTRICT; j++) {
+                    const k = districtIndex(
+                        m.position.x / DISTRICT + i,
+                        m.position.z / DISTRICT + j,
+                        ox,
+                        oz
+                    );
+                    ages[2 * k + 1] = a;
+                }
         }
+        cells.needsUpdate = true;
     }
-    return { flag, update, dispose };
+    return { flag, origin, cells, update, dispose };
 }

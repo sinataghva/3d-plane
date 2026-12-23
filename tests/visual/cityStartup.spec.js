@@ -214,3 +214,46 @@ for (const city of ['paris', 'tehran'])
             expect(errors).toEqual([]);
         }
     );
+
+for (const mission of ['saint-cyr', 'luxeuil']) {
+    test(`${mission} starts with collision and streams nearby building packages`, async ({
+        page
+    }) => {
+        test.setTimeout(60000);
+        const files = [];
+        page.on('request', (request) => {
+            const path = new URL(request.url()).pathname;
+            if (path.includes('/' + mission + '/'))
+                files.push(path.split('/').pop());
+        });
+        await page.goto(
+            '/3d-plane/?mission=' +
+                mission +
+                '&quality=standard&renderer=webgpu'
+        );
+        await expect(page.locator('#scenery-loading')).toHaveCount(0, {
+            timeout: 35000
+        });
+        const canvas = page.locator('canvas[data-backend]');
+        await expect(canvas).toBeVisible();
+        for (const name of ['region.gz', 'collision.gz'])
+            expect(files.filter((file) => file === name)).toHaveLength(1);
+        expect(files).not.toContain('map.json');
+        await expect
+            .poll(() => files.some((file) => /^b-?\d+,-?\d+\.gz$/.test(file)))
+            .toBe(true);
+        if ((await canvas.getAttribute('data-backend')) === 'webgpu') {
+            await expect
+                .poll(() =>
+                    files.some((file) => /^h-?\d+,-?\d+\.gz$/.test(file))
+                )
+                .toBe(true);
+            await page.waitForFunction(
+                () =>
+                    JSON.parse(
+                        document.documentElement.dataset.sceneryStats || '{}'
+                    ).districtBytes > 0
+            );
+        }
+    });
+}

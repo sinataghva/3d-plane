@@ -7,51 +7,90 @@ import {
     globSync,
     readFileSync
 } from 'node:fs';
+import { readRegions, regionSources } from './regions.mjs';
 
-// The dev server and Pages build consume the same immutable output. Cache
-// outside public/ so previous builds never accumulate in the deployment.
-export function cityPlugin() {
-    const hash = createHash('sha256').update(
-        process.env.TEHRAN_LAYERS ?? 'default'
-    );
-    for (const file of globSync([
-        'scripts/scenery/{rural.mjs,citySources.js,tehranLayers.mjs,prepare-cities.mjs,mobile-aircraft.mjs}',
-        'src/{map,scenery}/*.js',
-        'data/{paris,tehran,luxeuil,saint-cyr}/*.{json,png,gz}',
-        'public/aircraft/{rafale.glb,day.webp}'
-    ]).sort()) {
+// Each region owns its cache key. Flight descriptions and preview choices
+// are bundled in the picker but do not invalidate immutable geographic assets.
+function digest(patterns, settings = '') {
+    const hash = createHash('sha256').update(settings);
+    for (const file of globSync(patterns).sort())
         hash.update(file).update(readFileSync(file));
-    }
-    const version = hash.digest('hex').slice(0, 16);
-    const dir = 'node_modules/.cache/open-skies/' + version + '/';
-    const prefix = 'cities/' + version + '/';
+    return hash.digest('hex').slice(0, 16);
+}
+
+export function cityPlugin() {
+    const common = digest([
+        'scripts/scenery/{rural.mjs,roads.mjs,buildings.mjs,citySources.js,regions.mjs,prepare-cities.mjs}',
+        'src/{map,scenery}/*.js'
+    ]);
+    const shared = digest([
+        'scripts/scenery/{rural.mjs,mobile-aircraft.mjs}',
+        'public/aircraft/{rafale.glb,day.webp}'
+    ]);
+    const regions = readRegions().map(({ flights, ...region }) => {
+        const inputs = regionSources(region).map(
+            (name) => 'data/' + region.id + '/' + name
+        );
+        const layers = region.provider === 'overture';
+        if (layers)
+            inputs.push(
+                'scripts/scenery/tehranLayers.mjs',
+                'data/' + region.id + '/*.{gz,png}',
+                'data/' +
+                    region.id +
+                    '/{relief,sports,building-style,bus-platforms,portal-junctions,structure-access}.json'
+            );
+        const version = digest(
+            inputs,
+            common +
+                JSON.stringify(region) +
+                (layers ? (process.env.TEHRAN_LAYERS ?? 'default') : '')
+        );
+        return { ...region, flights, version };
+    });
+    const jobs = [{ id: '@shared', version: shared }, ...regions];
+    const dir = (version) => 'node_modules/.cache/open-skies/' + version + '/';
+    const prefix = (version) => 'cities/' + version + '/';
+    const assets = new Map();
     return {
         name: 'streamed-cities',
         config() {
             return {
                 define: {
-                    'import.meta.env.VITE_CITY_PATH': JSON.stringify(prefix)
+                    'import.meta.env.VITE_CITY_PATH': JSON.stringify(
+                        prefix(shared)
+                    ),
+                    'import.meta.env.VITE_REGION_CATALOG': JSON.stringify(
+                        JSON.stringify(regions)
+                    )
                 }
             };
         },
         buildStart() {
-            if (!existsSync(dir + 'version'))
-                execFileSync(
-                    process.execPath,
-                    ['scripts/scenery/prepare-cities.mjs', version],
-                    { stdio: 'inherit' }
-                );
+            for (const { id, version } of jobs) {
+                const folder = dir(version);
+                if (
+                    !existsSync(folder + 'version') ||
+                    readFileSync(folder + 'version', 'utf8') !== version
+                )
+                    execFileSync(
+                        process.execPath,
+                        ['scripts/scenery/prepare-cities.mjs', version, id],
+                        { stdio: 'inherit' }
+                    );
+                const pattern =
+                    id === '@shared'
+                        ? '{grain.gz,day.png,rafale.glb}'
+                        : id + '/*.{gz,webp}';
+                for (const name of globSync(pattern, { cwd: folder }))
+                    assets.set(prefix(version) + name, folder + name);
+            }
         },
         configureServer(server) {
-            server.middlewares.use('/3d-plane/' + prefix, (req, res, next) => {
-                const name = req.url.slice(1).split('?')[0];
-                if (
-                    !/^(?:(?:paris|tehran|luxeuil|saint-cyr)\/[a-z\d,-]+\.(?:gz|webp)|grain\.gz|rafale\.glb|day\.png)$/.test(
-                        name
-                    ) ||
-                    !existsSync(dir + name)
-                )
-                    return next();
+            server.middlewares.use('/3d-plane/cities/', (req, res, next) => {
+                const name = 'cities/' + req.url.slice(1).split('?')[0];
+                const path = assets.get(name);
+                if (!path) return next();
                 res.setHeader(
                     'Content-Type',
                     name.endsWith('.webp')
@@ -60,13 +99,24 @@ export function cityPlugin() {
                           ? 'image/png'
                           : 'application/octet-stream'
                 );
-                createReadStream(dir + name)
-                    .on('error', next)
-                    .pipe(res);
+                createReadStream(path).on('error', next).pipe(res);
             });
         },
+        generateBundle() {
+            const files = ['terrain-attribution.md'];
+            for (const region of regions)
+                for (const name of regionSources(region))
+                    files.push(region.id + '/' + name);
+            for (const name of files)
+                this.emitFile({
+                    type: 'asset',
+                    fileName: 'data/' + name,
+                    source: readFileSync('data/' + name)
+                });
+        },
         writeBundle({ dir: output }) {
-            cpSync(dir, output + '/' + prefix, { recursive: true });
+            for (const [name, path] of assets)
+                cpSync(path, output + '/' + name);
         }
     };
 }

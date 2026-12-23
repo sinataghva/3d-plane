@@ -17,6 +17,122 @@ does not include an offline cache.
 | Tehran · Mehrabad | Overpass, OSM API, Overture and ESA WorldCover | [Tehran sources and reproduction](tehran/README.md#sources-and-reproduction) |
 | Paris Air Show · Le Bourget | Geofabrik Île-de-France PBF | [Paris sources and offline reproduction](paris/README.md#sources-and-offline-reproduction) |
 
+## Adding a prepared region
+
+Vite discovers `data/<id>/region.json` at startup. Use a lowercase, hyphenated
+directory name and restart the dev server after changing a definition or its
+inputs. The catalog contains flight metadata. Only the selected map is loaded.
+The offline import scripts read the same bounds, origin and resolution.
+
+```json
+{
+    "id": "sample-valley",
+    "title": "Sample Valley",
+    "airport": "Valley Field",
+    "icao": "ZZZZ",
+    "import": {
+        "bounds": [47, 1, 47.02, 1.08],
+        "origin": [47.005, 1.04],
+        "zoom": 11,
+        "size": 129
+    },
+    "sources": {
+        "map": "map.json",
+        "elevation": "elevation.json",
+        "credits": "README.md"
+    }
+}
+```
+
+- Supply a prepared local map with runway geometry, a matching square elevation
+  grid (129, 257 or 513 samples per side) and source credits. Bounds run south,
+  west, north, east. Coordinates are metres east and south of the latitude and
+  longitude origin. Keep original downloads in `cache/`.
+- A single runway is selected automatically. For multiple runways use
+  `"departure": "longest"` or a runway reference and direction as in
+  [Paris](paris/region.json). The latter needs an airport boundary with the
+  declared ICAO code.
+- The default flight uses the region ID and the Robin. Add `flights` to offer
+  multiple aircraft on one map. Each entry needs a unique URL `id`, a display
+  `name` and an `aircraft` key. The existing four files show supported choices
+  and optional picker images. A custom loading slideshow is optional.
+- Add a prepared `sources.life` for tree points, building tags and rail services.
+  All providers derive vegetation and ground detail from the available map
+  features. A local region can use woodland polygons alone.
+  The Seine and Overture providers use additional region-specific datasets.
+  Streamed providers default to compact iOS startup. Set `compact` explicitly
+  to select this policy independently of provider.
+- To replace one ordinary building visually, use a landmark entry such as
+  `"landmarks": {"hall": {"feature": "w12345-0"}}`. Supply `hall-far.glb` and
+  `hall.glb` under `public/scenery/` with a mesh named `base` in local metres,
+  centered at the mean of the exterior ring vertices at foundation height.
+  The original footprint and height still govern collision. Use an optional
+  numeric `size` in metres to override projected size from the footprint mesh.
+  Numeric entries without feature IDs belong to existing authored sites.
+- Run `npm run build` on Node.js 24 to validate the inputs and compile assets.
+  Open `/3d-plane/?mission=<flight-id>` to verify the mapped departure and
+  surfaces. A streamed collision index over 32 MiB fails compilation.
+  Partition an input that exceeds this limit before deployment.
+
+### Verifying a new local region
+
+Run `npm test` to compile the synthetic mixed landscape in a temporary
+directory. It exercises automatic vegetation, a river crossing, building
+and traffic packages, and collision without optional scenery files.
+
+With the prepared region in `data/<id>/`, restart Vite and run
+`npm run test:visual -- tests/visual/regionPortability.spec.js`. The test
+discovers every local flight, including flights sharing one map. It checks
+the region and collision requests, elevation source, map caption and download
+link on WebGL 2 and WebGPU. A host without a WebGPU adapter skips that case.
+Review the runway and map screenshots in `test-results/`.
+
+Check runway references against the original data. In particular, a way tagged
+`runway=displaced_threshold` represents pavement adjoining a runway. Preserve
+that pavement as an unnumbered surface when preparing the map. Treating it as
+a separate runway duplicates painted threshold bars and numbers.
+
+For regions with optional enrichment, compare a base build using only the map,
+elevation and credits with the enriched build. Use the same runway and route.
+Check the terrain and collision at a distant building before its local meshes
+load and after returning. Review bridge approaches and runway paint from a
+low angle in motion. Check mobile browser recovery separately on real hardware.
+
+### Roads and crossings
+
+The compiler paints the complete road network on the ground before splitting
+ordinary streets into 500 m cells in 2 km packages. It builds separate traffic
+packages and keeps structure connections available for height and lane queries.
+New local regions use this automatically. An optional `supplementalStreets`
+path under `public/` points to a separate index and 32 × 32 grid in the format
+produced by `pack-paris-streets.mjs`. Only include streets absent from the
+ordinary ribbon layer.
+
+Local and Seine maps derive short bridge decks from tagged roads crossing
+mapped water with unambiguous approaches. Only verified underground links
+get new terrain cuts. Inspect `crossings.json` in the region's build cache
+under `node_modules/.cache/open-skies/<version>/<id>/` for selections and
+skipped candidates. Review clearance, road joins and traffic in flight.
+Use optional `crossings` entries in `region.json` for surveyed or visually
+reviewed exceptions. Each row is `[approachId, deckId, departureId, riseM]`
+using exact source feature IDs and a rise greater than zero and at most
+3.4 metres. See Luxeuil for examples. The Overture provider retains its dedicated interchange rules.
+
+### Building coverage
+
+The compiler automatically assigns ordinary buildings to 500 m districts,
+grouped into 2 km packages. It keeps major silhouettes, airfield structures,
+landmark sources, departure buildings and sparse skyline anchors in the base
+map. Exact obstacle footprints, courtyard openings and roof heights are
+available independently of visual downloads.
+
+On WebGPU, distant shapes load in 6 km pages. Each 2 km block has a local origin
+and height datum. A 128 × 128 district window follows the camera. Dense groups
+use compact extrusions until facade details become visible. Small groups use
+one local mesh. The Seine provider retains its dedicated local building worker
+and receives no additional distant layer. WebGL loads nearby building packages
+without the WebGPU skyline layer.
+
 ## Saint-Cyr · Versailles
 
 - `saint-cyr/map.json`: simplified, projected OpenStreetMap-derived database.
@@ -128,6 +244,15 @@ Lanes, woodland and garden plantings are illustrative, except for the selected
 mapped points at Saint-Cyr. A coordinate is a candidate. The renderer also checks
 runways, modeled grounds, water and buildings. Crowns and small roof accessories
 are decorative. The quality setting controls their display range.
+
+The build groups six by six cells into 2.4 km pages before splitting streets
+and buildings into separate assets. Existing points take precedence over
+generated woodland samples. The same placements drive tree shapes and the
+canopy texture. Road, runway, water and building masks protect the ground.
+The browser reads small local indexes and fetches nearby tree pages separately
+from roads. WebGPU blends a distant canopy with a moving grid of ground pages
+for woodland, grass and field detail. The grid holds at most 16 pages. Neither
+region names nor a manually chosen forest resolution control this layer.
 
 The supplements preserve source heights and levels via an exclusion list,
 classify parcels and filter explicitly underground lines. Untagged buildings

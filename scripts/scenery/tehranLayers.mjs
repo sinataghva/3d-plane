@@ -3,9 +3,6 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { loadImage } from '@napi-rs/canvas';
 
-const root = 'data/tehran/';
-const read = (name) =>
-    JSON.parse(gunzipSync(readFileSync(root + name + '.gz')));
 const rings = (encoded) =>
     encoded.map((row) => {
         const points = [];
@@ -20,7 +17,9 @@ export const layers = new Set(
         ','
     )
 );
-export function assembleTehran(data, life) {
+export function assembleTehran(data, life, root = 'data/tehran/') {
+    const read = (name) =>
+        JSON.parse(gunzipSync(readFileSync(root + name + '.gz')));
     if (layers.has('buildings')) {
         const input = read('buildings');
         const pilot = layers.has('pilot');
@@ -87,6 +86,6 @@ export function assembleTehran(data, life) {
                 f.roofTint = tints[f.id];
     }
 }
-export async function tehranSurface() {
+export async function tehranSurface(root = 'data/tehran/') {
     if (layers.has('land')) return loadImage(root + 'land.png');
 }

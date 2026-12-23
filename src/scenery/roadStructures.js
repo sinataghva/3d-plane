@@ -1,4 +1,5 @@
-import { luxeuilBridgeProfiles } from './luxeuilBridges.js';
+import { DRY_ROAD_PAINT, LOCAL_ROAD_ALBEDO } from './roadSurface.js';
+import { crossingProfiles } from './bridgeApproaches.js';
 import { applyBridgeClearance } from './bridgeClearance.js';
 import portalJunctions from '../../data/tehran/portal-junctions.json' with { type: 'json' };
 import { tehranLandmarks } from './tehranLandmarks.js';
@@ -180,9 +181,9 @@ export function getRoadStructures(world, dependencies) {
     const tabiat = world.data.origin
         ? tehranLandmarks(world.data).find((l) => l.id === 'tabiat')
         : undefined;
-    // Only Tehran resolves connected deck heights and tunnel portals.
-    // Other maps still need the road list, but never query these node maps.
-    for (const f of tehran ? roads : []) {
+    const tunnels = new Set(world.data.tunnelIds);
+    // Only build the node graph for connected decks or verified portal paths.
+    for (const f of tehran || tunnels.size ? roads : []) {
         for (const p of f.points) {
             const key = nodeKey(p);
             if (!allNodes.has(key)) allNodes.set(key, []);
@@ -194,6 +195,7 @@ export function getRoadStructures(world, dependencies) {
             nodes.get(key)?.push(f);
         }
         if (
+            !tehran ||
             !active(f.bridge) ||
             active(f.tunnel) ||
             active(f.covered) ||
@@ -462,9 +464,10 @@ export function getRoadStructures(world, dependencies) {
     }
     /** @type {any[]} */
     const portals = [];
-    if (tehran)
+    if (tehran || tunnels.size)
         for (const f of roads) {
             if (
+                (!tehran && !tunnels.has(f.id)) ||
                 f.tunnel !== 'yes' ||
                 pedestrian(f) ||
                 ['construction', 'proposed'].includes(f.class || '')
@@ -714,9 +717,15 @@ export function getRoadStructures(world, dependencies) {
         : { crossings: 0, adjusted: 0 };
     nodes.clear();
     allNodes.clear();
-    if (world.data.airfield?.includes('LFSX'))
-        for (const p of luxeuilBridgeProfiles(roads, height))
-            profiles.set(p.feature.id, p);
+    if (world.data.crossings?.length) {
+        const byId = new Map(roads.map((f) => [f.id, f]));
+        for (const row of world.data.crossings) {
+            const parts = crossingProfiles(byId, row, height);
+            if (!parts.length)
+                throw Error('Missing crossing geometry ' + row[1]);
+            for (const p of parts) profiles.set(p.feature.id, p);
+        }
+    }
     for (const profile of profiles.values()) elevated.add(profile.feature);
     const result = {
         profiles,
@@ -770,7 +779,11 @@ export function* prepareRoadStructureTile(world, cell, shared) {
     /** @type {Map<string,{positions:number[],colors:number[]}>} */
     const chunks = new Map();
     let forcedKey = '';
-    const asphalt = new THREE.Color(0x60676a),
+    const asphalt = new THREE.Color(
+            world.data.crossings?.length && !world.data.supplementalStreets
+                ? LOCAL_ROAD_ALBEDO
+                : DRY_ROAD_PAINT
+        ),
         concrete = new THREE.Color(0xaaa89b),
         edgeColor = new THREE.Color(0xc6c1ad),
         dark = new THREE.Color(0x111a1c);
@@ -825,7 +838,8 @@ export function* prepareRoadStructureTile(world, cell, shared) {
             color,
             normals,
             capStart = false,
-            capEnd = false
+            capEnd = false,
+            enclosed = false
         ) {
             const key =
                 forcedKey ||
@@ -881,7 +895,7 @@ export function* prepareRoadStructureTile(world, cell, shared) {
                     : color === edgeColor
                       ? [1, 5, 6, 1, 6, 2]
                       : [0, 2, 1, 0, 3, 2, 1, 5, 6, 1, 6, 2, 3, 7, 4, 3, 4, 0];
-            if (world.data.airfield?.includes('LFSX')) {
+            if (enclosed) {
                 // Close the exposed abutments, deck underside and parapets.
                 if (color === edgeColor)
                     faces.push(0, 2, 1, 0, 3, 2, 3, 7, 4, 3, 4, 0);
@@ -999,7 +1013,8 @@ export function* prepareRoadStructureTile(world, cell, shared) {
                         asphalt,
                         normals,
                         bank && i === 1,
-                        bank && i === points.length - 1
+                        bank && i === points.length - 1,
+                        !!profile.joins
                     );
                     for (const sign of active(f.bridge) ||
                     Math.min(
@@ -1019,7 +1034,10 @@ export function* prepareRoadStructureTile(world, cell, shared) {
                             0.3,
                             0.8,
                             edgeColor,
-                            normals
+                            normals,
+                            false,
+                            false,
+                            !!profile.joins
                         );
                     }
                     const d = travelled;

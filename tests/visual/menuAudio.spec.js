@@ -39,15 +39,10 @@ for (const [region, cue, muted] of [
         const gate = new Promise((done) => {
             release = done;
         });
-        await page.route(
-            ['tehran', 'paris'].includes(region)
-                ? `**/cities/*/${region}/region.gz`
-                : `**/data/${region}/map.json`,
-            async (route) => {
-                await gate;
-                await route.continue().catch(() => {});
-            }
-        );
+        await page.route(`**/cities/*/${region}/region.gz`, async (route) => {
+            await gate;
+            await route.continue().catch(() => {});
+        });
         try {
             await page.goto('/3d-plane/');
             const hasSfx = (file) =>

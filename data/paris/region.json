@@ -1,0 +1,59 @@
+{
+    "id": "paris",
+    "title": "Paris Air Show · Le Bourget",
+    "airport": "Le Bourget",
+    "icao": "LFPB",
+    "supplementalStreets": "paris-detail/streets",
+    "import": {
+        "bounds": [
+            48.7,
+            1.98,
+            49.04,
+            2.67
+        ],
+        "origin": [
+            48.87,
+            2.325
+        ],
+        "zoom": 11,
+        "size": 257
+    },
+    "sources": {
+        "map": "map.json",
+        "elevation": "elevation.json",
+        "life": "life.json",
+        "credits": "README.md"
+    },
+    "provider": "seine",
+    "departure": {
+        "runwayRef": "03/21",
+        "reverse": true
+    },
+    "near": 2,
+    "landmarks": {
+        "eiffel": 330,
+        "triomphe": 50,
+        "sacre": 85,
+        "notre": 128,
+        "pyramid": 36
+    },
+    "flights": [
+        {
+            "id": "paris",
+            "aircraft": "rafale",
+            "image": "paris.png",
+            "preview": "rafale-eiffel",
+            "portraitPreview": "rafale-eiffel-portrait",
+            "name": "Rafale · Patrouille de France Alpha Jets",
+            "description": "Take off in the Rafale or lead the Patrouille de France.",
+            "traits": [
+                "Air show",
+                "Formation flying",
+                "Sightseeing"
+            ],
+            "order": 4,
+            "badge": "french",
+            "playLabel": "Paris"
+        }
+    ]
+}

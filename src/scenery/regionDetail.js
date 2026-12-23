@@ -1,6 +1,6 @@
 import { CLOSE_BUILDING_RANGES } from './closeBuildingDetail.js';
-/** Tehran's dense city uses bounded building detail; other regions are unchanged. */
-export const TEHRAN_BUILDING_RANGES = Object.freeze({
+/** Outer limits for local building detail across regions. */
+export const REGIONAL_BUILDING_RANGES = Object.freeze({
     low: 3000,
     balanced: 6000,
     high: 10000
@@ -18,7 +18,7 @@ export function addRegionDistanceFade(
     streamed = false,
     district = false
 ) {
-    const range = { value: TEHRAN_BUILDING_RANGES.high };
+    const range = { value: REGIONAL_BUILDING_RANGES.high };
     material.userData.regionDetailRange = range;
     const clock = { value: 0 };
     if (streamed) {
@@ -98,9 +98,9 @@ export function addRegionDistanceFade(
 export function updateRegionDetail(terrain, position, quality, time) {
     terrain.userData.updateNeighbourhoods?.(position, quality, time);
     const range =
-        TEHRAN_BUILDING_RANGES[
-            /** @type {keyof typeof TEHRAN_BUILDING_RANGES} */ (quality)
-        ] || TEHRAN_BUILDING_RANGES.high;
+        REGIONAL_BUILDING_RANGES[
+            /** @type {keyof typeof REGIONAL_BUILDING_RANGES} */ (quality)
+        ] || REGIONAL_BUILDING_RANGES.high;
     const detail = CLOSE_BUILDING_RANGES[
         quality === 'low' ? 'low' : quality === 'balanced' ? 'balanced' : 'high'
     ].map((n) => n * (terrain.userData.detailScale ?? 1));

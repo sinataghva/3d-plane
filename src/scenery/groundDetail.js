@@ -1,3 +1,9 @@
+import {
+    roadKind,
+    roadWidth,
+    LOCAL_ROAD_ALBEDO,
+    CITY_ROAD_ALBEDO
+} from './roadSurface.js';
 import { roadReach } from './projectedDetail.js';
 import { createParisStreetStream } from './parisStreetStream.js';
 import { azadiLayout } from './azadiLayout.js';
@@ -178,7 +184,7 @@ export function roadJunctions(features) {
                 count: 0,
                 endpoint: false
             };
-            end.radius = Math.max(end.radius, (f.width || 5) / 2);
+            end.radius = Math.max(end.radius, roadWidth(f) / 2);
             end.count++;
             end.endpoint ||= !closed && (i === 0 || i === f.points.length - 1);
             ends.set(key, end);
@@ -254,10 +260,14 @@ function numberTexture(number) {
 export function createGroundDetail(world) {
     const group = new THREE.Group();
     group.name = 'nearby-ground-detail';
-    const regional = /LFPZ|LFSX/.test(world.data.airfield || '');
-    const streets = world.data.airfield?.includes('LFPB')
-        ? createParisStreetStream(world)
-        : null;
+    const regional =
+        !world.data.supplementalStreets &&
+        !world.data.centralSeine &&
+        world.data.landscape !== 'arid';
+    const streets =
+        world.data.supplementalStreets || world.data.centralSeine
+            ? createParisStreetStream(world)
+            : null;
     if (streets) group.add(streets.group);
     const height = createRenderedHeight(world);
     /** @type {Map<string,Tile>} */ const index = new Map();
@@ -336,30 +346,18 @@ export function createGroundDetail(world) {
             isStructuredBridge(f) ||
             world.quays?.replaced.has(f.id) ||
             azadiPaths.has(f) ||
-            (f.kind === 'road' &&
-                world.versailles &&
-                f.points.every(([x, z]) => world.versailles?.local(x, z))) ||
             !f.line ||
             !['road', 'runway', 'taxiway'].includes(f.kind)
         )
             continue;
-        const pedestrian =
-            f.kind === 'road' &&
-            ['footway', 'path', 'steps', 'cycleway'].includes(f.class || '');
-        if (
-            pedestrian &&
-            (!world.data.airfield?.includes('OIII') || f.class === 'steps')
-        )
-            continue;
         const kind =
             f.kind === 'road'
-                ? pedestrian
-                    ? 'path'
-                    : 'road'
+                ? roadKind(f, world)
                 : pavedAirfieldSurface(f, defaultPaved)
                   ? 'asphalt'
                   : 'grass';
-        const width = f.width || (f.kind === 'road' ? 5 : 20);
+        if (!kind) continue;
+        const width = f.kind === 'road' ? roadWidth(f) : f.width || 20;
         const bridge = bridgeProfile(f, height);
         /** @param {number} ribbonWidth @param {SurfaceKind} ribbonKind */
         const addRibbon = (ribbonWidth, ribbonKind) =>
@@ -604,15 +602,16 @@ export function createGroundDetail(world) {
     // Each 500 m cell has a single street pack owner. Keep its permanent
     // runway, bridge and water surfaces intact while local ribbons change.
     const city = world.data.city;
-    const dirty = new Set();
+    // When a pack arrives late, add just its ribbons to the existing tile.
+    // Water, runway paint and permanent roads retain their current coverage.
+    /** @type {Map<string,Tile>} */
+    const dirty = new Map();
     city?.register(
         's',
         (/** @type {import('./cityStream.js').Streets} */ pack) => {
-            Object.assign(city.trees, pack.trees);
             /** @type {Map<string,Tile|undefined>} */
             const original = new Map();
             for (const [key, cell] of Object.entries(pack)) {
-                if (key === 'trees') continue;
                 const base = index.get(key);
                 original.set(key, base);
                 const [x, z] = key
@@ -637,12 +636,19 @@ export function createGroundDetail(world) {
                     ribbons,
                     junctions: cell.junctions
                 });
-                if (cache.has(key)) dirty.add(key);
+                if (cache.has(key))
+                    dirty.set(key, {
+                        x,
+                        z,
+                        y: base?.y ?? height(x, z),
+                        priority: 1,
+                        strips: [],
+                        ribbons: ribbons.slice(base?.ribbons?.length ?? 0),
+                        junctions: cell.junctions
+                    });
             }
             scan = 0;
             return () => {
-                for (const key of Object.keys(pack.trees || {}))
-                    delete city.trees[key];
                 for (const [key, base] of original) {
                     if (base) index.set(key, base);
                     else index.delete(key);
@@ -819,8 +825,8 @@ export function createGroundDetail(world) {
                                         ? 0x94ab70
                                         : kind === 'road'
                                           ? regional
-                                              ? 0x777872
-                                              : 0x929798
+                                              ? LOCAL_ROAD_ALBEDO
+                                              : CITY_ROAD_ALBEDO
                                           : 0x939ca3,
                 roughness: kind === 'rail' ? 0.45 : 1,
                 metalness: kind === 'rail' ? 0.35 : 0,
@@ -892,12 +898,14 @@ export function createGroundDetail(world) {
         ) {
             if (disposed) return;
             waterEffects.update(animationDelta, quality);
-            streets?.update(position, quality, delta);
+            streets?.update(position, quality, delta, scale);
             clock += delta;
             scan -= delta;
             const lowRoads =
                 quality === 'low' &&
-                (Boolean(streets) || world.data.airfield?.includes('OIII'));
+                (Boolean(streets) ||
+                    world.data.landscape === 'arid' ||
+                    !!world.data.city);
             const settings = lowRoads
                 ? TEHRAN_LOW_ROADS
                 : (GROUND_DETAIL_PRESETS[
@@ -1023,13 +1031,20 @@ export function createGroundDetail(world) {
                         cache.delete(candidate[0]);
                     }
                     const previous = cache.get(key);
-                    const next = build(/** @type {Tile} */ (index.get(key)));
-                    if (previous) {
-                        next.alpha = previous.alpha;
-                        disposeTile(previous);
+                    const extra = dirty.get(key);
+                    if (previous && extra) {
+                        const layer = build(extra);
+                        for (const m of layer.materials)
+                            m.userData.roadArrival = clock;
+                        previous.group.add(layer.group);
+                        previous.materials.push(...layer.materials);
+                    } else {
+                        cache.set(
+                            key,
+                            build(/** @type {Tile} */ (index.get(key)))
+                        );
                     }
                     dirty.delete(key);
-                    cache.set(key, next);
                     built++;
                 }
             for (const [key, tile] of cache) {
@@ -1086,7 +1101,17 @@ export function createGroundDetail(world) {
                             material.needsUpdate = true;
                         }
                     }
-                    material.opacity = tile.alpha * material.userData.maximum;
+                    const arrival = material.userData.roadArrival;
+                    material.opacity =
+                        tile.alpha *
+                        material.userData.maximum *
+                        (arrival === undefined
+                            ? 1
+                            : THREE.MathUtils.smoothstep(
+                                  clock - arrival,
+                                  0,
+                                  0.55
+                              ));
                     // The opaque terrain already owns the runway depth. At a
                     // grazing angle, biased pavement depth can hide the paint
                     // drawn immediately afterwards. Keep testing the terrain,

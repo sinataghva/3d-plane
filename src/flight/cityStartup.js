@@ -1,3 +1,4 @@
+import { MISSIONS } from '../regions.js';
 import { isIosDevice } from './recovery.js';
 
 // An interrupted WebKit process can't call the renderer's device-loss hook.
@@ -7,8 +8,9 @@ const expiry = 120000;
 
 /** @param {string} mission */
 export function beginCityStartup(mission) {
-    const compact =
-        (mission === 'tehran' || mission === 'paris') && isIosDevice();
+    const region = MISSIONS[mission]?.region;
+    const compact = !!region?.compact && isIosDevice();
+    const version = region?.version;
     const normal = { compact, menu: false, finish() {} };
     if (!compact) return normal;
     const url = new URL(location.href);
@@ -26,7 +28,9 @@ export function beginCityStartup(mission) {
     try {
         const previous = JSON.parse(sessionStorage.getItem(key) || 'null');
         const interrupted =
-            previous?.mission === mission && now - previous.time < expiry;
+            previous?.mission === mission &&
+            (!previous.version || previous.version === version) &&
+            now - previous.time < expiry;
         if (interrupted && previous.retry) {
             finish();
             return { ...normal, menu: true };
@@ -38,7 +42,12 @@ export function beginCityStartup(mission) {
         }
         sessionStorage.setItem(
             key,
-            JSON.stringify({ mission, time: now, retry: !!interrupted })
+            JSON.stringify({
+                mission,
+                version,
+                time: now,
+                retry: !!interrupted
+            })
         );
         window.addEventListener('pagehide', finish, { once: true });
     } catch {

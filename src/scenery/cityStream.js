@@ -1,8 +1,10 @@
+import { skylineBlocks } from './buildingLod.js';
+import { PACK, COLLISION, HORIZON } from './spatial.js';
 /** @typedef {{x:number,z:number,y?:number}} Position */
 /** @typedef {import('./geography.js').GeoFeature} Feature */
 /** @typedef {Record<string, Feature[]>} Blocks */
-/** @typedef {{trees?:Record<string,number[]>,[key:string]:any}} Streets */
-/** @typedef {{edges:[number,string,string,string,number,number,number[][]][]}} Lanes */
+/** @typedef {{[key:string]:any}} Streets */
+/** @typedef {{edges:[number,string,string,string,number,number,number[][],boolean?][]}} Lanes */
 /** @typedef {ReturnType<typeof createCityStream>} CityStream */
 export const cityPath =
     import.meta.env.BASE_URL + import.meta.env.VITE_CITY_PATH;
@@ -15,10 +17,6 @@ export async function unpack(url, signal) {
     return /gzip/i.test(r.headers.get('Content-Encoding') || '')
         ? r
         : new Response(r.body.pipeThrough(new DecompressionStream('gzip')));
-}
-
-export async function tehranElevation() {
-    return (await unpack(cityPath + 'tehran/elevation')).json();
 }
 
 /** @param {ArrayBuffer} buffer */
@@ -35,13 +33,13 @@ export function cityCollision(buffer) {
     }
     /** @param {number} x @param {number} z @param {number} y */
     return (x, z, y) => {
-        const col = Math.floor(x / 250),
-            row = Math.floor(z / 250);
+        const col = Math.floor(x / COLLISION),
+            row = Math.floor(z / COLLISION);
         let i = cells.get(col + ',' + row);
         if (i === undefined) return false;
         const end = i + (words[i - 2] & 65535) + (words[i - 1] << 16);
-        const dx = col * 2500,
-            dz = row * 2500;
+        const dx = col * COLLISION * 10,
+            dz = row * COLLISION * 10;
         while (i < end) {
             const height = view.getFloat64(i * 2, true);
             const rings = words[i + 4];
@@ -72,50 +70,74 @@ export function cityCollision(buffer) {
     };
 }
 
-/** @param {string} city @param {boolean} compact */
-export async function loadCity(city, compact) {
-    const url = cityPath + city + '/';
+/** @param {string} url @param {boolean} compact @param {import("./sceneryBudget.js").Budget} budget */
+export async function loadCity(url, compact, budget) {
     async function image(size = 2048) {
         const img = new Image();
         img.src = url + size + '.webp';
         await img.decode();
         return img;
     }
+    // Keep one canvas for terrain uploads, including after device recovery.
+    // A long-lived decoded <img> also retains full-size CPU copies in Chromium.
+    async function ground() {
+        const size = compact ? 3072 : 4096;
+        if (typeof createImageBitmap !== 'function') return image(size);
+        const response = await fetch(url + size + '.webp');
+        if (!response.ok) throw Error('Unable to load ground surface');
+        const bitmap = await createImageBitmap(await response.blob());
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const ctx = canvas.getContext('2d', { alpha: false });
+            if (!ctx) return image(size);
+            ctx.drawImage(bitmap, 0, 0);
+            return canvas;
+        } finally {
+            bitmap.close();
+        }
+    }
     const [
-        { region, life, manifest, counts, land },
+        { region, life, manifest, counts, land, packBytes, collisionBytes },
         collision,
         surface,
         overview
     ] = await Promise.all([
         unpack(url + 'region').then((r) => r.json()),
         unpack(url + 'collision').then((r) => r.arrayBuffer()),
-        image(compact ? 3072 : 4096),
+        ground(),
         image()
     ]);
+    if (collision.byteLength !== collisionBytes)
+        throw Error('Incorrect collision index length');
     let tint;
     if (land) {
         tint = new Image();
         tint.src = land;
         await tint.decode();
     }
-    region.city = createCityStream(
+    const stream = createCityStream(
         url,
         new Set(manifest),
         cityCollision(collision),
         surface,
         overview,
         counts,
-        tint
+        tint,
+        budget,
+        packBytes
     );
-    life.trees = region.city.trees;
+    region.buildingStream = stream;
+    region.city = stream;
     return { region, life };
 }
 
 /** @param {string} url @param {Set<string>} available
  * @param {ReturnType<typeof cityCollision>} collision
- * @param {HTMLImageElement} surface @param {HTMLImageElement} overview
+ * @param {HTMLImageElement | HTMLCanvasElement} surface @param {HTMLImageElement} overview
  * @param {{trees:number,buildings:number}} counts
- * @param {HTMLImageElement} [tint] */
+ * @param {HTMLImageElement} [tint] @param {import('./sceneryBudget.js').Budget} [budget] @param {Record<string,number>} [packBytes] */
 export function createCityStream(
     url,
     available,
@@ -123,17 +145,26 @@ export function createCityStream(
     surface,
     overview,
     counts,
-    tint
+    tint,
+    budget,
+    packBytes = {}
 ) {
-    /** @typedef {{apply:(value:any)=>()=>void, drop?:()=>void,until:number,controller?:AbortController,ready?:any}} Task */
+    /** @typedef {{apply:(value:any)=>()=>void, lease?:import("./sceneryBudget.js").Lease,drop?:()=>void,until:number,controller?:AbortController,ready?:any}} Task */
     /** @type {Map<string,Task>} */
     const tasks = new Map();
     /** @type {Map<string,number>} */
     const retry = new Map();
     /** @type {Map<string,(value:any)=>()=>void>} */
     const handlers = new Map();
+    const deferred = new Set();
+    /** @param {string} name @param {Task} task */
+    function remove(name, task) {
+        task.controller?.abort();
+        task.drop?.();
+        task.lease?.release();
+        tasks.delete(name);
+    }
     let closed = false,
-        revision = 0,
         latency = 600,
         requests = 0,
         failures = 0;
@@ -149,7 +180,9 @@ export function createCityStream(
         requests++;
         try {
             const r = await unpack(url + name, signal);
-            const value = await r.json();
+            const value = name.startsWith('h')
+                ? skylineBlocks(await r.arrayBuffer())
+                : await r.json();
             retry.delete(name);
             return value;
         } catch {
@@ -163,21 +196,22 @@ export function createCityStream(
     /** @param {Position} p @param {number} radius @param {string} layer @param {number} penalty */
     function include(p, radius, layer, penalty) {
         if (!handlers.has(layer)) return;
+        const span = layer === 'h' ? HORIZON : PACK;
         for (
-            let x = Math.floor((p.x - radius) / 2000);
-            x <= Math.floor((p.x + radius) / 2000);
+            let x = Math.floor((p.x - radius) / span);
+            x <= Math.floor((p.x + radius) / span);
             x++
         )
             for (
-                let z = Math.floor((p.z - radius) / 2000);
-                z <= Math.floor((p.z + radius) / 2000);
+                let z = Math.floor((p.z - radius) / span);
+                z <= Math.floor((p.z + radius) / span);
                 z++
             ) {
                 const name = layer + x + ',' + z;
                 if (!available.has(name)) continue;
                 const d = Math.hypot(
-                    Math.max(0, Math.abs(p.x - x * 2000 - 1000) - 1000),
-                    Math.max(0, Math.abs(p.z - z * 2000 - 1000) - 1000)
+                    Math.max(0, Math.abs(p.x - x * span - span / 2) - span / 2),
+                    Math.max(0, Math.abs(p.z - z * span - span / 2) - span / 2)
                 );
                 if (d <= radius)
                     wanted.set(
@@ -202,7 +236,14 @@ export function createCityStream(
             lastRange = range;
             lastTraffic = traffic;
             wanted.clear();
+            deferred.clear();
             const reach = Math.sqrt(Math.max(0, range ** 2 - (p.y ?? 0) ** 2));
+            // Skyline pages are cheap and must arrive before the full footprint
+            // retires. Do not fetch a layer if the backend has no consumer.
+            const horizon = Math.sqrt(
+                Math.max(0, (range + 6300) ** 2 - (p.y ?? 0) ** 2)
+            );
+            if (horizon) include(p, horizon, 'h', 300);
             include(p, reach + 1100, 'b', 0);
             include(p, 3100, 's', 0);
             if (traffic) include(p, 2600, 't', 500);
@@ -216,6 +257,7 @@ export function createCityStream(
                     z: p.z + velocity.z * lead
                 };
                 include(ahead, reach + 500, 'b', 750);
+                if (horizon) include(ahead, horizon, 'h', 1400);
                 include(ahead, 2600, 's', 750);
                 if (traffic) include(ahead, 2100, 't', 1000);
             }
@@ -235,10 +277,7 @@ export function createCityStream(
                     tasks.size <= wanted.size + 14
                 )
                     continue;
-                task.controller?.abort();
-                task.drop?.();
-                tasks.delete(name);
-                if (name.startsWith('s')) revision++;
+                remove(name, task);
             }
         }
         let busy = 0;
@@ -250,22 +289,41 @@ export function createCityStream(
                 if (task.ready && performance.now() < deadline) {
                     task.drop = task.apply(task.ready);
                     task.ready = undefined;
-                    if (name.startsWith('s')) revision++;
+                    task.lease?.ready();
                 }
                 continue;
             }
             if (busy >= 4 || (retry.get(name) ?? 0) > now) continue;
-            const controller = new AbortController();
             const apply = handlers.get(name[0]);
             if (!apply) continue;
+            if (deferred.has(name)) continue;
+            // Decoded numeric arrays plus one transient JSON copy. Retire
+            // grace-period pages first when a close request needs room.
+            const size = packBytes[name] ?? 0,
+                near = (wanted.get(name) ?? Infinity) <= 2200;
+            const resident = (name.startsWith('h') ? 2 : 3) * size;
+            let lease = budget?.reserve(resident, size, near);
+            if (budget && !lease && near) {
+                for (const [key, old] of tasks) {
+                    if (wanted.has(key)) continue;
+                    remove(key, old);
+                    lease = budget.reserve(resident, size, true);
+                    if (lease) break;
+                }
+            }
+            if (budget && !lease) {
+                deferred.add(name);
+                continue;
+            }
+            const controller = new AbortController();
             busy++;
             /** @type {Task} */
-            const entry = { apply, controller, until: now + 2400 };
+            const entry = { apply, lease, controller, until: now + 2400 };
             tasks.set(name, entry);
             read(name, controller.signal).then((value) => {
                 if (tasks.get(name) !== entry) return;
                 if (!value) {
-                    tasks.delete(name);
+                    remove(name, entry);
                     return;
                 }
                 latency =
@@ -277,7 +335,8 @@ export function createCityStream(
         }
     }
     return {
-        trees: /** @type {Record<string,number[]>} */ ({}),
+        url,
+        budget,
         collision,
         surface,
         overview,
@@ -286,9 +345,6 @@ export function createCityStream(
         update,
         read,
         available,
-        get revision() {
-            return revision;
-        },
         /** @param {string} key */ canRead(key) {
             return !closed && (retry.get(key) ?? 0) <= performance.now();
         },
@@ -303,6 +359,7 @@ export function createCityStream(
                 if (
                     name.startsWith('t') &&
                     !tasks.get(name)?.drop &&
+                    !deferred.has(name) &&
                     !retry.has(name)
                 )
                     return false;
@@ -315,17 +372,14 @@ export function createCityStream(
                 cityPacks: tasks.size,
                 cityFailures: failures,
                 cityPending: [...wanted.keys()].filter(
-                    (k) => !tasks.get(k)?.drop
+                    (k) => !deferred.has(k) && !tasks.get(k)?.drop
                 ).length
             };
         },
         dispose() {
             closed = true;
-            for (const t of tasks.values()) {
-                t.controller?.abort();
-                t.drop?.();
-            }
-            tasks.clear();
+            for (const [name, task] of tasks) remove(name, task);
+            deferred.clear();
             handlers.clear();
             wanted.clear();
         }

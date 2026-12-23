@@ -1,3 +1,11 @@
+import { ROAD_BLEND_START } from '../scenery/roadSurface.js';
+import { PAGE, EDGE, TEXELS, SLOTS, GUTTER } from '../scenery/landGrid.js';
+import {
+    DISTRICT,
+    MASK_SIZE,
+    HORIZONTAL_SCALE,
+    HEIGHT_SCALE
+} from '../scenery/spatial.js';
 import * as GPU from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import {
@@ -273,7 +281,7 @@ function roadDetail(mat, blend) {
     const range = live(blend.range);
     const detail = oneMinus(
         smoothstep(
-            range.mul(0.69),
+            range.mul(ROAD_BLEND_START),
             range,
             positionWorld.distance(cameraPosition)
         )
@@ -379,41 +387,64 @@ function terrain(mat, data) {
         );
     }
     // Band-limit both detail scales at grazing angles and in distant terrain.
-    if (data.rural) {
-        const { forest, minX, minZ, span } = data.rural;
-        color = color.mul(
-            texture(forest, xz.sub(vec2(minX, minZ)).div(span)).r.mul(255 / 153)
-        );
-    }
     const footprint = N.length(N.fwidth(xz));
     if (data.rural) {
         const o = data.rural,
-            direction = vec2(0.83, 0.558);
-        const map = texture(
-            o.cover,
-            xz.sub(vec2(o.minX, o.minZ)).div(vec2(o.width, o.depth))
-        ).rg;
-        const crop = map.x.mul(2).sub(1.004);
-        const grass = smoothstep(0.3, 0.93, map.y),
-            field = smoothstep(0.3, 0.93, crop.abs());
-        const axis = vec2(xz.dot(direction), xz.dot(vec2(-0.558, 0.83))).div(
-            108
-        );
-        const a = texture(o.grain, axis),
-            b = texture(o.grain, axis.yx.mul(0.932)),
-            fine = texture(o.grain, xz.div(29));
+            p = xz.div(PAGE);
+        const base = texture(
+            o.overview,
+            p.sub(vec2(o.startX, o.startZ)).div(vec2(o.cols, o.rows))
+        ).r;
+        const slot = N.fract(N.floor(p).div(SLOTS)).mul(SLOTS);
+        const local = slot
+            .mul(EDGE)
+            .add(GUTTER)
+            .add(N.fract(p).mul(TEXELS))
+            .div(SLOTS * EDGE);
+        const detail = texture(o.atlas, local).level(0).rgb;
+        // Two readiness texels per axis per page. Suppress both sides of
+        // a missing border, including diagonals, until its neighbour arrives.
+        const ready = texture(o.readiness, p.div(SLOTS)).level(0).r;
+        const blend = smoothstep(0.75, 1, ready)
+            .mul(
+                oneMinus(
+                    smoothstep(
+                        2200,
+                        3420,
+                        cameraPosition.distance(positionWorld)
+                    )
+                )
+            )
+            .mul(oneMinus(smoothstep(7, 22, footprint)));
+        color = color.mul(mix(base, detail.r, blend).mul(255 / 153));
+        if (o.grain) {
+            const direction = vec2(0.83, 0.558);
+            const map = detail.gb;
+            const crop = map.x.mul(2).sub(1.004);
+            const grass = smoothstep(0.3, 0.93, map.y),
+                field = smoothstep(0.3, 0.93, crop.abs());
+            const axis = vec2(
+                xz.dot(direction),
+                xz.dot(vec2(-0.558, 0.83))
+            ).div(108);
+            const a = texture(o.grain, axis),
+                b = texture(o.grain, axis.yx.mul(0.932)),
+                fine = texture(o.grain, xz.div(29));
 
-        const rows = mix(b, a, smoothstep(-0.26, 0.26, crop));
-        /** @param {number} lo @param {number} hi */
-        const level = (lo, hi) => oneMinus(smoothstep(lo, hi, footprint));
-        const broad = a.r.add(b.r).sub(1).mul(0.34).mul(level(1.1, 3.8));
-        const lanes = rows.g.sub(0.5).mul(0.46).mul(level(0.9, 3.1));
-        const ridges = rows.b.sub(0.5).mul(0.52).mul(level(0.32, 1.4));
-        const micro = fine.a.sub(0.5).mul(0.48).mul(level(0.11, 0.55));
-        const delta = field
-            .mul(lanes.add(ridges).add(broad.mul(0.65)).add(micro))
-            .add(grass.mul(broad.add(micro)));
-        color = color.mul(vec3(1).add(vec3(1.03, 1, 1.08).mul(delta)));
+            const rows = mix(b, a, smoothstep(-0.26, 0.26, crop));
+            /** @param {number} lo @param {number} hi */
+            const level = (lo, hi) => oneMinus(smoothstep(lo, hi, footprint));
+            const broad = a.r.add(b.r).sub(1).mul(0.34).mul(level(1.1, 3.8));
+            const lanes = rows.g.sub(0.5).mul(0.46).mul(level(0.9, 3.1));
+            const ridges = rows.b.sub(0.5).mul(0.52).mul(level(0.32, 1.4));
+            const micro = fine.a.sub(0.5).mul(0.48).mul(level(0.11, 0.55));
+            const delta = field
+                .mul(lanes.add(ridges).add(broad.mul(0.65)).add(micro))
+                .add(grass.mul(broad.add(micro)));
+            color = color.mul(
+                vec3(1).add(vec3(1.03, 1, 1.08).mul(delta).mul(blend))
+            );
+        }
     }
 
     const grain = N.mx_noise_float(vec3(xz.mul(0.066), 0.1))
@@ -631,7 +662,10 @@ function regionFade(mat, data, geom) {
                 oneMinus(smoothstep(range.mul(31 / 60), range, distance)).mul(
                     smoothstep(0, 0.82, age)
                 ),
-                live(data.edgeFlag)
+                texture(
+                    data.districtCells,
+                    districtUV(positionWorld.xz, data)
+                ).level(0).g
             );
     }
     const stipple = N.fract(
@@ -848,7 +882,6 @@ export function installFlightNodes(renderer) {
                 data.townNightIntensity ||
                 data.regionDetailRange ||
                 geometry.attributes.trafficFade ||
-                data.streetRange ||
                 data.treeRange ||
                 data.foliage ||
                 data.rural)
@@ -895,15 +928,9 @@ export function installFlightNodes(renderer) {
                 if (data.regionDetailRange) regionFade(m, data, geometry);
                 if (geometry.attributes.trafficFade)
                     m.opacityNode = attribute('trafficFade', 'float');
-                if (data.streetRange || data.treeRange) {
-                    const r = live(data.streetRange || data.treeRange);
-                    const d = positionWorld
-                        .sub(
-                            data.streetFocus
-                                ? live(data.streetFocus)
-                                : cameraPosition
-                        )
-                        .length();
+                if (data.treeRange) {
+                    const r = live(data.treeRange);
+                    const d = positionWorld.sub(cameraPosition).length();
                     m.maskNode = oneMinus(
                         smoothstep(r.mul(0.82), r, d)
                     ).greaterThan(
@@ -965,41 +992,60 @@ export function installFlightNodes(renderer) {
     renderer.setRenderObjectFunction(draw);
 }
 
+/** @param {any} xz @param {any} data */
+function districtUV(xz, data) {
+    return N.floor(xz.div(DISTRICT))
+        .sub(live(data.districtOrigin))
+        .add(0.5)
+        .div(MASK_SIZE);
+}
+
 /** @param {any} m @param {any} data */
 function farCity(m, data) {
     const code = N.round(attribute('edgeCode', 'vec4').mul(65535));
-    const xz = code.xy.sub(32768),
-        base = code.z.sub(8192).mul(0.125);
+    const offset = N.modelWorldMatrix.element(3).xyz;
+    const localXZ = code.xy.div(HORIZONTAL_SCALE);
+    const xz = localXZ.add(offset.xz),
+        base = code.z.div(HEIGHT_SCALE);
     const w = N.floor(code.w.div(256)),
         h = code.w.sub(w.mul(256));
-    const toEye = cameraPosition.xz.sub(xz),
-        dir = toEye.normalize();
+    const toEye = cameraPosition.xz.sub(xz);
+    const dir = toEye.div(N.max(0.001, toEye.length()));
     const local = positionGeometry;
-    const p = xz
+    const p = localXZ
         .add(dir.mul(local.z.mul(w)))
         .add(vec2(dir.y, dir.x.negate()).mul(local.x.mul(w)));
     const y = base.add(mix(float(-3), h, local.y));
-    const dist = vec3(toEye.x, cameraPosition.y.sub(base), toEye.y).length();
-    const maskCoord = N.floor(xz.div(500)).add(64.5).div(128);
-    const available = texture(data.edgeCells, maskCoord).level(0).r;
-    const range = live(data.edgeReach),
-        ready = live(data.edgeFlag);
+    const dist = vec3(
+        toEye.x,
+        cameraPosition.y.sub(offset.y.add(base)),
+        toEye.y
+    ).length();
+    const available = texture(data.edgeCells, districtUV(xz, data)).level(0).rg;
+    const range = live(data.edgeReach);
     const handoff = oneMinus(smoothstep(range.mul(31 / 60), range, dist)).mul(
-        available
+        available.r
     );
-    const reach = smoothstep(650, 1350, dist).mul(
-        oneMinus(smoothstep(range.mul(0.9), range.add(5800), dist))
-    );
+    const reach = oneMinus(smoothstep(range.mul(0.9), range.add(5800), dist));
     const brightness = mix(
         vec3(1),
         vec3(0.11, 0.14, 0.21),
         smoothstep(0, 1.4, live(data.edgeNight))
     );
-    const tone = N.fract(xz.dot(vec2(0.073, 0.094)))
-        .mul(0.46)
-        .add(0.77);
-    const roof = vec3(0.278, 0.245, 0.201);
-    const wall = vec3(0.088, 0.082, 0.075);
+    // Two RGB565 colours, sampled from the same material as the full mesh.
+    const tint = N.round(attribute('edgeTint', 'vec2').mul(65535));
+    /** @param {any} v */
+    function unpack(v) {
+        const r = N.floor(v.div(2048)),
+            rg = N.floor(v.div(32));
+        return vec3(
+            r.div(31),
+            rg.sub(r.mul(64)).div(63),
+            v.sub(rg.mul(32)).div(31)
+        );
+    }
+    const roof = N.varying(unpack(tint.x).mul(0.78)),
+        wall = N.varying(unpack(tint.y).mul(0.18));
     const stipple = N.fract(
         N.screenCoordinate.xy
             .dot(vec2(0.06711056, 0.00583715))
@@ -1007,10 +1053,10 @@ function farCity(m, data) {
             .mul(52.9829)
     );
     m.positionNode = vec3(p.x, y, p.y);
-    m.colorNode = mix(wall, roof, smoothstep(0.98, 1, positionGeometry.y))
-        .mul(N.varying(tone))
-        .mul(brightness);
+    m.colorNode = mix(wall, roof, smoothstep(0.98, 1, positionGeometry.y)).mul(
+        brightness
+    );
     m.maskNode = stipple
         .greaterThanEqual(N.varying(handoff))
-        .and(stipple.lessThan(N.varying(reach).mul(ready)));
+        .and(stipple.lessThan(N.varying(reach.mul(available.g))));
 }

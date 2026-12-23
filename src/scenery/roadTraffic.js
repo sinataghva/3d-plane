@@ -1,3 +1,4 @@
+import { roadWidth } from './roadSurface.js';
 import structureAccess from '../../data/tehran/structure-access.json';
 const restrictedRoads = new Set(structureAccess.excludedWayIds);
 import { getRoadStructures, isStructuredBridge } from './roadStructures.js';
@@ -44,7 +45,7 @@ export function suitableTrafficRoad(
               (!road.tunnel || road.tunnel === 'no' || road.tunnel === 'yes')
             : (!road.tunnel || road.tunnel === 'no') &&
               (!road.bridge || road.bridge === 'no')) &&
-        (road.width || 5) >= 4
+        roadWidth(road) >= 4
     );
 }
 /** @param {number[][]} points */
@@ -173,7 +174,7 @@ export function buildTrafficNetwork(
             for (const direction of directions) {
                 const source = direction === 1 ? points : [...points].reverse();
                 const lane = trafficPath(
-                    offsetLine(source, Math.min(1.5, (road.width || 5) * 0.23))
+                    offsetLine(source, Math.min(1.5, roadWidth(road) * 0.23))
                 );
                 const trim = Math.min(3, lane.length * 0.2);
                 const a = sampleTrafficPath(lane, trim),
@@ -307,7 +308,13 @@ export function advanceTrafficCar(car, network, delta) {
 export function regionalTrafficNetwork(world) {
     const rural = Boolean(world.data.airfield?.includes('LFSX'));
     const tehran = Boolean(world.data.airfield?.includes('OIII'));
-    const structures = tehran || rural ? getRoadStructures(world) : null;
+    const structures =
+        tehran ||
+        rural ||
+        world.data.crossings?.length ||
+        world.data.tunnelIds?.length
+            ? getRoadStructures(world)
+            : null;
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
     const roads = world.data.city
         ? []
@@ -316,7 +323,10 @@ export function regionalTrafficNetwork(world) {
                   suitableTrafficRoad(
                       f,
                       tehran,
-                      tehran || (rural && isStructuredBridge(f))
+                      tehran ||
+                          isStructuredBridge(f) ||
+                          !!structures?.approaches.has(f.id) ||
+                          !!world.data.tunnelIds?.includes(f.id)
                   ) &&
                   (!tehran || !restrictedRoads.has(f.id.split('-')[0])) &&
                   !boundaries.some((b) =>
@@ -325,8 +335,8 @@ export function regionalTrafficNetwork(world) {
           );
     const network = buildTrafficNetwork(
         roads,
-        tehran || rural,
-        tehran ? structures : null,
+        tehran || rural || !!structures,
+        tehran || world.data.tunnelIds?.length ? structures : null,
         tehran
     );
     return { rural, tehran, structures, network };
@@ -449,7 +459,8 @@ export function createRoadTraffic(world) {
                 end,
                 reverse,
                 spacing,
-                points
+                points,
+                roundabout
             ] of pack.edges) {
                 references.set(id, (references.get(id) || 0) + 1);
                 if (network.edges[id]) continue;
@@ -459,6 +470,7 @@ export function createRoadTraffic(world) {
                     name: '',
                     line: true,
                     points,
+                    ...(roundabout && { junction: 'roundabout' }),
                     holes: []
                 };
                 const edge = {
@@ -739,7 +751,7 @@ export function createRoadTraffic(world) {
                 };
                 const clearance = tehran
                     ? 0.14
-                    : rural && isStructuredBridge(edge.road)
+                    : isStructuredBridge(edge.road)
                       ? 0.1
                       : 0.08;
                 const y = roadHeight(p) + clearance,

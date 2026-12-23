@@ -5,7 +5,14 @@ import { createGeography, setGeography, getGeography } from './geography.js';
 import { createPlaneState, syncPlaneMesh } from '../flight/physics.js';
 import { updateJetPhysics } from '../flight/jetPhysics.js';
 import { createMirage } from '../aircraft/mirage.js';
-import { Matrix4, Mesh, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
+import {
+    PerspectiveCamera,
+    Matrix4,
+    Mesh,
+    MeshLambertMaterial,
+    Raycaster,
+    Vector3
+} from 'three';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 
@@ -454,4 +461,53 @@ test('a gable reaches the mapped collision top and leaves the adjacent courtyard
     expect(world.obstacle(8, 4, 8.01, 0)).toBe('');
     expect(probe(28, 6)).toBeUndefined();
     expect(world.obstacle(28, 6, 2, 0)).toBe('');
+});
+
+test('a declared footprint has one mesh, retains its collision and restores the entire dual-view grid', () => {
+    const data = readSaintCyr('map');
+    const id = 'w12345-0';
+    data.features = data.features.filter((f) => f.kind === 'runway');
+    data.features.push({
+        kind: 'building',
+        id,
+        points: [
+            [-510, 200],
+            [-490, 200],
+            [-490, 220],
+            [-510, 220],
+            [-510, 200]
+        ],
+        holes: [],
+        height: 32,
+        line: false,
+        name: ''
+    });
+    const world = createGeography(data, readSaintCyr('elevation'));
+    const terrain = createTerrain(
+        world,
+        undefined,
+        false,
+        false,
+        undefined,
+        true,
+        undefined,
+        { [id]: 'tower' }
+    );
+    const found = [];
+    terrain.traverse((m) => {
+        if (m.name === 'Buildings · spatial batch') found.push(m);
+    });
+    expect(found).toHaveLength(1);
+    const mesh = found[0];
+    expect(mesh.userData.landmark).toBe('tower');
+    expect([mesh.position.x, mesh.position.z]).toEqual([-500, 210]);
+    expect(world.obstacle(-500, 210, mesh.position.y + 2, 0)).toBe('building');
+    const camera = new PerspectiveCamera(65, 1, 1, 7000);
+    camera.position.set(0, 200, 0);
+    const ground = terrain.children[0].geometry;
+    terrain.userData.updateView(camera, 512);
+    expect(ground.drawRange.count).toBeLessThan(ground.index.count);
+    camera.rotation.y = Math.PI;
+    terrain.userData.updateView(camera, 512, true);
+    expect(ground.drawRange.count).toBe(ground.index.count);
 });

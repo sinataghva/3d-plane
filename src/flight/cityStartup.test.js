@@ -80,3 +80,21 @@ it('leaves other missions and desktop alone and tolerates blocked storage', () =
     device('Macintosh');
     expect(beginCityStartup('paris').compact).toBe(false);
 });
+
+it('does not recover a stale version of the same region', () => {
+    const { storage, location } = device();
+    storage.set(
+        'open-skies.city-start',
+        JSON.stringify({
+            mission: 'tehran',
+            version: 'older-package',
+            time: Date.now(),
+            retry: true
+        })
+    );
+    expect(beginCityStartup('tehran')).toMatchObject({
+        compact: true,
+        menu: false
+    });
+    expect(location.href).not.toContain('renderer');
+});

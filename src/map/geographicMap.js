@@ -49,7 +49,8 @@ const canvases = new WeakMap();
 const palaces = new WeakMap();
 /** @param {import('../scenery/geography.js').Geography} world */
 export function mapImage(world) {
-    if (world.data.city) return world.data.city.overview;
+    const stream = world.data.buildingStream ?? world.data.city;
+    if (stream) return stream.overview;
     let canvas = canvases.get(world);
     if (!canvas) {
         canvas = createGeographicCanvas(world, 2048, true);
@@ -189,7 +190,10 @@ export function drawOverview(
                       : 3
         }));
     labels.unshift({
-        name: world.data.airfield || 'Saint-Cyr · LFPZ',
+        name:
+            world.data.airfieldLabel ||
+            world.data.airfield ||
+            'Saint-Cyr · LFPZ',
         point: [world.spawn.x, world.spawn.z],
         priority: 0
     });

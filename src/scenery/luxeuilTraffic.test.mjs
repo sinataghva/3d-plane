@@ -20,7 +20,7 @@ const read = (name) =>
         )
     );
 const world = createGeography(
-    { ...read('map'), airfield: 'LFSX' },
+    { ...read('map'), airfield: 'LFSX', crossings: read('region').crossings },
     read('elevation')
 );
 const { network, structures } = regionalTrafficNetwork(world);

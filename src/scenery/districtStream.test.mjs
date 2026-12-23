@@ -27,7 +27,7 @@ it('preserves district coverage while promoting, demoting and evicting a streame
         ],
         holes: []
     };
-    const tiles = new Map([['8,0', [f]]]);
+    const tiles = new Map([['8,0', Array(12).fill(f)]]);
     const world = {
         minX: 0,
         minZ: 0,

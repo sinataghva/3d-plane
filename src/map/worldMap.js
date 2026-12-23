@@ -48,7 +48,7 @@ export function createWorldMap(planeState) {
     } else if (geography)
         canvas.setAttribute(
             'aria-label',
-            `North-up ${geography.data.airfield?.includes('OIII') ? 'Tehran · Mehrabad · OIII' : geography.data.airfield?.includes('LFSX') ? 'Luxeuil · LFSX' : 'Saint-Cyr–Versailles · Château de Versailles · Saint-Cyr airfield'} map with your aircraft position and heading. Towns: ` +
+            `North-up ${geography.data.airfield?.includes('OIII') ? 'Tehran · Mehrabad · OIII' : geography.data.airfield?.includes('LFSX') ? 'Luxeuil · LFSX' : geography.data.airfield?.includes('LFPZ') ? 'Saint-Cyr–Versailles · Château de Versailles · Saint-Cyr airfield' : geography.data.airfieldLabel || geography.data.airfield} map with your aircraft position and heading. Towns: ` +
                 geography.data.places
                     .filter((p) => ['city', 'town', 'village'].includes(p.kind))
                     .map((p) => p.name)

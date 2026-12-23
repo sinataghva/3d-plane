@@ -7,70 +7,16 @@ import {
     playMenuSound,
     launchCue
 } from '../audio/menuAudio.js';
-/** Shared mission metadata; only the selected scenery is fetched. */
-export const MISSIONS = {
-    'saint-cyr': {
-        id: 'saint-cyr',
-        aircraft: 'cessna',
-        title: 'Saint-Cyr · Versailles',
-        airfield: 'Saint-Cyr · LFPZ',
-        map: 'saint-cyr/map.json',
-        elevation: 'saint-cyr/elevation.json',
-        image: 'saint-cyr.png',
-        preview: 'sunset-approach',
-        name: 'Robin DR400',
-        description: 'A quiet departure, royal gardens, and room to wander.',
-        traits: ['Relaxed pace', 'Gentle handling', 'Sightseeing']
-    },
-    paris: {
-        id: 'paris',
-        aircraft: 'rafale',
-        title: 'Paris Air Show · Le Bourget',
-        airfield: 'Le Bourget · LFPB',
-        map: 'paris/map.json',
-        elevation: 'paris/elevation.json',
-        image: 'paris.png',
-        preview: 'rafale-eiffel',
-        portraitPreview: 'rafale-eiffel-portrait',
-        name: 'Rafale · Patrouille de France Alpha Jets',
-        description: 'Take off in the Rafale or lead the Patrouille de France.',
-        traits: ['Air show', 'Formation flying', 'Sightseeing']
-    },
-    tehran: {
-        id: 'tehran',
-        aircraft: 'phantom',
-        title: 'Tehran · Mehrabad',
-        airfield: 'Mehrabad · OIII',
-        map: 'tehran/map.json',
-        elevation: 'tehran/elevation.json',
-        image: 'tehran.png',
-        preview: 'phantom-stadium',
-        portraitPreview: 'phantom-stadium-portrait',
-        name: 'F-4 Phantom · Golden Crown F-5s',
-        description:
-            'Depart Mehrabad in the F-4, or take command of the Golden Crown F-5 formation.',
-        traits: ['Twin-engine jet', 'Imperial Iranian livery', 'Free flight']
-    },
-    luxeuil: {
-        id: 'luxeuil',
-        aircraft: 'mirage',
-        title: 'Luxeuil · Haute-Saône',
-        airfield: 'Luxeuil · LFSX',
-        map: 'luxeuil/map.json',
-        elevation: 'luxeuil/elevation.json',
-        image: 'luxeuil.png',
-        preview: 'mirage-evening',
-        name: 'Mirage 2000',
-        description:
-            'Light the afterburner and explore the foothills of the Vosges.',
-        traits: ['Jet speed', 'Responsive handling', 'Navigation']
-    }
-};
+import { MISSIONS } from '../regions.js';
+export { MISSIONS };
+const missions = Object.values(MISSIONS).sort(
+    (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)
+);
 /** @param {string|null} id */
 export function missionFor(id) {
     return id && Object.hasOwn(MISSIONS, id)
         ? MISSIONS[/** @type {keyof typeof MISSIONS} */ (id)]
-        : MISSIONS['saint-cyr'];
+        : missions[0];
 }
 /** A navigation boundary releases WebGL, listeners, textures and pending flight tasks. */
 export function selectFlight() {
@@ -80,7 +26,7 @@ export function selectFlight() {
         return Promise.resolve(missionFor(requested));
     // Existing opt-in tooling and regression URLs retain their default experience.
     if (query.has('automation') || query.has('visual'))
-        return Promise.resolve(MISSIONS['saint-cyr']);
+        return Promise.resolve(missions[0]);
     document.body.classList.add('choosing-flight');
     const screen = document.createElement('main');
     screen.id = 'mission-select';
@@ -125,12 +71,6 @@ export function selectFlight() {
         if (!preferences.muted) void playMenuSound('switch-click');
     });
 
-    const missions = [
-        MISSIONS['saint-cyr'],
-        MISSIONS.luxeuil,
-        MISSIONS.tehran,
-        MISSIONS.paris
-    ];
     const pictures = part('.mission-scenes');
     const cards = part('.mission-cards');
     const fly = /** @type {HTMLButtonElement} */ (
@@ -144,8 +84,7 @@ export function selectFlight() {
         part('h1').textContent = destination;
         part('.mission-airfield').textContent = selected.airfield;
         part('.mission-aircraft').textContent = selected.name;
-        fly.textContent =
-            'Play ' + (selected.id === 'paris' ? 'Paris' : destination);
+        fly.textContent = 'Play ' + (selected.playLabel ?? destination);
         Array.from(cards.children).forEach((el, i) =>
             el.setAttribute('aria-pressed', String(i === index))
         );
@@ -167,15 +106,33 @@ export function selectFlight() {
         const image = new Image();
         image.alt = '';
         picture.append(image);
-        image.src = directory + mission.preview + '.webp';
+        image.src = mission.preview
+            ? directory + mission.preview + '.webp'
+            : base + 'icons/icon-192.png';
         pictures.append(picture);
         const button = document.createElement('button');
         button.className = 'mission-card';
         button.dataset.mission = mission.id;
-        button.setAttribute('aria-description', mission.description);
-        button.innerHTML = `<img class="mission-photo" src="${base}previews/${mission.image}" alt=""><span class="mission-copy"><small>${mission.airfield.split(' · ')[1]}</small><strong>${mission.title.split(' · ')[0]}</strong></span>`;
-        if (mission.id !== 'saint-cyr') {
-            const iran = mission.id === 'tehran';
+        button.setAttribute(
+            'aria-description',
+            mission.description ?? mission.name
+        );
+        const photo = new Image();
+        photo.alt = '';
+        photo.className = 'mission-photo';
+        photo.src = mission.image
+            ? base + 'previews/' + mission.image
+            : image.src;
+        const copy = document.createElement('span');
+        copy.className = 'mission-copy';
+        const code = document.createElement('small'),
+            title = document.createElement('strong');
+        code.textContent = mission.region.icao;
+        title.textContent = mission.title.split(' · ')[0];
+        copy.append(code, title);
+        button.append(photo, copy);
+        if (mission.badge) {
+            const iran = mission.badge === 'iiaf';
             const emblem = new Image();
             emblem.className = 'mission-badge';
             emblem.alt = iran

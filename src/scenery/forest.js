@@ -1,3 +1,4 @@
+import { CELL, CODE_MASK, WOOD } from './landGrid.js';
 import { Color } from 'three';
 const palette = [
     0x537745, 0x62844c, 0x466b44, 0x486e42, 0x68844d, 0x60824e, 0x517345,
@@ -9,19 +10,21 @@ const dry = [0x697940, 0x596339, 0x718045, 0x44633f, 0x788948].map(
 /** @param {number} x @param {number} z */
 const seedAt = (x, z) =>
     (Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) >>> 0;
-// Shared by the offline canopy rasterizer and the live 400 m cell cache.
+// Shared by the offline canopy rasterizer and the live tree cache.
 // Each root gets its own sequence so unloading or reordering cells is harmless.
-/** @param {import('./geography.js').Geography} world @param {number[]} cell @param {number} i @param {number} j @param {(x:number,z:number)=>boolean} inside @param {(x:number,y:number,z:number,h:number,w:number,a:number,key:number,kind:number,c:Color,shade:number,light:number)=>void} emit */
+/** @param {import('./geography.js').Geography} world @param {ArrayLike<number>} cell @param {number} i @param {number} j @param {((x:number,z:number,index:number,branch:number)=>boolean)|null} inside @param {(x:number,y:number,z:number,h:number,w:number,a:number,key:number,kind:number,c:Color,shade:number,light:number)=>void} emit */
 export function scatterTrees(world, cell, i, j, inside, emit) {
     let s = 0;
     const rand = () =>
         (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const colors = world.data.airfield?.includes('OIII') ? dry : palette;
-    for (const code of cell) {
-        const street = code >= 160000,
-            p = code % 160000,
-            x = i * 400 + (p % 400),
-            z = j * 400 + Math.floor(p / 400);
+    const colors = world.data.landscape === 'arid' ? dry : palette;
+    for (let index = 0; index < cell.length; index++) {
+        const raw = cell[index],
+            code = raw & CODE_MASK;
+        const street = code >= CELL * CELL,
+            p = code % (CELL * CELL),
+            x = i * CELL + (p % CELL),
+            z = j * CELL + Math.floor(p / CELL);
         const y = world.height(x, z);
         if (
             world.onRunway(x, z) ||
@@ -30,7 +33,8 @@ export function scatterTrees(world, cell, i, j, inside, emit) {
         )
             continue;
         const seed = seedAt(x, z),
-            forest = !street && inside(x, z);
+            forest =
+                !street && (inside ? inside(x, z, index, 0) : !!(raw & WOOD));
         s = seed;
         const h =
             (street ? 5.5 + (seed % 6) : 8 + (seed % 9)) * (forest ? 1.22 : 1);
@@ -74,7 +78,10 @@ export function scatterTrees(world, cell, i, j, inside, emit) {
                     u = x + Math.sin(a) * r,
                     v = z + Math.cos(a) * r;
                 if (
-                    !inside(u, v) ||
+                    !(inside
+                        ? inside(u, v, index, t + 1)
+                        : raw & (WOOD << (t + 1))) ||
+                    world.onRunway(u, v) ||
                     world.obstacle(u, v, world.height(u, v) + 0.5)
                 )
                     continue;
