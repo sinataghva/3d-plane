@@ -57,4 +57,12 @@ it('releases evicted WebGPU draws without disposing the shared material or adjac
     expect(attributes.delete).toHaveBeenCalledWith(batch.object.instanceMatrix);
     material.dispose();
     expect(bindings.deleteForRender).toHaveBeenCalledTimes(3);
+    attributes.delete.mockClear();
+    const owned = draw(new InstancedMesh(new BoxGeometry(), material, 3));
+    owned.attributes = [owned.object.instanceMatrix];
+    owned.geometry.dispose();
+    owned.object.dispose();
+    expect(attributes.delete).toHaveBeenCalledWith(owned.geometry.attributes.uv);
+    expect(attributes.delete).toHaveBeenCalledWith(owned.object.instanceMatrix);
+    expect(bindings.deleteForRender).toHaveBeenCalledTimes(4);
 });

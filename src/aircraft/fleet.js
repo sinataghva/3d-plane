@@ -155,26 +155,121 @@ function fitTexture(texture, limit) {
     source.close?.();
 }
 
-/** @param {T.Scene} scene @param {[string,T.Object3D[]][]} fleet */
-export async function loadFleet(scene, fleet, compact = false) {
+// Keep livery colours intact. Only give mapped paint a fine satin finish.
+// Unmapped detail, cockpit instruments and the light sources retain their authored response.
+/** @param {T.Group} model @param {boolean} compact */
+function finish(model, compact) {
+    const done = new Set();
+    model.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return;
+        const m = o.material;
+        if (!(m instanceof T.MeshStandardMaterial) || done.has(m)) return;
+        done.add(m);
+        if (compact)
+            for (const value of Object.values(m))
+                if (value instanceof T.Texture) fitTexture(value, 1536);
+        if (m.map) m.map.anisotropy = 4;
+        if (/Glass|Hood|glazing/.test(m.name)) {
+            m.roughness = 0.12;
+            m.metalness = 0.22;
+            m.envMapIntensity = 1.38;
+        } else if (
+            /Steel|Nickel|Titanium|Blade|Burnt|nozzle|Machined/i.test(m.name)
+        ) {
+            m.roughness = 0.36;
+            m.metalness = 0.82;
+        } else if (/Tyre|Seal|rubber/i.test(m.name)) {
+            m.metalness = 0;
+            m.roughness = 0.9;
+        } else if (m.map && !m.transparent) {
+            m.roughness = 0.42;
+            m.metalness = 0.085;
+            m.envMapIntensity = 1.18;
+        }
+    });
+}
+
+/** Dispose a separately owned model once, including shared image bitmaps.
+ * @param {T.Object3D} root */
+export function disposeModel(root) {
+    const resources = new Set(),
+        images = new Set();
+    root.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return;
+        resources.add(o.geometry);
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            resources.add(m);
+            for (const v of Object.values(m))
+                if (v instanceof T.Texture) {
+                    resources.add(v);
+                    images.add(v.image);
+                }
+        }
+    });
+    for (const r of resources) r.dispose();
+    for (const img of images) img?.close?.();
+}
+
+/** One source per type for both the flight rig and parked copies. A pending
+ * request is shared too. Users must detach their copies before releasing.
+ * @param {boolean} compact */
+export function aircraftLibrary(compact) {
     const loader = new GLTFLoader();
+    /** @type {Map<string,{promise:Promise<T.Group>,refs:number}>} */
+    const sources = new Map();
+    return {
+        /** @param {string} name */
+        async acquire(name) {
+            let entry = sources.get(name);
+            if (!entry) {
+                const path = compact && name === 'rafale' ? cityPath : asset;
+                const promise = loader
+                    .loadAsync(path + name + '.glb')
+                    .then(({ scene }) => {
+                        finish(scene, compact);
+                        return scene;
+                    });
+                entry = { promise, refs: 0 };
+                sources.set(name, entry);
+            }
+            const held = entry;
+            held.refs++;
+            let live = true;
+            try {
+                const model = await held.promise;
+                return {
+                    model,
+                    release() {
+                        if (!live) return;
+                        live = false;
+                        if (--held.refs === 0) {
+                            sources.delete(name);
+                            disposeModel(model);
+                        }
+                    }
+                };
+            } catch (err) {
+                if (sources.get(name) === held) sources.delete(name);
+                throw err;
+            }
+        }
+    };
+}
+/** @typedef {ReturnType<typeof aircraftLibrary>} AircraftLibrary */
+
+/** @param {T.Scene} scene @param {[string,T.Object3D[]][]} fleet */
+export async function loadFleet(
+    scene,
+    fleet,
+    compact = false,
+    library = aircraftLibrary(compact)
+) {
     const stats = (scene.userData.models =
         /** @type {Record<string,number[]>} */ ({}));
     await Promise.all(
         fleet.map(async ([name, roots]) => {
             try {
-                const { scene: model } = await loader.loadAsync(
-                    (compact && name === 'rafale' ? cityPath : asset) +
-                        name +
-                        '.glb'
-                );
-                if (compact)
-                    model.traverse((mesh) => {
-                        if (!(mesh instanceof T.Mesh)) return;
-                        for (const value of Object.values(mesh.material))
-                            if (value instanceof T.Texture)
-                                fitTexture(value, 1536);
-                    });
+                const { model } = await library.acquire(name);
                 stats[name] = roots.map((root) => {
                     if (name === 'rafale') {
                         rigRafale(root, model);

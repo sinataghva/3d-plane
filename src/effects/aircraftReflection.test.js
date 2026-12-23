@@ -16,6 +16,8 @@ it('isolates the reflected aircraft and restores the main render target, includi
     const surface = vi.fn(() => 'land');
     const original = new THREE.WebGLRenderTarget();
     const renderer = {
+        domElement: { width: 1280 },
+        initRenderTarget: vi.fn(),
         getRenderTarget: () => original,
         getClearAlpha: () => 1,
         getClearColor: (/** @type {THREE.Color} */ color) =>

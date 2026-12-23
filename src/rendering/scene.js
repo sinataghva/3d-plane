@@ -110,6 +110,7 @@ export async function createScene({ container, region, groundHeight }) {
             camera.position,
             scene.userData.timeOfDay
         );
+        scene.userData.updateHeat?.();
         scene.userData.updateReflection?.();
         if (fx && scene.userData.tier !== 'standard') fx.render();
         else renderer.render(scene, camera);

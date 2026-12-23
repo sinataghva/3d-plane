@@ -122,8 +122,17 @@ function effects(m) {
             attribute('smokeColor', 'vec3'),
             live(u.tricolor).mul(oneMinus(age.mul(0.3)))
         );
-        mat.opacityNode = N.exp(edge.mul(edge).mul(-5))
-            .mul(0.69)
+        // Anchor billows to the smoke history so they follow the trail
+        // through a camera turn and stop when simulation time is paused.
+        const center = N.varying(positionGeometry);
+        const point = center
+            .mul(0.19)
+            .add(vec3(age.mul(5), edge.mul(2.4), age.mul(9)));
+        const curl = N.mx_noise_float(point);
+        const noise = N.mx_noise_float(point.mul(2.7).add(curl));
+        const shape = edge.add(curl.mul(0.18)).mul(curl.mul(0.29).add(0.97));
+        mat.opacityNode = N.exp(shape.mul(shape).mul(-4.4))
+            .mul(noise.mul(0.22).add(curl.mul(0.17)).add(0.7).saturate())
             .mul(oneMinus(age))
             .mul(oneMinus(smoothstep(0.78, 1, edge.abs())));
     } else if (u.noiseMap) {
@@ -573,6 +582,40 @@ function river(mat, water) {
     mat.emissiveNode = shine
         .mul(oneMinus(coverage))
         .add(blurred.rgb.mul(weight).mul(0.83));
+    const shore = reflection.shore;
+    if (!shore) return;
+    const q = live(shore.projection).mul(vec4(positionWorld, 1));
+    const coord = q.xy.div(q.w.max(0.0001)).mul(vec2(0.5, -0.5)).add(0.5);
+    const ripple = wave
+        .mul(vec2(0.004, 0.016))
+        .add(fine.mul(vec2(0.002, 0.005)));
+    const scenery = texture(
+        shore.map,
+        coord.add(ripple).clamp(0.001, 0.999)
+    ).rgb;
+    const border = oneMinus(
+        smoothstep(
+            0.415,
+            0.495,
+            N.max(coord.x.sub(0.5).abs(), coord.y.sub(0.5).abs())
+        )
+    );
+    const plane = oneMinus(
+        smoothstep(1.5, 6, positionWorld.y.sub(live(shore.level)).abs())
+    );
+    const blend = float(0.32)
+        .add(fresnel.mul(0.52))
+        .mul(oneMinus(coverage))
+        .mul(border)
+        .mul(plane)
+        .mul(smoothstep(0, 1, q.w))
+        .mul(live(shore.gain));
+    mat.colorNode = mat.colorNode.mul(oneMinus(blend));
+    mat.emissiveNode = mix(
+        mat.emissiveNode,
+        scenery.mul(vec3(0.77, 0.85, 0.89)),
+        blend
+    );
 }
 /** @param {any} mat @param {any} data */
 function buildings(mat, data) {
@@ -850,7 +893,8 @@ export function releaseEvictedDraws(renderer) {
             // pass can omit facade colours, windows and fade buffers.
             for (const attr of Object.values(geometry.attributes))
                 attributes.delete(attr);
-            record.dispose();
+            if (instances) releaseInstances();
+            else record.dispose();
         };
         const releaseInstances = () => {
             // Pooled trees and roof fittings reuse the base geometry.
@@ -863,7 +907,13 @@ export function releaseEvictedDraws(renderer) {
                     attributes.delete(attr);
             record.dispose();
         };
+        // Three clears record.attributes in onGeometryDispose. Release the
+        // per-instance bindings while their attribute wrappers are available.
+        if (instances)
+            geometry.removeEventListener('dispose', record.onGeometryDispose);
         geometry.addEventListener('dispose', release);
+        if (instances)
+            geometry.addEventListener('dispose', record.onGeometryDispose);
         instances?.addEventListener('dispose', releaseInstances);
         record.onDispose = () => {
             geometry.removeEventListener('dispose', release);
@@ -954,6 +1004,7 @@ export function installFlightNodes(renderer) {
         if (
             !source.isNodeMaterial &&
             (source.isShaderMaterial ||
+                data.aircraftFade ||
                 data.roadBlend ||
                 data.edgeCells ||
                 data.water ||
@@ -981,6 +1032,23 @@ export function installFlightNodes(renderer) {
                 // Three copies enumerable properties, including the original's
                 // dispose listeners. A replaced node must not dispose itself.
                 if (!source.isShaderMaterial) delete m._listeners;
+                if (data.aircraftFade) {
+                    // Complementary coverage writes depth normally. The two
+                    // silhouettes never draw over one another during a fade.
+                    const { far, change } = data.aircraftFade;
+                    const amount = change
+                        ? live(change)
+                        : N.varying(attribute('aircraftDetail', 'float'));
+                    const grain = N.fract(
+                        N.screenCoordinate.xy
+                            .dot(vec2(0.06711056, 0.00583715))
+                            .fract()
+                            .mul(52.9829)
+                    );
+                    m.maskNode = far
+                        ? grain.greaterThanEqual(amount)
+                        : grain.lessThan(amount);
+                }
                 if (data.cloudAge) machVapor(m, data);
                 if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
                 if (data.roadBlend) roadDetail(m, data.roadBlend);

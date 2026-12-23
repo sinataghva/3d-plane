@@ -1,3 +1,5 @@
+import { streamParking } from '../aircraft/parkedDetail.js';
+import { streamAircraft } from '../aircraft/aircraftDetail.js';
 import { focalPixels } from './projectedDetail.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7,7 +9,10 @@ import { landmarkSizes, landmarkFallback } from './landmarkAssets.js';
 /** @param {T.Scene} scene @param {T.PerspectiveCamera} camera
  * @param {HTMLCanvasElement} canvas @param {boolean} range
  * @param {[string,T.Object3D[]][]} fleet
- * @param {import('../regions.js').Region} [spec] @param {import('./sceneryBudget.js').Budget} [budget] */
+ * @param {import('../regions.js').Region} [spec] @param {import('./sceneryBudget.js').Budget} [budget]
+ * @param {{library:import('../aircraft/fleet.js').AircraftLibrary,
+ * parking:import('../aircraft/parkedDetail.js').ParkedBatch[],
+ * gear:Record<string,T.Group|undefined>}} [aircraft] */
 export async function loadScenery(
     scene,
     camera,
@@ -15,7 +20,8 @@ export async function loadScenery(
     range,
     fleet,
     spec,
-    budget
+    budget,
+    aircraft
 ) {
     const loader = new GLTFLoader();
     const resources = new Set();
@@ -49,17 +55,10 @@ export async function loadScenery(
     const changes = [];
     const position = new T.Vector3(),
         eye = new T.Vector3();
-    /** @param {T.Object3D} root @param {number} size @param {number} threshold @param {(far:boolean)=>void} swap */
-    function watch(root, size, threshold, swap) {
-        let far = false;
-        changes.push((pixels) => {
-            const d = root.getWorldPosition(position).distanceTo(eye);
-            if (size * pixels < d * threshold * (far ? 1.24 : 1) !== far) {
-                far = !far;
-                swap(far);
-            }
-        });
-    }
+    /** @type {ReturnType<typeof streamAircraft>[]} */
+    const teams = [];
+    const frustum = new T.Frustum(),
+        vp = new T.Matrix4();
 
     // Keep the coarse mesh as the permanent parent. An independently owned
     // child can be evicted without invalidating the parent's WebGPU buffers or
@@ -209,38 +208,59 @@ export async function loadScenery(
         }
         if (!busy && pick && !disposed) void promote(pick);
     });
-    for (const [key, roots] of fleet.slice(1)) {
-        tasks.push(
-            (async () => {
-                const fallback = await read(key + '-far');
-                if (!fallback) return;
-                for (const root of roots) {
-                    const low = fallback.clone();
-                    if (key === 'atlas') low.rotation.y = -Math.PI / 2;
-                    low.visible = false;
-                    root.add(low);
-                    const panels = /** @type {T.Mesh[]} */ ([]);
-                    root.traverse((o) => {
-                        if (o instanceof T.Mesh && o.userData.airframe === key)
-                            panels.push(o);
-                    });
-                    if (!panels.length) continue;
-                    watch(root, key === 'atlas' ? 42 : 14, 52, (far) => {
-                        low.visible = far;
-                        for (const mesh of panels) mesh.visible = !far;
-                    });
-                }
-            })()
-        );
+    if (aircraft) {
+        const { library, parking, gear } = aircraft;
+        for (const [key, roots] of fleet.slice(1)) {
+            tasks.push(
+                (async () => {
+                    const fallback = await read(key + '-far');
+                    // On a missing far asset retain the original procedural rig.
+                    if (fallback)
+                        teams.push(
+                            streamAircraft(
+                                key,
+                                roots,
+                                fallback,
+                                library,
+                                scene.userData.gpu
+                            )
+                        );
+                })()
+            );
+        }
+        for (const batch of parking) {
+            teams.push(
+                streamParking(
+                    batch,
+                    library,
+                    gear[batch.type],
+                    scene.userData.gpu
+                )
+            );
+        }
     }
     await Promise.all(tasks);
     scene.userData.prepareDetails = () => {
         camera.getWorldPosition(eye);
         const pixels = focalPixels(camera, canvas);
+        frustum.setFromProjectionMatrix(
+            vp.multiplyMatrices(
+                camera.projectionMatrix,
+                camera.matrixWorldInverse
+            ),
+            camera.coordinateSystem
+        );
+        const now = performance.now() / 1000;
+        for (const team of teams) team.update(camera, frustum, pixels, now);
         for (const update of changes) update(pixels);
+    };
+    scene.userData.settleAircraft = async () => {
+        scene.userData.prepareDetails();
+        await Promise.all(teams.map((team) => team.settle()));
     };
     scene.userData.releaseDetails = () => {
         disposed = true;
+        for (const team of teams) team.dispose();
         for (const entry of landmarks) entry.lease?.release();
         for (const r of resources) r.dispose();
         resources.clear();

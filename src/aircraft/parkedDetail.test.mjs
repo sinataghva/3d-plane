@@ -1,0 +1,79 @@
+import { it, expect, vi } from 'vitest';
+import * as T from 'three';
+import { streamParking } from './parkedDetail.js';
+
+function setup(gpu) {
+    const geometry = new T.BoxGeometry(),
+        material = new T.MeshLambertMaterial();
+    const rows = new T.InstancedMesh(geometry, material, 3);
+    const spots = [-120, -30, -600].map((z, i) => {
+        rows.setMatrixAt(i, new T.Matrix4().makeTranslation(0, 0, z));
+        return { x: 0, z };
+    });
+    const group = new T.Group().add(rows);
+    const model = new T.Group().add(
+        new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial())
+    );
+    const release = vi.fn(),
+        acquire = vi.fn(async () => ({ model, release }));
+    const layer = streamParking(
+        { type: 'robin', group, geometry, material, spots },
+        { acquire },
+        undefined,
+        gpu
+    );
+    const camera = new T.PerspectiveCamera(60, 1, 0.1, 10000);
+    function update(t, z = 0) {
+        camera.position.z = z;
+        camera.updateMatrixWorld();
+        const frustum = new T.Frustum().setFromProjectionMatrix(
+            new T.Matrix4().multiplyMatrices(
+                camera.projectionMatrix,
+                camera.matrixWorldInverse
+            )
+        );
+        layer.update(camera, frustum, 600, t);
+    }
+    return { group, acquire, release, layer, update };
+}
+
+it('keeps visible proxies until loaded, fades each stand separately and releases the parked exterior', async () => {
+    const { group, layer, acquire, release, update } = setup(true);
+    update(0, -800);
+    expect(acquire).not.toHaveBeenCalled();
+    update(1);
+    expect(group.children[0].count).toBe(3);
+    await layer.settle();
+    update(1.1);
+    const [far, near] = group.children;
+    expect(far.count).toBe(2);
+    expect(near.count).toBe(2);
+    const coverage = near.geometry.attributes.aircraftDetail;
+    expect(coverage.getX(0)).toBeGreaterThan(0);
+    expect(coverage.getX(0)).toBeLessThan(1);
+    expect(coverage.getX(0)).toBe(
+        far.geometry.attributes.aircraftDetail.getX(0)
+    );
+    expect(coverage.getX(1)).toBe(1);
+    const disposed = vi.spyOn(near.geometry, 'dispose');
+    update(3, -800);
+    update(7, -800);
+    expect(release).toHaveBeenCalledOnce();
+    expect(disposed).toHaveBeenCalledOnce();
+    expect(group.children).toEqual([far]);
+    update(9);
+    await layer.settle();
+    update(9.1);
+    expect(acquire).toHaveBeenCalledTimes(2);
+    expect(group.children[1]).not.toBe(near);
+    layer.dispose();
+    expect(release).toHaveBeenCalledTimes(2);
+});
+it('keeps a single visible mesh per stand on WebGL', async () => {
+    const { group, layer, update } = setup(false);
+    update(0);
+    await layer.settle();
+    update(0.1);
+    expect(group.children.reduce((sum, o) => sum + o.count, 0)).toBe(3);
+    layer.dispose();
+});

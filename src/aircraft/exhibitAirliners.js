@@ -107,8 +107,8 @@ const SPECS = {
         name: 'Dassault Falcon 6X'
     }
 };
-/** @param {keyof typeof SPECS} type */
-export function createExhibitAirliner(type) {
+/** @param {keyof typeof SPECS} type @param {string} [title] */
+export function createExhibitAirliner(type, title) {
     const s = SPECS[type],
         L = s.length,
         R = s.r,
@@ -326,7 +326,7 @@ export function createExhibitAirliner(type) {
                 'px sans-serif';
             ctx.fillStyle = '#163657';
             ctx.textAlign = 'center';
-            ctx.fillText(s.title, at(0.68), superjumbo ? 111 : 107);
+            ctx.fillText(title ?? s.title, at(0.68), superjumbo ? 111 : 107);
             if (mercure || falcon) {
                 ctx.fillStyle = mercure ? '#244878' : '#41536b';
                 ctx.fillRect(100, 148, 825, 8);

@@ -15,7 +15,7 @@ import { createRenderedHeight } from './groundDetail.js';
 /** @typedef {{x:number,z:number,yaw:number,apron:string,radius:number}} ParkingSpot */
 /** Deterministic fictional parking, constrained by the cached apron geometry.
  * @param {import('./geography.js').Geography} world @param {boolean} jet
- * @param {{radius?:number,limit?:number,perApron?:number,occupied?:ParkingSpot[],slope?:number,apronIds?:string[]}} [options]
+ * @param {{radius?:number,limit?:number,perApron?:number,occupied?:ParkingSpot[],slope?:number,spacing?:number,apronIds?:string[]}} [options]
  * @returns {ParkingSpot[]} */
 export function planAircraftParking(world, jet, options = {}) {
     const radius = options.radius ?? (jet ? 8.5 : 7);
@@ -88,12 +88,12 @@ export function planAircraftParking(world, jet, options = {}) {
         for (
             let v = minV + radius + 1;
             v <= maxV - radius - 1 && count < perApron;
-            v += radius * 2 + 5
+            v += options.spacing ?? radius * 2 + 5
         ) {
             for (
                 let u = minU + radius + 1;
                 u <= maxU - radius - 1 && count < perApron;
-                u += radius * 2 + 5
+                u += options.spacing ?? radius * 2 + 5
             ) {
                 const x = edge.a[0] + u * ux - v * uz,
                     z = edge.a[1] + u * uz + v * ux;
@@ -181,7 +181,8 @@ export function parkedGeometry(jet) {
             ? o.geometry.toNonIndexed()
             : o.geometry.clone();
         geometry.applyMatrix4(o.matrixWorld);
-        const bakedColors = typeof jet === 'boolean' && geometry.getAttribute('color');
+        const bakedColors =
+            typeof jet === 'boolean' && geometry.getAttribute('color');
         for (const name of Object.keys(geometry.attributes))
             if (!['position', 'normal'].includes(name))
                 geometry.deleteAttribute(name);
@@ -222,7 +223,11 @@ export function parkedGeometry(jet) {
     materials.forEach((m) => m.dispose());
     textures.forEach((t) => t.dispose());
     merged.computeBoundingBox();
-    merged.translate(0, -(merged.boundingBox?.min.y || 0) + (jet === false ? 0 : 0.06), 0);
+    merged.translate(
+        0,
+        -(merged.boundingBox?.min.y || 0) + (jet === false ? 0 : 0.06),
+        0
+    );
     return merged;
 }
 /** @param {import('./geography.js').Geography} world */
@@ -234,13 +239,21 @@ export function createParkedAircraft(world) {
             perApron: 8,
             apronIds: MEHRABAD_MILITARY_APRONS
         });
-        const civil = planAircraftParking(world, false, {
+        const stands = {
             radius: 24,
             limit: 6,
             perApron: 3,
             occupied: military,
             apronIds: MEHRABAD_CIVIL_APRONS
-        });
+        };
+        // A wide grid can miss an entire level portion of a narrow apron.
+        // Retry only empty lots, keeping all clearance and slope checks.
+        let civil = planAircraftParking(world, false, stands);
+        if (!civil.length)
+            civil = planAircraftParking(world, false, {
+                ...stands,
+                spacing: 5
+            });
         const fleets = [
             createFleet(world, military, 'f5'),
             createFleet(world, civil, 'airliner')
@@ -251,6 +264,7 @@ export function createParkedAircraft(world) {
         return {
             group,
             spots: [...military, ...civil],
+            batches: fleets.flatMap((f) => f.batches),
             /** @param {THREE.Vector3} position @param {string} quality */
             update(position, quality) {
                 fleets.forEach((fleet) => fleet.update(position, quality));
@@ -268,6 +282,7 @@ export function createParkedAircraft(world) {
         return {
             group,
             spots: [...show.spots, ...spots],
+            batches: fleet.batches,
             /** @param {THREE.Vector3} position @param {string} quality */
             update(position, quality) {
                 fleet.update(position, quality);
@@ -285,7 +300,9 @@ export function createParkedAircraft(world) {
 function createFleet(world, spots, jet) {
     const group = new THREE.Group();
     group.name = 'Parked aircraft · fictional apron scenery';
-    if (!spots.length) return { group, spots, update() {} };
+    /** @type {import('../aircraft/parkedDetail.js').ParkedBatch[]} */
+    const batches = [];
+    if (!spots.length) return { group, spots, batches, update() {} };
     const geometry = parkedGeometry(jet);
     const material = new THREE.MeshLambertMaterial({
         vertexColors: true,
@@ -299,7 +316,16 @@ function createFleet(world, spots, jet) {
         cell.push(p);
         cells.set(key, cell);
     }
+    const type = typeof jet === 'string' ? jet : jet ? 'mirage' : 'robin';
     const transform = new THREE.Object3D();
+    const [nose, main, track] = {
+        mirage: [3.3, -1.8, 1.2],
+        robin: [1.91, -0.16, 1.29],
+        f5: [3.46, -1.696, 1.905],
+        airliner: [12.39, -1.74, 2.38]
+    }[type];
+    const tilt = new THREE.Quaternion(),
+        slope = new THREE.Euler();
     for (const cell of cells.values()) {
         const mesh = new THREE.InstancedMesh(geometry, material, cell.length);
         mesh.name =
@@ -311,8 +337,35 @@ function createFleet(world, spots, jet) {
                     ? 'Parked Mirage 2000'
                     : 'Parked light aircraft';
         cell.forEach((p, i) => {
-            transform.position.set(p.x, height(p.x, p.z) + (jet === false ? 0.04 : 0.08), p.z);
+            // Fit to all three wheel contacts on the rendered pavement.
+            const c = Math.cos(p.yaw),
+                s = Math.sin(p.yaw);
+            const left = height(
+                p.x + main * c - track * s,
+                p.z - main * s - track * c
+            );
+            const right = height(
+                p.x + main * c + track * s,
+                p.z - main * s + track * c
+            );
+            const back = (left + right) / 2;
+            const grade =
+                (height(p.x + nose * c, p.z - nose * s) - back) / (nose - main);
+            transform.position.set(
+                p.x,
+                back - main * grade + 0.035 - (jet === false ? 0 : 0.06),
+                p.z
+            );
             transform.rotation.set(0, p.yaw, 0);
+            transform.quaternion.multiply(
+                tilt.setFromEuler(
+                    slope.set(
+                        Math.atan2(left - right, 2 * track),
+                        0,
+                        Math.atan(grade)
+                    )
+                )
+            );
             transform.updateMatrix();
             mesh.setMatrixAt(i, transform.matrix);
         });
@@ -322,11 +375,14 @@ function createFleet(world, spots, jet) {
         mesh.receiveShadow = true;
         group.add(mesh);
     }
+    batches.push({ group, type, geometry, material, spots });
     return {
         group,
         spots,
+        batches,
         /** @param {THREE.Vector3} position @param {string} quality */
         update(position, quality) {
+            if (group.userData.streaming) return;
             const range =
                 quality === 'low' ? 700 : quality === 'balanced' ? 1400 : 2500;
             for (const child of group.children) {

@@ -369,6 +369,18 @@ export async function startApp(mission, sceneryLoading, startup) {
         1300,
         scene.userData.quality !== 'low'
     );
+    const heat =
+        scene.userData.gpu && flame && settings.get('effects') !== 'off'
+            ? (await import('./effects/engineHeat.js')).engineHeat(
+                  scene,
+                  renderer,
+                  camera,
+                  flame,
+                  planeState,
+                  groundDetail.waterEffects.uniforms.waterTime
+              )
+            : null;
+    scene.userData.updateHeat = heat?.update;
     const reflection = scene.userData.gpu
         ? aircraftReflection(scene, renderer, camera, airplane, world)
         : null;
@@ -408,7 +420,8 @@ export async function startApp(mission, sceneryLoading, startup) {
             : null;
 
     if (!scene.userData.legacy) {
-        const { loadFleet, lightHangar } = await import('./aircraft/fleet.js');
+        const { loadFleet, lightHangar, aircraftLibrary } =
+            await import('./aircraft/fleet.js');
         /** @type {[string,import('three').Object3D[]][]} */
         const fleet = [
             [
@@ -422,11 +435,13 @@ export async function startApp(mission, sceneryLoading, startup) {
                 spec.icao === 'LFPB' ? 'alpha' : 'f5',
                 goldenCrown.jets.map(({ jet }) => jet)
             ]);
+        const smallTextures = compact || scene.userData.tier === 'standard';
+        const library = aircraftLibrary(smallTextures);
         await Promise.all([
             useModels &&
                 Promise.all([
                     import('./scenery/sceneAssets.js'),
-                    loadFleet(scene, fleet, compact)
+                    loadFleet(scene, fleet.slice(0, 1), smallTextures, library)
                 ]).then(([{ loadScenery }]) =>
                     loadScenery(
                         scene,
@@ -435,11 +450,18 @@ export async function startApp(mission, sceneryLoading, startup) {
                         spec.icao === 'OIII',
                         fleet,
                         spec,
-                        budget
+                        budget,
+                        {
+                            library,
+                            parking: parkedAircraft.batches,
+                            gear: {
+                                f5: goldenCrown?.jets[0].gear,
+                                mirage: airplane.userData.jetParts?.gear
+                            }
+                        }
                     )
                 ),
-            settings.get('lighting') !== 'original' &&
-                lightHangar(scene, compact)
+            settings.get('lighting') !== 'original' && lightHangar(scene, true)
         ]);
     }
     const clouds = addClouds(scene);
@@ -543,6 +565,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         airbase.userData.disposeDistricts?.();
         scene.userData.shadows?.contacts.map.dispose();
         airbase.userData.disposeDetail?.();
+        heat?.dispose();
         reflection?.dispose();
         groundDetail.dispose();
         groundTexture.dispose();
@@ -1354,6 +1377,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             focalPixels(camera, renderer.domElement)
         );
         impacts.render(camera, crashView.event);
+        await scene.userData.settleAircraft?.();
         interior.render(viewedState, keyboard, null);
         finishLoading();
         if (import.meta.env.DEV)

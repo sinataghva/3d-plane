@@ -1,3 +1,4 @@
+import { shoreReflection } from './shoreReflection.js';
 import * as THREE from 'three';
 
 // Draw only the aircraft from below into a small transparent texture. A
@@ -8,6 +9,7 @@ const REFLECTION_LAYER = 26;
  * @param {THREE.PerspectiveCamera} camera @param {THREE.Object3D} aircraft
  * @param {import('../scenery/geography.js').Geography} world */
 export function aircraftReflection(scene, renderer, camera, aircraft, world) {
+    const shore = shoreReflection(scene, renderer, camera, aircraft, world);
     const target = new THREE.WebGLRenderTarget(128, 128);
     const eye = new THREE.PerspectiveCamera(45, 1, 0.25, 1000);
     eye.layers.set(REFLECTION_LAYER);
@@ -20,6 +22,7 @@ export function aircraftReflection(scene, renderer, camera, aircraft, world) {
     const hit = new THREE.Vector3();
     const sky = scene.getObjectByName('World sky');
     const uniforms = {
+        shore: shore.uniforms,
         map: target.texture,
         projection: { value: view },
         strength: { value: 0 },
@@ -30,6 +33,7 @@ export function aircraftReflection(scene, renderer, camera, aircraft, world) {
     const direction = new THREE.Vector3(),
         priorDirection = new THREE.Vector3();
     function update() {
+        shore.update();
         uniforms.strength.value = 0;
         if (!aircraft.visible) return;
         aircraft.getWorldPosition(plane);
@@ -119,6 +123,7 @@ export function aircraftReflection(scene, renderer, camera, aircraft, world) {
         // Allocate the target before the first water material samples it.
         // Safari can otherwise retain the placeholder texture on later passes.
         prepare() {
+            shore.prepare();
             aircraft.getWorldPosition(plane);
             eye.position.copy(plane);
             eye.position.y -= 24;
@@ -131,6 +136,7 @@ export function aircraftReflection(scene, renderer, camera, aircraft, world) {
         dispose() {
             aircraft.traverse((o) => o.layers.disable(REFLECTION_LAYER));
             scene.remove(fill);
+            shore.dispose();
             target.dispose();
         }
     };
