@@ -1,3 +1,5 @@
+import { FACADE } from '../scenery/facadeFamily.js';
+import { buildingContacts } from './buildingContacts.js';
 import { ROAD_BLEND_START } from '../scenery/roadSurface.js';
 import { PAGE, EDGE, TEXELS, SLOTS, GUTTER } from '../scenery/landGrid.js';
 import {
@@ -9,6 +11,7 @@ import {
 import * as GPU from 'three/webgpu';
 import * as tsl from 'three/tsl';
 import {
+    DISTRICT_ARRIVAL_SECONDS,
     BUILDING_ARRIVAL_SECONDS,
     BUILDING_FADE_START
 } from '../scenery/regionDetail.js';
@@ -589,11 +592,11 @@ function buildings(mat, data) {
         .mul(oneMinus(smoothstep(0.22, 0.26, fac.y)))
         .mul(smoothstep(0.1, 0.17, fac.x))
         .mul(oneMinus(smoothstep(0.81, 0.88, fac.x)));
-    const balcony = sill
-        .mul(detail)
-        .mul(
-            N.fract(window.z.abs().mul(0.314)).greaterThan(0.65).select(1, 0.32)
-        );
+    const balcony = sill.mul(detail).mul(
+        N.fract(N.floor(window.z.abs().add(0.001)).mul(0.314))
+            .greaterThan(0.65)
+            .select(1, 0.32)
+    );
     const windowMix = data.districtPixels
         ? smoothstep(
               1.1,
@@ -616,15 +619,88 @@ function buildings(mat, data) {
         .mul(lit)
         .add(vec3(0.07, 0.105, 0.15).mul(normalWorld.z.abs()))
         .mul(glass);
+    const painted = facadePattern(
+        window,
+        N.materialColor.rgb,
+        mat.colorNode,
+        dist,
+        normalWorld.z.abs()
+    );
+    const family = N.fract(window.z.abs());
+    const active = family
+        .greaterThan(0.06)
+        .and(family.lessThan(0.87))
+        .and(window.z.abs().lessThan(1500));
+    const footprint = N.max(N.fwidth(window.x), N.fwidth(window.y)).mul(
+        0.65 / 3.2
+    );
+    const blend = oneMinus(smoothstep(250, 760, dist))
+        .mul(oneMinus(smoothstep(0.15, 0.295, footprint)))
+        .mul(active.select(1, 0));
+    const intensity = live(data.townNightIntensity);
+    const glint = vec3(0.041, 0.062, 0.083)
+        .mul(oneMinus(smoothstep(0.04, 1.35, intensity)))
+        .mul(painted.a.mul(10).min(1));
+    mat.colorNode = painted.rgb;
+    mat.emissiveNode = mat.emissiveNode
+        .mul(oneMinus(blend))
+        .add(vec3(1, 0.69, 0.35).mul(intensity).mul(painted.a.sub(0.1).max(0)))
+        .add(glint);
 }
+
+// Derivatives limit the window contrast as a pane approaches one pixel.
+// The integer part of buildingWindow.z still controls occupancy at distance.
+const facadePattern = N.wgslFn(`
+    fn fronts(w:vec3f, base:vec3f, original:vec3f, eye:f32, side:f32)->vec4f{
+     let seed=abs(w.z);
+     let family=round(fract(seed)*8.);
+     let rnd=fract(floor(seed)*.7531);
+     let brick = family == ${FACADE.brick}.;
+     let balcony = family == ${FACADE.bands}.;
+     let glass = family == ${FACADE.glass}.;
+     let stone = family == ${FACADE.stone}.;
+     let shed = family == ${FACADE.industrial}.;
+
+     let width=select(select(select(3.55,2.68,brick),4.3,balcony),select(2.28,5.1,shed),glass||shed);
+     let grid=w.xy/vec2f(width+(.32*rnd-.16),3.2);
+     let f=fract(grid);
+     let aa=clamp(fwidth(grid)*.65,vec2f(.003),vec2f(.3));
+     let edge=abs(f.x-.5);
+     let y=abs(f.y-select(.534,.74,shed));
+     let wide=select(select(select(.211,.27,brick),.384,balcony),.455,glass||shed);
+     let tall=select(select(.292,.359,balcony),select(.412,.103,shed),glass||shed);
+     let pane=(1.-smoothstep(wide-aa.x,wide+aa.x,edge))*(1.-smoothstep(tall-aa.y,tall+aa.y,y));
+     let line=(1.-smoothstep(.012,.029+aa.x,edge))*(1.-smoothstep(.04,.18,aa.x));
+     let band=1.-smoothstep(.015,.057+aa.y,abs(f.y-.103));
+     let column=1.-smoothstep(.032,.068+aa.x,.5-edge);
+     let shade=smoothstep(.04,.18,f.y)*(1.-smoothstep(.18,.32,f.y));
+     let occ=fract(dot(floor(grid),vec2f(.379,.737))+rnd);
+     let tone=select(select(vec3f(1.13,1.08,.96),vec3f(.99,.69,.52),brick),vec3f(.59,.71,.83),glass);
+     var wall=mix(base,vec3f(.59,.52,.45),.28)*tone*(.78+.34*rnd);
+     let seam=1.-smoothstep(.03,.085+aa.y*4.,abs(fract(w.y*4.)-.5));
+     if(brick){wall*=1.-.21*seam*(1.-smoothstep(.021,.076,aa.y));}
+     if(stone){wall=mix(wall,vec3f(.66,.62,.535),.58);wall*=1.-.28*column;}
+     if(balcony){wall*=1.-.55*shade;wall+=.165*band;}
+     if(shed){wall*=.88+.055*cos(w.x*18.)*(1.-smoothstep(.008,.045,aa.x));}
+
+     let glazing=mix(vec3f(.14,.20,.25),vec3f(.43,.51,.565),occ)*(.69+.31*side);
+     let shadeLine=1.-smoothstep(.012,.036+aa.y,abs(f.y-.71));
+     let frame=mix(vec3f(.29,.295,.27),vec3f(.068,.086,.091),rnd);
+     var color=mix(wall,mix(glazing,frame,max(line,.48*shadeLine)),pane);
+     if(balcony){color=mix(color,vec3f(.113,.14,.155),.75*(1.-smoothstep(.022,.048+aa.y,abs(f.y-.32))));}
+     let k=(1.-smoothstep(250.,760.,eye))*(1.-smoothstep(.15,.295,max(aa.x,aa.y)))*select(0.,1.,family>=1.&&family<=6.&&seed<1500.);
+     let glow=pane*(1.-line)*(1.-.6*shadeLine)*select(.0,.44+.5*occ,w.z>.5&&occ>.18);
+     return vec4f(mix(original,color,k),(glow+.10*pane)*k);
+     }
+`);
 
 /** Apply the same coverage ramp to the skyline, local streets and trim.
  * Detailed fronts and their distant footprints use complementary pixels.
  * @param {any} mat @param {any} data @param {any} geom */
-function regionFade(mat, data, geom) {
+function regionFade(mat, data, geom, eye = cameraPosition) {
     const range = live(data.regionDetailRange);
     const streamed = geom.attributes.buildingBorn && data.buildingClock;
-    const delta = cameraPosition.sub(positionWorld);
+    const delta = eye.sub(positionWorld);
     const distance = delta.length();
     let fade = oneMinus(
         smoothstep(range.mul(BUILDING_FADE_START), range, distance)
@@ -655,12 +731,14 @@ function regionFade(mat, data, geom) {
         const age = live(data.buildingClock).sub(
             attribute('buildingBorn', 'float')
         );
-        fade = far.mul(coverage).mul(smoothstep(0, 0.82, age));
+        fade = far
+            .mul(coverage)
+            .mul(smoothstep(0, DISTRICT_ARRIVAL_SECONDS, age));
         if (data.edgeFlag)
             fade = mix(
                 fade,
                 oneMinus(smoothstep(range.mul(31 / 60), range, distance)).mul(
-                    smoothstep(0, 0.82, age)
+                    smoothstep(0, DISTRICT_ARRIVAL_SECONDS, age)
                 ),
                 texture(
                     data.districtCells,
@@ -810,6 +888,11 @@ export function releaseEvictedDraws(renderer) {
 /** @param {any} renderer */
 export function installFlightNodes(renderer) {
     releaseEvictedDraws(renderer);
+    const contacts = buildingContacts();
+    const origin = uniform(contacts.origin);
+    const offset = uniform(new GPU.Vector3()),
+        eye = uniform(new GPU.Vector3());
+    const ramp = uniform(0.57);
     const cache = new WeakMap();
     const prepared = new WeakSet();
     // Adjacent street cells share the same pack-wide vertex attributes.
@@ -919,12 +1002,49 @@ export function installFlightNodes(renderer) {
                         )
                     );
                 }
-                if (data.fine || data.ground || data.rural) terrain(m, data);
+                if (data.fine || data.ground || data.rural) {
+                    terrain(m, data);
+                    const coord = positionWorld.xz
+                        .sub(origin)
+                        .div(contacts.map.image.width)
+                        .add(0.5);
+                    const contact = texture(contacts.map, coord).r;
+                    m.colorNode = m.colorNode.mul(
+                        oneMinus(contact.mul(contactFade()).mul(0.43))
+                    );
+                }
+                if (
+                    data.roadBlend?.ground ||
+                    (data.buildingClock && !data.blockRange)
+                ) {
+                    // Bias only upward-facing receivers. Silhouettes and geometry stay fixed.
+                    m.receivedShadowPositionNode = positionWorld.add(
+                        offset.mul(smoothstep(0.72, 0.96, normalWorld.y.abs()))
+                    );
+                }
                 if (
                     data.townNightIntensity &&
                     geometry.attributes.buildingWindow
-                )
+                ) {
                     buildings(m, data);
+                    if (data.buildingClock) {
+                        const base = oneMinus(
+                            smoothstep(
+                                -0.4,
+                                4.6,
+                                attribute('buildingWindow', 'vec3').y
+                            )
+                        );
+                        const wall = oneMinus(
+                            smoothstep(0.35, 0.68, normalWorld.y.abs())
+                        );
+                        m.colorNode = m.colorNode.mul(
+                            oneMinus(
+                                base.mul(wall).mul(contactFade()).mul(0.23)
+                            )
+                        );
+                    }
+                }
                 if (data.regionDetailRange) regionFade(m, data, geometry);
                 if (geometry.attributes.trafficFade)
                     m.opacityNode = attribute('trafficFade', 'float');
@@ -990,6 +1110,64 @@ export function installFlightNodes(renderer) {
         );
     };
     renderer.setRenderObjectFunction(draw);
+    return {
+        contacts,
+        /** @param {any} light @param {import('three').Camera} camera */
+        attach(light, camera) {
+            eye.value = camera.position;
+            light.shadow.filterNode = (/** @type {any} */ input) => {
+                // Fade the last PCF samples inside the light frustum on all six faces.
+                const d = input.shadowCoord.sub(0.5).abs().mul(2);
+                const edge = N.max(N.max(d.x, d.y), d.z.mul(1.75).sub(0.75));
+                return mix(
+                    N.PCFShadowFilter(input),
+                    1,
+                    smoothstep(ramp, 0.991, edge)
+                );
+            };
+        },
+        /** @param {import('three').Vector3} sun @param {number} texel @param {number} radius */
+        update(sun, texel, radius) {
+            ramp.value =
+                0.57 + 0.21 * (1 - GPU.MathUtils.smoothstep(texel, 0.32, 1.52));
+            const slope = Math.hypot(sun.x, sun.z) / sun.y;
+            const bias = Math.min(
+                3,
+                texel *
+                    Math.max(
+                        0.1,
+                        (radius + 0.68) * slope - 0.65 * Math.hypot(1, slope)
+                    )
+            );
+            offset.value.copy(sun).normalize().multiplyScalar(bias);
+        },
+        // Three uses the original material for shadow draws. Use the flight
+        // eye here so the light camera cannot choose another district LOD.
+        /** @param {import('three').Mesh} mesh @param {import('../scenery/geography.js').GeoFeature[]} features */
+        register(mesh, features) {
+            const material = /** @type {any} */ (mesh.material);
+            const data = material.userData;
+            if (!material.maskShadowNode) {
+                const branch = { maskNode: undefined };
+                regionFade(branch, data, mesh.geometry, eye);
+                material.maskShadowNode = branch.maskNode;
+                material.needsUpdate = true;
+            }
+            contacts.register(
+                mesh,
+                features,
+                data.districtPixels
+                    ? DISTRICT_ARRIVAL_SECONDS
+                    : BUILDING_ARRIVAL_SECONDS
+            );
+        }
+    };
+}
+
+function contactFade() {
+    return oneMinus(
+        smoothstep(165, 325, positionWorld.distance(cameraPosition))
+    );
 }
 
 /** @param {any} xz @param {any} data */

@@ -70,7 +70,7 @@ export async function flightBackend(beforeRestart = () => {}) {
                 throw Error('WebGPU adapter unavailable');
             }
             const { installFlightNodes } = await import('./flightNodes.js');
-            installFlightNodes(renderer);
+            const shadows = installFlightNodes(renderer);
             let restarting = false;
             const restart = () => {
                 if (restarting || !renderer.domElement.isConnected) return;
@@ -97,6 +97,7 @@ export async function flightBackend(beforeRestart = () => {}) {
                     /** @type {unknown} */ (renderer)
                 ),
                 gpu: true,
+                shadows,
                 legacy
             };
         } catch (e) {
@@ -107,6 +108,7 @@ export async function flightBackend(beforeRestart = () => {}) {
     return {
         renderer: new WebGLRenderer({ antialias: true }),
         gpu: false,
+        shadows: undefined,
         legacy
     };
 }

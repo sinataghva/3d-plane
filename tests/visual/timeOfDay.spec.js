@@ -6,7 +6,7 @@ for (const mission of ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
     }, info) => {
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
-        for (const mode of ['day', 'sunset', 'night']) {
+        for (const mode of ['day', 'afternoon', 'sunset', 'night']) {
             await page.goto(`/?mission=${mission}&visual=chase&time=${mode}`);
             await page.waitForFunction(
                 () => document.documentElement.dataset.visualReady === 'true'
@@ -26,12 +26,12 @@ test('time selection persists through reload in mobile settings', async ({
     await page.setViewportSize({ width: 852, height: 393 });
     await page.goto('/?mission=luxeuil');
     await page.locator('#settings-button').click();
-    await page.locator('#time-of-day').selectOption('night');
+    await page.locator('#time-of-day').selectOption('afternoon');
     await expect(page.locator('#settings-dialog')).toBeVisible();
     await page.screenshot({ path: info.outputPath('mobile-settings.png') });
     await page.reload();
     await page.locator('#settings-button').click();
-    await expect(page.locator('#time-of-day')).toHaveValue('night');
+    await expect(page.locator('#time-of-day')).toHaveValue('afternoon');
     await page.locator('#time-of-day').selectOption('day');
     await page.locator('#close-settings').click();
     await expect(page.locator('#settings-dialog')).not.toBeVisible();
@@ -77,7 +77,7 @@ test('haze stays constant at equal range in every region', async ({ page }) => {
         for (const region of ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
             const { fog, sky, setTime } = createAtmosphere(region);
             scene.fog = fog;
-            for (const mode of ['day', 'sunset', 'night']) {
+            for (const mode of ['day', 'afternoon', 'sunset', 'night']) {
                 setTime(mode);
                 results.push({
                     region,

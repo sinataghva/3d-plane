@@ -88,8 +88,10 @@ export function createAtmosphere(region) {
         /** @param {keyof typeof TIME_OF_DAY} mode */
         setTime(mode) {
             const light = TIME_OF_DAY[mode];
-            const air = haze?.[mode] ?? light;
+            const air = mode === 'afternoon' ? day : (haze?.[mode] ?? light);
             fog.color.setHex(air.horizon);
+            if (mode === 'afternoon')
+                fog.color.lerp(new THREE.Color(0xf4c799), 0.42);
             fog.density = air.density;
             uniforms.middle.value.setHex(light.middle);
             uniforms.zenith.value.setHex(light.zenith);

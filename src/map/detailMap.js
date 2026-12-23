@@ -336,7 +336,11 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
         ctx.fill('evenodd');
         return;
     }
-    ctx.lineCap = 'round';
+    // Match the distant terrain and the square ends of the runway mesh.
+    ctx.lineCap =
+        ground && f.kind === 'runway' && f.aeroway !== 'helipad'
+            ? 'butt'
+            : 'round';
     ctx.lineJoin = 'round';
     const major = ['motorway', 'trunk', 'primary'].includes(f.class || '');
     ctx.lineWidth = Math.max(

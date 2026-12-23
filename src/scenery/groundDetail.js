@@ -1,4 +1,6 @@
+import { createRunwayLights } from '../rendering/runwayLights.js';
 import {
+    ROAD_BLEND_START,
     roadKind,
     roadWidth,
     LOCAL_ROAD_ALBEDO,
@@ -11,6 +13,7 @@ import { indexRibbon, ribbonStrips } from './groundRibbons.js';
 export { roadRibbon } from './groundRibbons.js';
 import { isStructuredBridge } from './roadStructures.js';
 import {
+    distanceToLine,
     pavedAirfieldSurface,
     pavedAirfieldDefault
 } from './surfaceFeatures.js';
@@ -38,7 +41,7 @@ export const TEHRAN_LOW_ROADS = { radius: 1100, tiles: 12, fine: false };
 const TILE = 500;
 const CACHE_LIMIT = 80;
 /** @typedef {'road'|'path'|'asphalt'|'grass'|'taxiPaint'|'paint'|'wear'|`number${string}`|'ballast'|'rail'|'water'|'bank'} SurfaceKind */
-/** @typedef {{ax:number,az:number,bx:number,bz:number,width:number,kind:SurfaceKind,bridge?:number[],corners?:number[][]}} Strip */
+/** @typedef {{ax:number,az:number,bx:number,bz:number,width:number,kind:SurfaceKind,bridge?:number[],corners?:number[][],wear?:number[]}} Strip */
 /** @typedef {{x:number,z:number,y:number,strips:Strip[],junctions?:{x:number,z:number,radius:number}[],ribbons?:import('./groundRibbons.js').RibbonTile[],patches?:import('./scenerySurfaces.js').SurfacePatch[],priority:number}} Tile */
 /** Interpolate the same triangles as the rendered terrain mesh. */
 /** @param {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number,height:(x:number,z:number)=>number,terrainHeight?:(x:number,z:number)=>number}} world */
@@ -256,6 +259,26 @@ function numberTexture(number) {
     texture.anisotropy = 8;
     return texture;
 }
+// Surface, wear and paint all sample one continuous distance field. The
+// WebGPU flight nodes use roadBlend. WebGL measures the same distance in
+// view space, so neither backend depends on the center of the owning tile.
+/** @param {THREE.MeshStandardMaterial} material @param {{range:{value:number}}} blend */
+function airfieldFade(material, blend) {
+    material.userData.roadBlend = blend;
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.airfieldRange = blend.range;
+        shader.fragmentShader =
+            'uniform float airfieldRange;\n' +
+            shader.fragmentShader.replace(
+                '#include <opaque_fragment>',
+                'diffuseColor.a *= 1.0 - smoothstep(airfieldRange * ' +
+                    ROAD_BLEND_START +
+                    ', airfieldRange, length(vViewPosition));\n#include <opaque_fragment>'
+            );
+    };
+    material.customProgramCacheKey = () => 'airfield-distance-fade';
+}
+
 /** @param {import('./geography.js').Geography} world */
 export function createGroundDetail(world) {
     const group = new THREE.Group();
@@ -300,6 +323,7 @@ export function createGroundDetail(world) {
                 kind === 'path' ? 2 : kind === 'road' ? 1 : 0
             );
             tile.strips.push({
+                wear: kind === 'wear' ? [i / n, 1 / n] : undefined,
                 ax: x1,
                 az: z1,
                 bx: x2,
@@ -334,6 +358,34 @@ export function createGroundDetail(world) {
             });
         }
     }
+    // Query only nearby indexed ribbons when a fixture batch is built.
+    // The margin includes half a ribbon segment on either side of a tile.
+    const runwayLights = createRunwayLights(height, (lane, x, z) => {
+        for (
+            let i = Math.floor((x - 65) / TILE);
+            i <= Math.floor((x + 65) / TILE);
+            i++
+        )
+            for (
+                let j = Math.floor((z - 65) / TILE);
+                j <= Math.floor((z + 65) / TILE);
+                j++
+            )
+                for (const { ribbon } of index.get(i + ',' + j)?.ribbons ??
+                    []) {
+                    if (
+                        ribbon.points === lane.points ||
+                        ribbon.kind === 'taxiPaint'
+                    )
+                        continue;
+                    if (
+                        distanceToLine(x, z, ribbon.points) <
+                        ribbon.width / 2 + 1.4
+                    )
+                        return false;
+                }
+        return true;
+    });
     const azadi = azadiLayout(world);
     const azadiPaths = new Set(azadi?.paths || []);
     const azadiWater = new Set(azadi?.fountains || []);
@@ -444,6 +496,11 @@ export function createGroundDetail(world) {
             }
             continue;
         }
+        runwayLights.register({
+            points: f.points,
+            width,
+            paved: kind === 'asphalt'
+        });
         if (kind === 'asphalt') {
             for (let t = 160; t < length - 160; t += 60)
                 line(t, Math.min(t + 30, length - 160), 0, 0.9, 'paint');
@@ -460,23 +517,14 @@ export function createGroundDetail(world) {
                         'paint'
                     );
                 }
-            for (const side of [-1, 1])
-                for (let j = 0; j < 3; j++) {
-                    line(
-                        210 + j * 23,
-                        350 + j * 37,
-                        side * (3 + j * 0.7),
-                        0.35,
-                        'wear'
-                    );
-                    line(
-                        length - 350 - j * 37,
-                        length - 210 - j * 23,
-                        side * (3 + j * 0.7),
-                        0.35,
-                        'wear'
-                    );
-                }
+            // Leave room for the threshold, numbers and a clear midsection.
+            if (length > 430) {
+                const first = Math.min(150, length * 0.19),
+                    limit = Math.min(795, length * 0.46);
+                const span = Math.min(width * 0.65, 19);
+                line(first, limit, 0, span, 'wear');
+                line(length - first, length - limit, 0, span, 'wear');
+            }
             const bearing = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
             const ref = f.ref?.split('/');
             const forward = String(Math.round(bearing / 10) || 36).padStart(
@@ -581,8 +629,10 @@ export function createGroundDetail(world) {
     const numberMaps = new Map(
         [...numbers].map((label) => [label, numberTexture(label)])
     );
+    /** @type {THREE.CanvasTexture|undefined} */
+    let rubber;
     const textures = [ballast, grain, grass, coarse, ...numberMaps.values()];
-    /** @typedef {{group:THREE.Group,materials:THREE.MeshStandardMaterial[],alpha:number,last:number}} CachedTile */
+    /** @typedef {{group:THREE.Group,materials:THREE.MeshStandardMaterial[],alpha:number,airfieldAlpha?:number,last:number}} CachedTile */
     /** @type {Map<string,CachedTile>} */ const cache = new Map();
     const roadBlend = { range: { value: 0 } };
     let reach = 0;
@@ -666,6 +716,7 @@ export function createGroundDetail(world) {
     /** @param {Tile} tile */
     function build(tile) {
         const root = new THREE.Group();
+        let hasAirfield = false;
         const materials = [];
         /** @type {Map<SurfaceKind,{p:number[],uv:number[],water:number[]}>} */ const buckets =
             new Map();
@@ -703,7 +754,22 @@ export function createGroundDetail(world) {
                         (overlay ? 0.08 : strip.kind === 'path' ? 0.025 : 0.04),
                     z
                 );
-                if (strip.kind.startsWith('number')) {
+                if (strip.wear) {
+                    // Retain one UV span across all clipped strips, in landing direction.
+                    const [from, step] = strip.wear;
+                    bucket.uv.push(
+                        0.5 +
+                            ((x - strip.ax) * (-dz / len) +
+                                (z - strip.az) * (dx / len)) /
+                                strip.width,
+                        1 -
+                            (from +
+                                (step *
+                                    ((x - strip.ax) * dx +
+                                        (z - strip.az) * dz)) /
+                                    (len * len))
+                    );
+                } else if (strip.kind.startsWith('number')) {
                     bucket.uv.push(
                         0.5 -
                             ((x - strip.ax) * (-dz / len) +
@@ -820,7 +886,7 @@ export function createGroundDetail(world) {
                                   : paint
                                     ? 0xf0edce
                                     : wear
-                                      ? 0x33363a
+                                      ? 0x16171b
                                       : kind === 'grass'
                                         ? 0x94ab70
                                         : kind === 'road'
@@ -840,9 +906,11 @@ export function createGroundDetail(world) {
                 polygonOffsetFactor:
                     kind === 'water' || kind === 'bank'
                         ? 0
-                        : paint || wear
-                          ? -3
-                          : -2,
+                        : wear
+                          ? -2.5
+                          : paint
+                            ? -3
+                            : -2,
                 polygonOffsetUnits: -2
             });
             if (kind === 'road' && world.data.airfield?.includes('OIII')) {
@@ -862,8 +930,13 @@ export function createGroundDetail(world) {
             }
             if (kind === 'water') waterEffects.attach(material);
             if (kind === 'road') material.userData.roadBlend = roadBlend;
+            if (kind === 'asphalt' || paint || wear) {
+                hasAirfield = true;
+                airfieldFade(material, roadBlend);
+            }
             material.userData.kind = kind;
-            material.userData.maximum = wear ? 0.23 : 1;
+            material.userData.maximum = wear ? 0.79 : 1;
+            if (wear) material.map = rubber ??= rubberTexture();
             if (kind.startsWith('number'))
                 material.map = numberMaps.get(kind.slice(6)) || null;
             materials.push(material);
@@ -876,17 +949,26 @@ export function createGroundDetail(world) {
                     ? -4
                     : kind === 'water'
                       ? -3
-                      : kind === 'rail' || paint || wear
-                        ? -1
-                        : -2;
+                      : paint
+                        ? -0.5
+                        : kind === 'rail' || wear
+                          ? -1
+                          : -2;
             root.add(mesh);
         }
         group.add(root);
-        return { group: root, materials, alpha: 0, last: clock };
+        return {
+            group: root,
+            materials,
+            alpha: 0,
+            airfieldAlpha: hasAirfield ? 0 : undefined,
+            last: clock
+        };
     }
     return {
         group,
         waterEffects,
+        runwayLights,
         /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} delta @param {number} [animationDelta] @param {number} [scale] @param {{x:number,z:number}} [velocity] */
         update(
             position,
@@ -1058,7 +1140,17 @@ export function createGroundDetail(world) {
                     target,
                     1 - Math.exp(-delta * 6)
                 );
-                tile.group.visible = tile.alpha > 0.005;
+                // Loading and eviction can fade in time. Using the tile's
+                // distance-based alpha as well would reintroduce 500 m seams.
+                if (tile.airfieldAlpha !== undefined)
+                    tile.airfieldAlpha = THREE.MathUtils.damp(
+                        tile.airfieldAlpha,
+                        target > 0 ? 1 : 0,
+                        6,
+                        delta
+                    );
+                tile.group.visible =
+                    tile.alpha > 0.005 || (tile.airfieldAlpha ?? 0) > 0.005;
                 if (distance !== undefined) tile.last = clock;
                 for (const material of tile.materials) {
                     const kind = material.userData.kind;
@@ -1102,8 +1194,10 @@ export function createGroundDetail(world) {
                         }
                     }
                     const arrival = material.userData.roadArrival;
+                    const airfield =
+                        material.userData.roadBlend && kind !== 'road';
                     material.opacity =
-                        tile.alpha *
+                        (airfield ? (tile.airfieldAlpha ?? 0) : tile.alpha) *
                         material.userData.maximum *
                         (arrival === undefined
                             ? 1
@@ -1116,14 +1210,12 @@ export function createGroundDetail(world) {
                     // grazing angle, biased pavement depth can hide the paint
                     // drawn immediately afterwards. Keep testing the terrain,
                     // aircraft and structures, but never write asphalt depth.
-                    material.depthWrite =
-                        kind !== 'asphalt' && material.opacity > 0.995;
-                    if (kind === 'wear' && !settings.fine) material.opacity = 0;
+                    material.depthWrite = !airfield && material.opacity > 0.995;
                 }
             }
             lastQuality = quality;
             const unused = [...cache]
-                .filter(([key, t]) => !distances.has(key) && t.alpha < 0.005)
+                .filter(([key, t]) => !distances.has(key) && !t.group.visible)
                 .sort((a, b) => a[1].last - b[1].last);
             for (const [key, tile] of unused)
                 if (cache.size > CACHE_LIMIT || clock - tile.last > 15) {
@@ -1153,9 +1245,63 @@ export function createGroundDetail(world) {
             for (const tile of cache.values()) disposeTile(tile);
             cache.clear();
             textures.forEach((t) => t.dispose());
+            rubber?.dispose();
             waterEffects.dispose();
+            runwayLights.dispose();
             streets?.dispose();
             index.clear();
         }
     };
+}
+
+// Shared paired tracks, generated once on entry to a paved touchdown zone.
+function rubberTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 1024;
+    const g = c.getContext('2d');
+    if (!g) throw new Error('No runway texture context');
+    let seed = 8734;
+    const rand = () =>
+        (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 330; i++) {
+        const y = 20 + rand() ** 1.25 * 600,
+            end = Math.min(1017, y + rand() ** 1.3 * 390 + 32);
+        const center = 128 + (rand() + rand() - 1) * 49,
+            space = 26 + rand() * 39,
+            drift = (rand() - 0.5) * 8;
+        for (const sign of [-1, 1]) {
+            const x = center + sign * space;
+            if (x < 8 || x > 248) continue;
+            const a = g.createLinearGradient(0, y, 0, end);
+            const density = (0.025 + 0.14 * rand() ** 2) * (1 - y / 930);
+            for (const [t, f] of [
+                [0, 0],
+                [0.045, 0.95],
+                [0.22, 1],
+                [0.51, 0.61],
+                [1, 0]
+            ])
+                a.addColorStop(t, 'rgba(255,255,255,' + density * f + ')');
+            g.fillStyle = a;
+            g.save();
+            g.translate(x, 0);
+            g.transform(
+                1,
+                0,
+                drift / (end - y),
+                1,
+                (-drift * y) / (end - y),
+                0
+            );
+            const w = 2 + rand() * 4;
+            g.fillRect(0, y, w, end - y);
+            g.fillRect(w + 1, y, w * 0.55, end - y);
+            g.restore();
+        }
+    }
+    const m = new THREE.CanvasTexture(c);
+    m.anisotropy = 4;
+    m.name = 'Touchdown deposits';
+    return m;
 }

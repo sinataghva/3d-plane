@@ -39,17 +39,27 @@ test('Tehran bridge geometry remains bounded and vehicles use elevated and lower
     expect(stats.structureTriangles).toBeLessThanOrEqual(200000);
     expect(stats.structureBytes).toBeLessThan(20 * 1024 * 1024);
     expect(stats.structureResidentTiles).toBeLessThanOrEqual(64);
-    await page.waitForTimeout(1600);
-    const populations = await page.evaluate(() => {
-        const t = window.structureTest;
-        const cars = t.roadTraffic.snapshot();
-        return cars.map((c) => ({
-            ...c,
-            aboveGround: c.roadY - t.roadStructures.data.height(c.x, c.z)
-        }));
-    });
-    expect(populations.some((c) => c.aboveGround > 5)).toBe(true);
-    expect(populations.some((c) => Math.abs(c.aboveGround) < 0.2)).toBe(true);
+    // The camera jump requests a new traffic pack. Verify both levels
+    // in the same frame once it arrives, including on a cold cache.
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() => {
+                    const t = window.structureTest;
+                    const heights = t.roadTraffic
+                        .snapshot()
+                        .map(
+                            (c) =>
+                                c.roadY - t.roadStructures.data.height(c.x, c.z)
+                        );
+                    return {
+                        elevated: heights.some((h) => h > 5),
+                        surface: heights.some((h) => Math.abs(h) < 0.2)
+                    };
+                }),
+            { timeout: 10000 }
+        )
+        .toEqual({ elevated: true, surface: true });
     await page.screenshot({ path: info.outputPath('sadr-traffic.png') });
     expect(errors).toEqual([]);
 });

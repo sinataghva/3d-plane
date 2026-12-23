@@ -118,7 +118,12 @@ export function createGeographicCanvas(
                 ctx.closePath();
             }
             if (f.line) {
-                ctx.lineCap = 'round';
+                // Ground ribbons stop at the thresholds. A round cap would
+                // expose a half-disc of baked asphalt beyond each end.
+                ctx.lineCap =
+                    !map && kind === 'runway' && f.aeroway !== 'helipad'
+                        ? 'butt'
+                        : 'round';
                 ctx.lineJoin = 'round';
                 ctx.lineWidth = Math.max(
                     map ? 1 : 0.6,

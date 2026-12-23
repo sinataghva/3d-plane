@@ -184,7 +184,8 @@ function rig(model, tier) {
                     );
             }
             const now = performance.now();
-            for (const draw of refresh) draw(s, picture, now, time !== 'day');
+            for (const draw of refresh)
+                draw(s, picture, now, time === 'sunset' || time === 'night');
         }
     };
 }

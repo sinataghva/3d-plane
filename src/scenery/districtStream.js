@@ -11,8 +11,9 @@ import { addRegionDistanceFade } from './regionDetail.js';
 
 // Publish whole 500 m batches, keeping the previous mesh while its
 // replacement is built. Preload windows before a storey covers a pixel.
-/** @param {Map<string,Features>} tiles @param {(features:Features,deadline:number)=>THREE.Mesh|undefined} full @param {THREE.MeshLambertMaterial} skin @param {import('./geography.js').Geography} world @param {THREE.Group} root */
-export function districtStream(tiles, full, skin, world, root) {
+/** @param {Map<string,Features>} tiles @param {(features:Features,deadline:number)=>THREE.Mesh|undefined} full @param {THREE.MeshLambertMaterial} skin @param {import('./geography.js').Geography} world @param {THREE.Group} root
+ * @param {ReturnType<typeof import('../rendering/flightNodes.js').installFlightNodes>} [shadows] */
+export function districtStream(tiles, full, skin, world, root, shadows) {
     const group = new THREE.Group();
     /** @type {Map<string,THREE.Mesh>} */
     const meshes = new Map();
@@ -244,6 +245,7 @@ export function districtStream(tiles, full, skin, world, root) {
             m.userData.districtId = id;
             m.userData.districtBorn = born;
             m.geometry.attributes.buildingBorn.array.fill(born);
+            shadows?.register(m, list);
             meshes.set(id, m);
             group.add(m);
         }

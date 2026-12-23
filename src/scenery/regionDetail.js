@@ -9,6 +9,7 @@ export const REGIONAL_BUILDING_RANGES = Object.freeze({
 // Keep both backends on the same arrival curve. At 200 m/s this
 // leaves over two seconds to resolve local facades on High.
 export const BUILDING_FADE_START = 0.58;
+export const DISTRICT_ARRIVAL_SECONDS = 0.82;
 export const BUILDING_ARRIVAL_SECONDS = 1.6;
 
 /** @param {import('three').MeshLambertMaterial} material

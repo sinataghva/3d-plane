@@ -10,13 +10,18 @@ test.each(['saint-cyr', 'luxeuil', 'tehran', 'paris'])(
     (region) => {
         const { fog, sky, setTime } = createAtmosphere(region);
         const colors = new Set();
-        for (const mode of /** @type {const} */ (['day', 'sunset', 'night'])) {
+        for (const mode of /** @type {const} */ ([
+            'day',
+            'afternoon',
+            'sunset',
+            'night'
+        ])) {
             setTime(mode);
             expect(fog.color).toBe(sky.material.uniforms.horizon.value);
             colors.add(fog.color.getHex());
             expect(fog.density).toBeGreaterThan(0);
         }
-        expect(colors.size).toBe(3);
+        expect(colors.size).toBe(4);
         setTime('day');
         if (region === 'tehran')
             expect(fog.color.r).toBeGreaterThan(fog.color.b);

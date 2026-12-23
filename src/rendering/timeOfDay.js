@@ -1,5 +1,3 @@
-import * as THREE from 'three';
-
 export const TIME_OF_DAY = {
     day: {
         horizon: 0xa9bfd2,
@@ -14,6 +12,20 @@ export const TIME_OF_DAY = {
         exposure: 1.08,
         offset: [70, 110, -80],
         clouds: 0xffffff
+    },
+    afternoon: {
+        horizon: 0xc6bdb2,
+        middle: 0xa6b7cd,
+        zenith: 0x5c82b6,
+        density: 0.000165,
+        skyLight: 0xceddf7,
+        groundLight: 0x967965,
+        ambient: 0.93,
+        sun: 0xffcf97,
+        intensity: 2.65,
+        exposure: 1.016,
+        offset: [-88, 47, 38],
+        clouds: 0xffeed9
     },
     sunset: {
         horizon: 0xc18f80,
@@ -44,67 +56,9 @@ export const TIME_OF_DAY = {
         clouds: 0x435779
     }
 };
-/** @param {unknown} value @returns {'day'|'sunset'|'night'} */
+/** @param {unknown} value @returns {keyof typeof TIME_OF_DAY} */
 export function timeOfDay(value) {
-    return value === 'sunset' || value === 'night' ? value : 'day';
-}
-
-/** Decorative night aids follow mapped runway geometry, not surveyed lighting plans.
- * @param {import('../scenery/geography.js').Geography} world */
-export function createRunwayLights(world) {
-    const positions = [],
-        colors = [];
-    const white = new THREE.Color(0xffedbe),
-        green = new THREE.Color(0x64ff98);
-    for (const runway of world.runways) {
-        const a = runway.points[0],
-            b = runway.points[runway.points.length - 1];
-        const dx = b[0] - a[0],
-            dz = b[1] - a[1],
-            length = Math.hypot(dx, dz);
-        if (length < 1) continue;
-        const width = (runway.width || 40) / 2 + 1;
-        const count = Math.ceil(length / 60);
-        for (let i = 0; i <= count; i++)
-            for (const side of [-1, 1]) {
-                const x =
-                    a[0] + (dx * i) / count - (dz / length) * width * side;
-                const z =
-                    a[1] + (dz * i) / count + (dx / length) * width * side;
-                positions.push(x, world.height(x, z) + 0.7, z);
-                colors.push(white.r, white.g, white.b);
-            }
-        for (const end of [a, b])
-            for (let i = -2; i <= 2; i++) {
-                const x = end[0] - ((dz / length) * width * i) / 2,
-                    z = end[1] + ((dx / length) * width * i) / 2;
-                positions.push(x, world.height(x, z) + 0.7, z);
-                colors.push(green.r, green.g, green.b);
-            }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(positions, 3)
-    );
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const material = new THREE.PointsMaterial({
-        vertexColors: true,
-        size: 4,
-        sizeAttenuation: false,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false
-    });
-    material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <clipping_planes_fragment>',
-            `#include <clipping_planes_fragment>
-        if (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;`
-        );
-    };
-    const lights = new THREE.Points(geometry, material);
-    lights.name = 'Decorative runway night lights';
-    lights.visible = false;
-    return lights;
+    return value === 'afternoon' || value === 'sunset' || value === 'night'
+        ? value
+        : 'day';
 }

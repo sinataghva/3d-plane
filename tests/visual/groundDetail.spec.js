@@ -142,3 +142,86 @@ test('detail cache stays capped across travel, fades at altitude, and disposes',
     expect(result.atAltitude.groundDetailVisible).toBe(0);
     expect(result.disposed.groundDetailTiles).toBe(0);
 });
+
+test('baked runway ends match the mesh and adjacent tiles share a continuous fade', async ({
+    page
+}) => {
+    await page.goto('/3d-plane/?mission=luxeuil&automation=1');
+    const result = await page.evaluate(async () => {
+        const { createGeographicCanvas } =
+            await import('/3d-plane/src/map/cartography.js');
+        const { paintFeature, detailRegion } =
+            await import('/3d-plane/src/map/detailMap.js');
+        const { createGroundDetail } =
+            await import('/3d-plane/src/scenery/groundDetail.js');
+        const runway = {
+            id: 'test',
+            kind: 'runway',
+            line: true,
+            surface: 'asphalt',
+            width: 40,
+            points: [
+                [100, 250],
+                [1900, 250]
+            ],
+            holes: []
+        };
+        const world = {
+            minX: 0,
+            minZ: 0,
+            width: 2000,
+            depth: 500,
+            height: () => 0,
+            terrainSegments: 16,
+            data: { airfield: 'LFSX', features: [runway] }
+        };
+        const canvas = () => document.createElement('canvas');
+        const base = createGeographicCanvas(
+            world,
+            world.width,
+            false,
+            canvas()
+        );
+        const fine = canvas();
+        fine.width = world.width + 4;
+        fine.height = world.depth + 4;
+        paintFeature(
+            fine.getContext('2d'),
+            runway,
+            1,
+            0,
+            0,
+            detailRegion(world)
+        );
+        // Sample off the centreline, just inside and outside each threshold.
+        function ends(surface, offset) {
+            const ctx = surface.getContext('2d');
+            const pixel = (x) =>
+                ctx.getImageData(x + offset, 257 + offset, 1, 1).data.join();
+            return [90, 110, 1890, 1910].map((x) => pixel(x) === pixel(20));
+        }
+        const detail = createGroundDetail(world);
+        // From x=200 the third tile is already in the balanced LOD fade.
+        for (let i = 0; i < 35; i++)
+            detail.update({ x: 200, y: 15, z: 250 }, 'balanced', 0.1);
+        const layers = [];
+        detail.group.traverseVisible((o) => {
+            if (o.material) layers.push(o.material);
+        });
+        const pavement = layers.filter((m) => m.userData.kind === 'asphalt');
+        const blend = pavement[0]?.userData.roadBlend;
+        const shared =
+            !!blend &&
+            layers.every(
+                (m) => m.userData.roadBlend === blend && !m.depthWrite
+            );
+        const opacity = pavement.map((m) => m.opacity);
+        detail.dispose();
+        return { base: ends(base, 0), fine: ends(fine, 2), shared, opacity };
+    });
+    expect(result.base).toEqual([true, false, false, true]);
+    expect(result.fine).toEqual(result.base);
+    expect(result.opacity.length).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...result.opacity)).toBeGreaterThan(0.99);
+    expect(result.shared).toBe(true);
+});

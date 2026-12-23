@@ -80,13 +80,13 @@ export async function createScene({ container, region, groundHeight }) {
     );
     camera.position.set(10, 5, -120);
 
-    const { renderer, gpu, legacy } = await flightBackend(() => {
+    const { renderer, gpu, legacy, shadows } = await flightBackend(() => {
         scene.userData.beforeRestart?.();
     });
     const originalLight =
         legacy ||
         new URLSearchParams(location.search).get('lighting') === 'original';
-    Object.assign(scene.userData, { gpu, legacy });
+    Object.assign(scene.userData, { gpu, legacy, shadows });
     renderer.domElement.dataset.backend = gpu ? 'webgpu' : 'webgl2';
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -106,6 +106,10 @@ export async function createScene({ container, region, groundHeight }) {
             : null;
     scene.userData.draw = () => {
         scene.userData.prepareDetails?.();
+        scene.userData.runwayLights?.update(
+            camera.position,
+            scene.userData.timeOfDay
+        );
         scene.userData.updateReflection?.();
         if (fx && scene.userData.tier !== 'standard') fx.render();
         else renderer.render(scene, camera);
@@ -134,6 +138,7 @@ export async function createScene({ container, region, groundHeight }) {
     directionalLight.shadow.camera.top = 140;
     directionalLight.shadow.camera.bottom = -140;
     scene.add(directionalLight, directionalLight.target);
+    shadows?.attach(directionalLight, camera);
     const sunOffset = new THREE.Vector3(70, 110, -80);
     const sunDirection = new THREE.Vector3();
     scene.userData.followSun = (
@@ -155,6 +160,7 @@ export async function createScene({ container, region, groundHeight }) {
         const anchor = directionalLight.target.position.copy(position);
         const texel = (2 * radius) / shadow.mapSize.width;
         shadow.radius = shadowSoftness(altitude, texel);
+        shadows?.update(sunOffset, texel, shadow.radius);
         shadow.intensity =
             1 - 0.26 * THREE.MathUtils.smoothstep(altitude, 4, 180);
         if (!originalLight) {
@@ -171,6 +177,8 @@ export async function createScene({ container, region, groundHeight }) {
     scene.userData.setTimeOfDay = (/** @type {unknown} */ value) => {
         const mode = timeOfDay(value),
             preset = TIME_OF_DAY[mode];
+        const afternoon = mode === 'afternoon';
+        const daylight = mode === 'day' || afternoon;
         atmosphere.setTime(mode);
         hemisphereLight.color.setHex(preset.skyLight);
         hemisphereLight.groundColor.setHex(preset.groundLight);
@@ -187,21 +195,33 @@ export async function createScene({ container, region, groundHeight }) {
             )
             .normalize()
             .multiplyScalar(10000);
+        if (afternoon)
+            sunDirection.copy(sunOffset).normalize().multiplyScalar(10000);
         sunSprite.position.copy(camera.position).add(sunDirection);
-        sunSprite.material.color.setHex(mode === 'day' ? 0xffffff : preset.sun);
+        sunSprite.material.color.setHex(
+            afternoon ? 0xffefcf : mode === 'day' ? 0xffffff : preset.sun
+        );
         renderer.toneMappingExposure = preset.exposure;
         if (!originalLight) {
             const day = mode === 'day';
-            scene.environmentIntensity = day
-                ? 0.76
-                : mode === 'sunset'
-                  ? 0.39
-                  : 0.085;
-            scene.environmentRotation.y = day ? -0.6 : 1.55;
-            hemisphereLight.intensity = day
-                ? 1.02
-                : preset.ambient * (mode === 'sunset' ? 0.88 : 0.93);
-            directionalLight.intensity = day ? 3.06 : preset.intensity * 1.18;
+            scene.environmentIntensity = afternoon
+                ? 0.62
+                : day
+                  ? 0.76
+                  : mode === 'sunset'
+                    ? 0.39
+                    : 0.085;
+            scene.environmentRotation.y = daylight ? -0.6 : 1.55;
+            hemisphereLight.intensity = afternoon
+                ? preset.ambient
+                : day
+                  ? 1.02
+                  : preset.ambient * (mode === 'sunset' ? 0.88 : 0.93);
+            directionalLight.intensity = afternoon
+                ? preset.intensity
+                : day
+                  ? 3.06
+                  : preset.intensity * 1.18;
             if (day) {
                 directionalLight.color.setHex(0xffe6c6);
                 sunOffset.set(-58, 90, 54);
@@ -216,17 +236,18 @@ export async function createScene({ container, region, groundHeight }) {
                 !Array.isArray(object.material) &&
                 object.material.userData.townNightIntensity
             )
-                object.material.userData.townNightIntensity.value =
-                    mode === 'day' ? 0 : mode === 'sunset' ? 0.65 : 1.4;
-            if (object.name === 'Decorative runway night lights')
-                object.visible = mode !== 'day';
+                object.material.userData.townNightIntensity.value = daylight
+                    ? 0
+                    : mode === 'sunset'
+                      ? 0.65
+                      : 1.4;
             if (
                 object.name === 'Alborz with snow-capped Damavand' &&
                 object instanceof THREE.Mesh &&
                 object.material instanceof THREE.MeshBasicMaterial
             )
                 object.material.color.setHex(
-                    mode === 'day'
+                    daylight
                         ? 0xffffff
                         : mode === 'sunset'
                           ? 0xe9b9aa

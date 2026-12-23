@@ -20,7 +20,6 @@ import { createPhotoMode } from './ui/photoMode.js';
 import { createCameraShortcut } from './ui/cameraShortcut.js';
 
 import { updateFlightGuide } from './ui/flightGuide.js';
-import { createRunwayLights } from './rendering/timeOfDay.js';
 import { createFpsCounter } from './ui/fps.js';
 import { createServiceVehicles } from './scenery/serviceVehicles.js';
 import { createAtlasDisplay } from './display/atlasDisplay.js';
@@ -314,7 +313,8 @@ export async function startApp(mission, sceneryLoading, startup) {
         rural,
         scene.userData.gpu,
         budget,
-        useModels ? spec.mapped : undefined
+        useModels ? spec.mapped : undefined,
+        scene.userData.shadows
     );
     if (sceneryLoading) await sceneryLoading.paint();
     roadStructures.attachTerrain(
@@ -443,7 +443,8 @@ export async function startApp(mission, sceneryLoading, startup) {
         ]);
     }
     const clouds = addClouds(scene);
-    scene.add(createRunwayLights(world));
+    scene.userData.runwayLights = groundDetail.runwayLights;
+    scene.add(groundDetail.runwayLights.group);
     scene.userData.setTimeOfDay(scene.userData.timeOfDay);
     if (restoreRandom) {
         restoreRandom();
@@ -540,6 +541,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         roadTraffic.dispose();
         roadStructures.dispose();
         airbase.userData.disposeDistricts?.();
+        scene.userData.shadows?.contacts.map.dispose();
         airbase.userData.disposeDetail?.();
         reflection?.dispose();
         groundDetail.dispose();

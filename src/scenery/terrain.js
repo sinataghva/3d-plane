@@ -1,3 +1,4 @@
+import { facadeStyle } from './facadeFamily.js';
 import { DISTRICT } from './spatial.js';
 import { unpackBuilding } from './compactBuilding.js';
 import { sportsMeshes } from './sports.js';
@@ -72,6 +73,7 @@ import { createTehranLandmarks } from './tehranLandmarks.js';
  * @param {boolean} [compact] @param {boolean} [defer]
  * @param {Awaited<ReturnType<typeof import('./ruralDetail.js').ruralDetail>>} [rural]
  * @param {Record<string,string>} [mapped]
+ * @param {ReturnType<typeof import('../rendering/flightNodes.js').installFlightNodes>} [shadows]
  * @param {boolean} [gpu] @param {import('./sceneryBudget.js').Budget} [budget] */
 export function createTerrain(
     world,
@@ -81,7 +83,8 @@ export function createTerrain(
     rural = undefined,
     gpu = false,
     budget,
-    mapped
+    mapped,
+    shadows
 ) {
     const group = new THREE.Group();
     group.name =
@@ -367,6 +370,16 @@ export function createTerrain(
                 ].includes(style?.type || f.buildingType || ''))
                 ? unlitFacadeSeed(f.id)
                 : 0);
+        const windowSeed =
+            gpu && !f.palace && !stadiumBoundary && !f.aeroway
+                ? facadeStyle(
+                      f.id,
+                      style?.type || f.buildingType || '',
+                      f.height || 8,
+                      area,
+                      facadeSeed
+                  )
+                : facadeSeed;
         const base = buildingBase(f, world),
             top = base + (f.height || 8) - (mansard?.rise ?? ridge?.rise ?? 0);
         // Fittings belong to the finished mesh. An interrupted or evicted
@@ -461,7 +474,7 @@ export function createTerrain(
                     ) - 1;
                 const lengthForWindows = Math.hypot(b[0] - a[0], b[1] - a[1]);
                 const seed =
-                    lengthForWindows >= 4 && top - base >= 3 ? facadeSeed : 0;
+                    lengthForWindows >= 4 && top - base >= 3 ? windowSeed : 0;
                 const uvBottom = bottom - base,
                     uvTop = Math.max(1, Math.floor((top - base) / 3.2)) * 3.2;
                 tri(
@@ -728,6 +741,7 @@ export function createTerrain(
                     'buildingBorn',
                     new THREE.BufferAttribute(born, 1)
                 );
+                if (!streamedDistricts) shadows?.register(mesh, features);
                 return mesh;
             };
         }
@@ -738,7 +752,8 @@ export function createTerrain(
                       builder(regionalSkin),
                       regionalSkin,
                       world,
-                      group
+                      group,
+                      shadows
                   )
                 : null;
         if (districts) group.userData.disposeDistricts = districts.dispose;
@@ -814,6 +829,11 @@ export function createTerrain(
                         );
                 regionalSkin.userData.buildingClock.value = now;
                 loadArea(position, quality, range);
+                if (
+                    shadows &&
+                    position.y - world.height(position.x, position.z) < 360
+                )
+                    shadows.contacts.update(position, now, stream.group);
             };
         } else {
             const localSkin = streamedMaterial();
@@ -867,6 +887,16 @@ export function createTerrain(
                     regionalSkin.userData.regionDetailRange.value
                 );
                 local.update(position, range, pixels);
+                if (
+                    shadows &&
+                    position.y - world.height(position.x, position.z) < 360
+                )
+                    shadows.contacts.update(
+                        position,
+                        now,
+                        stream.group,
+                        local.group
+                    );
                 roofDetails?.update(position, quality, now);
                 landmarks.userData.updateArchitecture(position, quality);
                 world.quays?.bridges.update(position, quality);

@@ -88,7 +88,7 @@ Open **Flight deck → Systems → Graphics**. Auto starts conservatively on tou
 | High | 1.5×, 4.2 MP | 2,048 px | 1.95 km | Ambient occlusion, bloom, edge smoothing and a subtle vignette |
 | Ultra | 2×, 8.3 MP | 4,096 px on WebGPU, 2,048 px on WebGL 2 | 1.95 km | Higher-resolution occlusion with twice the samples |
 
-The game tries WebGPU on HTTPS and localhost. If initialization fails, it uses WebGL 2. Both paths use [local Blender assets](public/aircraft/README.md), sky reflections and day, sunset and night lighting. WebGL 2 retains its own terrain, cloud and water shaders. Building, street, traffic and tree coverage vary by region.
+The game tries WebGPU on HTTPS and localhost. If initialization fails, it uses WebGL 2. Both paths use [local Blender assets](public/aircraft/README.md), sky reflections and day, late afternoon, sunset and night lighting. WebGL 2 retains its own terrain, cloud and water shaders. Building, street, traffic and tree coverage vary by region.
 
 On WebGPU, the renderer skips terrain outside the camera view and adds branches and leaves as trees occupy more pixels. At Luxeuil and Saint-Cyr, mapped woodland, grass and field textures carry detail into the distance. Tehran uses compact building meshes beyond the range of visible windows and a lighter skyline while detailed districts load.
 
