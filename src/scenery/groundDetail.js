@@ -1,3 +1,4 @@
+import { roadReach } from './projectedDetail.js';
 import { createParisStreetStream } from './parisStreetStream.js';
 import { azadiLayout } from './azadiLayout.js';
 import { indexRibbon, ribbonStrips } from './groundRibbons.js';
@@ -585,6 +586,8 @@ export function createGroundDetail(world) {
     const textures = [ballast, grain, grass, coarse, ...numberMaps.values()];
     /** @typedef {{group:THREE.Group,materials:THREE.MeshStandardMaterial[],alpha:number,last:number}} CachedTile */
     /** @type {Map<string,CachedTile>} */ const cache = new Map();
+    const roadBlend = { range: { value: 0 } };
+    let reach = 0;
     let scan = 0,
         clock = 0,
         lastQuality = '',
@@ -852,6 +855,7 @@ export function createGroundDetail(world) {
                 material.customProgramCacheKey = () => 'road-contact-shadow-v1';
             }
             if (kind === 'water') waterEffects.attach(material);
+            if (kind === 'road') material.userData.roadBlend = roadBlend;
             material.userData.kind = kind;
             material.userData.maximum = wear ? 0.23 : 1;
             if (kind.startsWith('number'))
@@ -905,12 +909,13 @@ export function createGroundDetail(world) {
                 wanted = [];
                 // Reject distant cells before the velocity projection and
                 // distance calculation. Include the maximum lead and cache margin.
-                const reach = (settings.radius * 1.15 + 300) * scale + TILE / 2;
+                const scanReach =
+                    (settings.radius * 1.15 + 300) * scale + TILE / 2;
                 if (settings.radius)
                     for (const [key, tile] of index) {
                         if (
-                            Math.abs(position.x - tile.x) > reach ||
-                            Math.abs(position.z - tile.z) > reach
+                            Math.abs(position.x - tile.x) > scanReach ||
+                            Math.abs(position.z - tile.z) > scanReach
                         )
                             continue;
                         if (
@@ -970,6 +975,18 @@ export function createGroundDetail(world) {
                         (index.get(a.key)?.priority || 0) * 80 -
                         (b.distance + (index.get(b.key)?.priority || 0) * 80)
                 );
+                // Priority includes velocity and surface type. Bound the visible
+                // road layer by the nearest skipped tile, regardless of its rank.
+                reach = roadReach(settings.radius, scale);
+                for (let i = settings.tiles; i < wanted.length; i++)
+                    reach = Math.min(
+                        reach,
+                        roadReach(
+                            settings.radius,
+                            scale,
+                            wanted[i].distance * scale
+                        )
+                    );
                 wanted = wanted.slice(0, settings.tiles);
                 // Rescan before a fast follow camera travels half a tile.
                 scan = velocity
@@ -979,6 +996,15 @@ export function createGroundDetail(world) {
                       )
                     : 0.25;
             }
+            roadBlend.range.value =
+                lastQuality === quality
+                    ? THREE.MathUtils.damp(
+                          roadBlend.range.value,
+                          reach,
+                          6,
+                          delta
+                      )
+                    : reach;
             const distances = new Map(wanted.map((t) => [t.key, t.distance]));
             let built = 0;
             const buildStart = performance.now();

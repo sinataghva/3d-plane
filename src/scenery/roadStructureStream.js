@@ -1,3 +1,5 @@
+import { roadReach } from './projectedDetail.js';
+import { cutGridCell } from './terrainVisibility.js';
 import * as THREE from 'three';
 import {
     getRoadStructures,
@@ -29,10 +31,9 @@ function terrainCuts(world, data, terrain) {
     const geometry = terrain.geometry,
         index = /** @type {THREE.BufferAttribute} */ (geometry.index);
     if (!index) throw new Error('Terrain must be indexed');
-    const original = index.array.slice(),
-        positions = geometry.getAttribute('position');
+    const positions = geometry.getAttribute('position');
     index.setUsage(THREE.DynamicDrawUsage);
-    /** @type {Map<number,{signature:string,mesh:THREE.Mesh}>} */
+    /** @type {Map<number,{signature:string,mesh:THREE.Mesh,cut:NonNullable<ReturnType<typeof cutGridCell>>}>} */
     const patches = new Map();
     const segments = world.terrainSegments ?? 256;
     const sx = world.width / segments,
@@ -78,13 +79,9 @@ function terrainCuts(world, data, terrain) {
                     }
             }
         }
-        let changed = false;
         for (const [cell, patch] of patches)
             if (!cells.has(cell)) {
-                for (let j = 0; j < 6; j++)
-                    index.setX(cell * 6 + j, original[cell * 6 + j]);
-                index.addUpdateRange(cell * 6, 6);
-                changed = true;
+                patch.cut.restore();
                 terrain.remove(patch.mesh);
                 patch.mesh.geometry.dispose();
                 patches.delete(cell);
@@ -93,6 +90,8 @@ function terrainCuts(world, data, terrain) {
             const signature = value.ids.join(',');
             if (patches.get(cell)?.signature === signature) continue;
             const old = patches.get(cell);
+            const cut = old?.cut ?? cutGridCell(geometry, cell);
+            if (!cut) continue;
             if (old) {
                 terrain.remove(old.mesh);
                 old.mesh.geometry.dispose();
@@ -102,7 +101,7 @@ function terrainCuts(world, data, terrain) {
             for (let t = 0; t < 2; t++) {
                 let pieces = [
                     Array.from({ length: 3 }, (_, j) => {
-                        const id = original[cell * 6 + t * 3 + j];
+                        const id = cut.ids[t * 3 + j];
                         return [positions.getX(id), positions.getZ(id)];
                     })
                 ];
@@ -133,12 +132,8 @@ function terrainCuts(world, data, terrain) {
             mesh.name = 'Nearby tunnel terrain patch';
             mesh.receiveShadow = true;
             terrain.add(mesh);
-            patches.set(cell, { signature, mesh });
-            for (let j = 0; j < 6; j++) index.setX(cell * 6 + j, 0);
-            index.addUpdateRange(cell * 6, 6);
-            changed = true;
+            patches.set(cell, { signature, mesh, cut });
         }
-        if (changed) index.needsUpdate = true;
     }
     return { update, dispose: () => update([]), count: () => patches.size };
 }
@@ -253,6 +248,19 @@ export function createRoadStructures(world) {
     /** @type {{key:string,iterator:ReturnType<typeof prepareRoadStructureTile>}|null} */
     let preparation = null;
     /** @type {string[]} */ let wanted = [];
+    // A single world-space blend across all batches. Keep the terrain's
+    // existing canvas texture and the solid depth of bridges and tunnel cuts.
+    const blend = {
+        range: { value: 0 },
+        ground: /** @type {THREE.Texture|null} */ (null),
+        bounds: new THREE.Vector4(
+            world.minX,
+            world.minZ,
+            world.width,
+            world.depth
+        )
+    };
+    let reach = 0;
     const syncCuts = () =>
         cuts?.update([...active].flatMap((k) => cells.get(k).portals));
     return {
@@ -260,6 +268,7 @@ export function createRoadStructures(world) {
         data: shared,
         /** @param {THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>} mesh */
         attachTerrain(mesh) {
+            blend.ground = mesh.material.map;
             if (!shared.cuts.length) return;
             cuts = terrainCuts(
                 world,
@@ -318,8 +327,9 @@ export function createRoadStructures(world) {
                 structureTerrainPatches: cuts?.count() || 0
             };
         },
-        /** @param {{x:number,y:number,z:number}} position @param {string} quality */
-        update(position, quality) {
+        /** @param {{x:number,y:number,z:number}} position @param {string} quality
+         * @param {number} [scale] @param {{x:number,z:number}} [forward] @param {number} [delta] */
+        update(position, quality, scale = 1, forward, delta = 1 / 60) {
             if (disposed) return;
             const workStarted = performance.now();
             tick++;
@@ -327,22 +337,49 @@ export function createRoadStructures(world) {
                 STRUCTURE_PRESETS[
                     /** @type {keyof typeof STRUCTURE_PRESETS} */ (quality)
                 ] || STRUCTURE_PRESETS.high;
-            if (tick % 15 === 1 || quality !== lastQuality)
-                wanted = settings.radius
-                    ? [...cells.values()]
-                          .map((c) => ({
-                              cell: c,
-                              distance: Math.hypot(
-                                  Math.max(0, Math.abs(position.x - c.x) - 250),
-                                  Math.max(0, Math.abs(position.z - c.z) - 250),
-                                  Math.max(0, Math.abs(position.y - c.y) - 60)
+            if (tick % 15 === 1 || quality !== lastQuality) {
+                const nearby = [];
+                if (settings.radius)
+                    for (const cell of cells.values()) {
+                        const x = cell.x - position.x,
+                            z = cell.z - position.z;
+                        const distance = Math.hypot(
+                            Math.max(0, Math.abs(x) - TILE / 2),
+                            Math.max(0, Math.abs(z) - TILE / 2),
+                            Math.max(0, Math.abs(position.y - cell.y) - 60)
+                        );
+                        if (distance >= settings.radius) continue;
+                        // Prepare visible approaches first without displacing nearer
+                        // cells from the resident set when the camera turns.
+                        const lead = forward
+                            ? 300 *
+                              Math.max(
+                                  0,
+                                  (x * forward.x + z * forward.z) /
+                                      Math.max(1, Math.hypot(x, z))
                               )
-                          }))
-                          .filter((c) => c.distance < settings.radius)
-                          .sort((a, b) => a.distance - b.distance)
-                          .slice(0, settings.tiles)
-                          .map((c) => c.cell.key)
-                    : [];
+                            : 0;
+                        nearby.push({
+                            key: cell.key,
+                            distance,
+                            priority: distance - lead
+                        });
+                    }
+                nearby.sort((a, b) => a.distance - b.distance);
+                reach = roadReach(
+                    settings.radius,
+                    Math.min(1, scale),
+                    nearby[settings.tiles]?.distance
+                );
+                wanted = nearby
+                    .slice(0, settings.tiles)
+                    .sort((a, b) => a.priority - b.priority)
+                    .map((c) => c.key);
+            }
+            blend.range.value =
+                lastQuality === quality
+                    ? THREE.MathUtils.damp(blend.range.value, reach, 6, delta)
+                    : reach;
             lastQuality = quality;
             let changed = false;
             for (const key of active)
@@ -388,6 +425,11 @@ export function createRoadStructures(world) {
                     if (step.done) {
                         const { key } = preparation,
                             built = step.value;
+                        if (blend.ground)
+                            for (const mesh of built.group.children) {
+                                if (mesh instanceof THREE.Mesh)
+                                    mesh.material.userData.roadBlend = blend;
+                            }
                         cache.set(key, { built, last: tick });
                         group.add(built.group);
                         active.add(key);

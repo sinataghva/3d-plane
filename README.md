@@ -90,7 +90,9 @@ Open **Flight deck → Systems → Graphics**. Auto starts conservatively on tou
 
 The game tries WebGPU on HTTPS and localhost. If initialization fails, it uses WebGL 2. Both paths use [local Blender assets](public/aircraft/README.md), sky reflections and day, sunset and night lighting. WebGL 2 retains its own terrain, cloud and water shaders. Building, street, traffic and tree coverage vary by region.
 
-[Landmark and practice models](public/scenery/README.md) include distance versions of nine landmarks and the three formation aircraft. Distance selection follows projected size, including camera zoom. The listed ground radii are nominal and vary with the view. Auto saves its measured tier separately for each mission, renderer and display size group.
+On WebGPU, the renderer skips terrain outside the camera view and adds branches and leaves as trees occupy more pixels. At Luxeuil and Saint-Cyr, mapped woodland, grass and field textures carry detail into the distance. Tehran uses compact building meshes beyond the range of visible windows and a lighter skyline while detailed districts load.
+
+[Landmark and practice models](public/scenery/README.md) include distance versions of nine landmarks and the three formation aircraft. Landmarks load their distant models first. Close models stream in one at a time as you approach and are released after you fly away. Distance selection follows projected size, including camera zoom. The listed ground radii are nominal and vary with the view. Auto saves its measured tier separately for each mission, renderer and display size group.
 
 On iPhone and iPad, Paris and Tehran use smaller texture maps and build nearby city blocks as you fly. If loading is interrupted and the browser restores the tab, the game tries WebGL 2 Standard for that flight. A second interruption during startup returns you to the flight picker. Your saved graphics preference stays unchanged.
 
@@ -141,7 +143,7 @@ Build and preview the production site with `npm run build` and `npm run preview`
 
 The picker starts in `src/launch.js`. Choosing a flight loads the simulation in `src/main.js`. Scenario definitions are in `src/ui/missions.js`; flight behavior is in `src/flight/`; scenery and maps are in `src/scenery/` and `src/map/`. Local geographic data and preserved source caches are in `data/`.
 
-On first start or build, Vite prepares local Paris and Tehran scenery packs from the cached geographic data. It reuses unchanged output from `node_modules/.cache/open-skies/`. Restart Vite after changing the source maps or pack generator. In development, add `&stream=off` to a Paris or Tehran mission URL to compare against full-region loading.
+On first start or build, Vite prepares the Paris and Tehran scenery packs and the Luxeuil and Saint-Cyr vegetation and ground textures from cached geographic data. It reuses unchanged output from `node_modules/.cache/open-skies/`. Restart Vite after changing the source maps or pack generator. In development, add `&stream=off` to a Paris or Tehran mission URL to compare against full-region loading.
 
 For code changes, run:
 

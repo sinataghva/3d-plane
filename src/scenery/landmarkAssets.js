@@ -15,7 +15,7 @@ export const landmarkSizes = new Map(
 );
 
 // Don't construct a large procedural mesh only to throw it away when the
-// GLB arrives. Keep the factory available until both GLB levels load.
+// GLB arrives. Keep the factory available until the distant GLB loads.
 /** @type {WeakMap<BufferGeometry,()=>BufferGeometry>} */
 const fallbacks = new WeakMap();
 

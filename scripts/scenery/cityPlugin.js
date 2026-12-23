@@ -15,9 +15,9 @@ export function cityPlugin() {
         process.env.TEHRAN_LAYERS ?? 'default'
     );
     for (const file of globSync([
-        'scripts/scenery/{citySources.js,tehranLayers.mjs,prepare-cities.mjs,mobile-aircraft.mjs}',
+        'scripts/scenery/{rural.mjs,citySources.js,tehranLayers.mjs,prepare-cities.mjs,mobile-aircraft.mjs}',
         'src/{map,scenery}/*.js',
-        'data/{paris,tehran}/*.{json,png,gz}',
+        'data/{paris,tehran,luxeuil,saint-cyr}/*.{json,png,gz}',
         'public/aircraft/{rafale.glb,day.webp}'
     ]).sort()) {
         hash.update(file).update(readFileSync(file));
@@ -46,7 +46,7 @@ export function cityPlugin() {
             server.middlewares.use('/3d-plane/' + prefix, (req, res, next) => {
                 const name = req.url.slice(1).split('?')[0];
                 if (
-                    !/^(?:(?:paris|tehran)\/[a-z\d,-]+\.(?:gz|webp)|rafale\.glb|day\.png)$/.test(
+                    !/^(?:(?:paris|tehran|luxeuil|saint-cyr)\/[a-z\d,-]+\.(?:gz|webp)|grain\.gz|rafale\.glb|day\.png)$/.test(
                         name
                     ) ||
                     !existsSync(dir + name)

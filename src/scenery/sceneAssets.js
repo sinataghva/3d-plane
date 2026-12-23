@@ -51,30 +51,134 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
             }
         });
     }
+
+    // Keep the coarse mesh as the permanent parent. An independently owned
+    // child can be evicted without invalidating the parent's WebGPU buffers or
+    // hiding its other children (flags, lights and architectural details).
+    /** @typedef {{mesh:T.Mesh,key:string,size:number,mask:number,detail:T.Mesh|null,
+     * distance:number,time:number,far:boolean,away:number,retry:number,failures:number}} Landmark */
+    /** @type {Landmark[]} */
+    const landmarks = [];
+    let busy = false,
+        disposed = false,
+        latency = 0.3;
     scene.traverse((mesh) => {
         const key = mesh.userData.landmark,
             size = landmarkSizes.get(key);
         if (!size || !(mesh instanceof T.Mesh)) return;
+        landmarks.push({
+            mesh,
+            key,
+            size,
+            mask: mesh.layers.mask,
+            detail: null,
+            distance: Infinity,
+            time: -Infinity,
+            far: false,
+            away: Infinity,
+            retry: 0,
+            failures: 0
+        });
         tasks.push(
             (async () => {
-                const [hi, lo] = await Promise.all([
-                    read(key),
-                    read(key + '-far')
-                ]);
-                const near = hi?.getObjectByName('base'),
-                    far = lo?.getObjectByName('base');
-                if (!(near instanceof T.Mesh && far instanceof T.Mesh)) {
-                    mesh.geometry = landmarkFallback(mesh.geometry);
-                    return;
-                }
-                mesh.geometry.dispose();
-                mesh.geometry = near.geometry;
-                mesh.material = near.material;
-                watch(mesh, size, 86, (distant) => {
-                    mesh.geometry = distant ? far.geometry : near.geometry;
-                });
+                const model = await read(key + '-far');
+                const base = model?.getObjectByName('base');
+                if (base instanceof T.Mesh) {
+                    mesh.geometry.dispose();
+                    mesh.geometry = base.geometry;
+                    mesh.material = base.material;
+                } else mesh.geometry = landmarkFallback(mesh.geometry);
             })()
         );
+    });
+    /** @param {T.Mesh} mesh */
+    function release(mesh) {
+        if (resources.delete(mesh.geometry)) mesh.geometry.dispose();
+        if (resources.delete(mesh.material))
+            for (const material of Array.isArray(mesh.material)
+                ? mesh.material
+                : [mesh.material])
+                material.dispose();
+    }
+    /** @param {Landmark} entry */
+    async function promote(entry) {
+        busy = true;
+        try {
+            const start = performance.now() / 1000;
+            const asset = await read(entry.key);
+            const base = asset?.getObjectByName('base');
+            const now = performance.now() / 1000;
+            if (!(base instanceof T.Mesh)) {
+                entry.retry = now + Math.min(18, 2 ** ++entry.failures);
+                return;
+            }
+            if (disposed || now - entry.away > 1.8) {
+                release(base);
+                return;
+            }
+            latency = Math.max(0.15, latency * 0.6 + (now - start) * 0.4);
+            const detail = new T.Mesh(base.geometry, base.material);
+            detail.layers.mask = entry.mask;
+            detail.castShadow = entry.mesh.castShadow;
+            detail.receiveShadow = entry.mesh.receiveShadow;
+            detail.visible = false;
+            entry.mesh.add(detail);
+            entry.detail = detail;
+            entry.failures = 0;
+        } finally {
+            busy = false;
+        }
+    }
+    changes.push((pixels) => {
+        const now = performance.now() / 1000;
+        let pick = null,
+            score = -Infinity;
+        for (const entry of landmarks) {
+            const { mesh, size } = entry;
+            const distance = mesh.getWorldPosition(position).distanceTo(eye);
+            const dt = now - entry.time;
+            const speed =
+                dt > 0 && dt < 0.5
+                    ? Math.min(
+                          1400,
+                          Math.max(0, (entry.distance - distance) / dt)
+                      )
+                    : 0;
+            entry.distance = distance;
+            entry.time = now;
+            const px = (size * pixels) / Math.max(0.01, distance);
+            entry.far = px < 86 * (entry.far ? 1.24 : 1);
+            // Start before the switch. Bound prediction after a camera cut and
+            // avoid repeated downloads for tiny objects that cannot yet be seen.
+            const lead = Math.max(
+                200,
+                speed * Math.min(2.5, latency * 2 + 0.38)
+            );
+            const eta =
+                ((size * pixels) / (86 * 1.24) + lead - distance) /
+                Math.max(1, speed);
+            const wanted = px >= 83 || (speed > 0 && eta >= 0);
+            if (px >= 60 || wanted) entry.away = Infinity;
+            else {
+                entry.away = Math.min(now, entry.away);
+                if (entry.detail && now - entry.away > 1.8) {
+                    mesh.remove(entry.detail);
+                    release(entry.detail);
+                    entry.detail = null;
+                }
+            }
+            if (!entry.detail && entry.retry <= now && wanted) {
+                const priority = (entry.far ? 0 : 1000) + px + Math.min(5, eta);
+                if (priority > score) {
+                    pick = entry;
+                    score = priority;
+                }
+            }
+            const show = !!entry.detail && !entry.far;
+            mesh.layers.mask = show ? 0 : entry.mask;
+            if (entry.detail) entry.detail.visible = show;
+        }
+        if (!busy && pick && !disposed) void promote(pick);
     });
     for (const [key, roots] of fleet.slice(1)) {
         tasks.push(
@@ -107,6 +211,8 @@ export async function loadScenery(scene, camera, canvas, range, fleet) {
         for (const update of changes) update(pixels);
     };
     scene.userData.releaseDetails = () => {
+        disposed = true;
         for (const r of resources) r.dispose();
+        resources.clear();
     };
 }

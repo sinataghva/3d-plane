@@ -1,4 +1,8 @@
-import { packBuilding } from '../../src/scenery/compactBuilding.js';
+import { strict as assert } from 'node:assert';
+import {
+    packBuilding,
+    unpackBuilding
+} from '../../src/scenery/compactBuilding.js';
 import { assembleTehran, layers, tehranSurface } from './tehranLayers.mjs';
 import { Buffer } from 'node:buffer';
 import process from 'node:process';
@@ -8,6 +12,7 @@ import { runnerImport } from 'vite';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { mobileAircraft } from './mobile-aircraft.mjs';
 
+import { bakeRural } from './rural.mjs';
 const version = process.argv[2];
 const path = 'node_modules/.cache/open-skies/' + version + '/';
 if (
@@ -21,6 +26,7 @@ const { module: api } = await runnerImport('./scripts/scenery/citySources.js', {
 });
 globalThis.document = { createElement: () => createCanvas(1, 1) };
 for (const city of ['paris', 'tehran']) await generate(city);
+bakeRural(api, path);
 await mobileAircraft(path);
 writeFileSync(path + 'version', version);
 
@@ -293,6 +299,7 @@ async function generate(city) {
     const write = (name, bytes) =>
         writeFileSync(root + name + '.gz', gzipSync(bytes, { level: 4 }));
     write('collision', collisionCells(world, buildings));
+    if (!paris) write('horizon', horizon(packs, world));
     for (const [name, value] of packs) write(name, JSON.stringify(value));
     // The map uses the original geographic grid, not the flight grid.
     // Include paint gutters, so each canvas can be published independently.
@@ -375,4 +382,70 @@ async function generate(city) {
             (json.length / 1048576).toFixed(1) +
             ' MiB base\n'
     );
+}
+
+// Directory of 2 km blocks followed by 8 bytes per building. Keep each
+// quantized centre in the original 500 m cell for the coverage handoff.
+function horizon(packs, world) {
+    const data = [],
+        blocks = [];
+    for (const key of [...packs.keys()]
+        .filter((x) => x.startsWith('b'))
+        .sort()) {
+        const [u, v] = key.slice(1).split(',').map(Number);
+        const start = data.length / 4;
+        for (const [id, list] of Object.entries(packs.get(key)))
+            for (const raw of list) {
+                const f = unpackBuilding(raw),
+                    r = f.points;
+                let area = 0,
+                    cx = 0,
+                    cz = 0;
+                for (let i = 1; i < r.length; i++) {
+                    const [x, z] = r[i - 1],
+                        [a, b] = r[i];
+                    cx += x;
+                    cz += z;
+                    area += x * b - z * a;
+                }
+                cx /= r.length - 1;
+                cz /= r.length - 1;
+                const w = Math.min(
+                    180,
+                    Math.max(
+                        3,
+                        Math.round(Math.sqrt(Math.abs(area) * 0.5) * 1.06)
+                    )
+                );
+                const h = Math.min(255, Math.max(2, Math.round(f.height || 8)));
+                const base = api.buildingBase(f, world);
+                const [tx, tz] = id.split(',').map(Number);
+                const snap = (p, k) =>
+                    Math.max(500 * k, Math.min(500 * k + 499, Math.round(p)));
+                assert.ok(
+                    Math.abs(snap(cx, tx) - cx) < 2 &&
+                        Math.abs(snap(cz, tz) - cz) < 2
+                );
+                data.push(
+                    snap(cx, tx) + 32768,
+                    snap(cz, tz) + 32768,
+                    Math.round(base * 8) + 8192,
+                    w * 256 + h
+                );
+            }
+        blocks.push([
+            u * 2000 + 1000,
+            v * 2000 + 1000,
+            start,
+            data.length / 4 - start
+        ]);
+    }
+    assert.ok(data.every((n) => Number.isInteger(n) && n >= 0 && n <= 65535));
+    const bytes = new Uint16Array(data);
+
+    const directory = new Int32Array([blocks.length, ...blocks.flat()]);
+    return Buffer.concat([
+        Buffer.from(directory.buffer),
+        Buffer.from(bytes.buffer)
+    ]);
 }

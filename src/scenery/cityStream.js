@@ -9,7 +9,7 @@ export const cityPath =
 
 // Some static hosts supply Content-Encoding as well as a .gz extension.
 /** @param {string} url @param {AbortSignal} [signal] */
-async function unpack(url, signal) {
+export async function unpack(url, signal) {
     const r = await fetch(url + '.gz', { signal });
     if (!r.ok || !r.body) throw Error('Missing scenery: ' + url);
     return /gzip/i.test(r.headers.get('Content-Encoding') || '')

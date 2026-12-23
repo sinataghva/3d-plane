@@ -62,14 +62,23 @@ import {
 } from './regionDetail.js';
 import { roofFittings } from './roofFittings.js';
 import { parisTrees } from './parisTrees.js';
+import { terrainVisibility } from './terrainVisibility.js';
+import { districtStream } from './districtStream.js';
+import { treeDetail } from './treeDetail.js';
+import { attachRural } from './ruralDetail.js';
 import { createTehranLandmarks } from './tehranLandmarks.js';
 
-/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} [treeCells] */
+/** @param {import('./geography.js').Geography} world @param {Record<string,number[]>} [treeCells]
+ * @param {boolean} [compact] @param {boolean} [defer]
+ * @param {Awaited<ReturnType<typeof import('./ruralDetail.js').ruralDetail>>} [rural]
+ * @param {boolean} [gpu] */
 export function createTerrain(
     world,
     treeCells,
     compact = false,
-    defer = false
+    defer = false,
+    rural = undefined,
+    gpu = false
 ) {
     const group = new THREE.Group();
     group.name = world.data.airfield || 'Saint-Cyr – Versailles';
@@ -115,8 +124,38 @@ export function createTerrain(
         new THREE.MeshLambertMaterial({ map: texture })
     );
     terrain.receiveShadow = true;
+    const inside = rural ? attachRural(world, terrain, rural) : null;
+    const fallback = treeCells && !gpu ? parisTrees(world, treeCells) : null;
+    const woodland =
+        treeCells && gpu ? treeDetail(world, treeCells, inside, compact) : null;
+    const selectTerrain = gpu
+        ? terrainVisibility(terrain.geometry, world.terrainSegments ?? 256)
+        : null;
+    const frustum = new THREE.Frustum(),
+        vp = new THREE.Matrix4();
+    /** @param {THREE.PerspectiveCamera} camera @param {number} pixels */
+    group.userData.updateView = (camera, pixels, dual = false) => {
+        camera.updateMatrixWorld(true);
+        frustum.setFromProjectionMatrix(
+            vp.multiplyMatrices(
+                camera.projectionMatrix,
+                camera.matrixWorldInverse
+            ),
+            camera.coordinateSystem
+        );
+        selectTerrain?.(dual ? null : frustum);
+        woodland?.update(camera.position, pixels, frustum);
+    };
+    group.userData.disposeDetail = () => {
+        if (rural) for (const map of Object.values(rural)) map.dispose();
+        woodland?.group.children.forEach((m) => {
+            if (m instanceof THREE.InstancedMesh) m.dispose();
+        });
+    };
     if (groundRelief) terrain.userData.groundRelief = groundRelief;
     group.add(terrain);
+    if (fallback) group.add(fallback.group);
+    if (woodland) group.add(woodland.group);
     if (quaysGroup.children.length) group.add(quaysGroup);
     // A muted continuation permits unrestricted flight beyond the detailed area.
     // Cut out the detailed region AND its 3 km transition shoulders. A solid
@@ -645,7 +684,20 @@ export function createTerrain(
                 return mesh;
             };
         }
-        const stream = createParisBuildingStream(tiles, builder(regionalSkin));
+        const districts =
+            streamTehran && city && gpu
+                ? districtStream(
+                      tiles,
+                      builder(regionalSkin),
+                      regionalSkin,
+                      world,
+                      group
+                  )
+                : null;
+        if (districts) group.userData.disposeDistricts = districts.dispose;
+        const stream =
+            districts ??
+            createParisBuildingStream(tiles, builder(regionalSkin));
         const horizon = city
             ? createParisBuildingStream(distant, builder(material))
             : null;
@@ -728,15 +780,13 @@ export function createTerrain(
             );
             group.add(stream.group, local.group);
             group.userData.disposeDistricts = local.dispose;
-            const canopy = treeCells ? parisTrees(world, treeCells) : null;
-            if (canopy) group.add(canopy.group);
+
             /** @param {{x:number,y:number,z:number}} position @param {string} quality */
             group.userData.updateNeighbourhoods = (
                 position,
                 quality,
                 now = performance.now() / 1000
             ) => {
-                canopy?.update(position, quality, group.userData.detailScale);
                 regionalSkin.userData.buildingClock.value =
                     localSkin.userData.buildingClock.value = now;
                 const detail =
@@ -779,8 +829,6 @@ export function createTerrain(
             landmarks.userData.updateArchitecture;
     }
     if (!paris && treeCells) {
-        const canopy = parisTrees(world, treeCells);
-        group.add(canopy.group);
         const previous = group.userData.updateNeighbourhoods;
         /** @param {{x:number,y:number,z:number}} position @param {string} quality */
         group.userData.updateNeighbourhoods = (
@@ -789,7 +837,7 @@ export function createTerrain(
             now = performance.now() / 1000
         ) => {
             previous?.(position, quality, now);
-            canopy.update(position, quality, group.userData.detailScale);
+
             fittings?.update(position, quality);
         };
     }
@@ -798,6 +846,7 @@ export function createTerrain(
     /** @param {{x:number,y:number,z:number}} position @param {string} quality @param {number} now */
     group.userData.updateNeighbourhoods = (position, quality, now) => {
         updateArea?.(position, quality, now);
+        fallback?.update(position, quality, group.userData.detailScale);
         world.districts.update(position, quality);
     };
     // Reproducible woodland; one combined canopy/trunk geometry, batched by 750 m cell.

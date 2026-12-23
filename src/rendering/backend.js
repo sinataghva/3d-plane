@@ -45,14 +45,21 @@ export function bindDeviceRecovery(scene, state, world, mission) {
     setTimeout(() => notice.remove(), 9000);
 }
 
-/** Initialize a single renderer. A device loss restarts on the compatibility path. */
-export async function flightBackend(beforeRestart = () => {}) {
+/** Skip WebGPU-only scenery downloads on the compatibility path. */
+export function prefersWebGPU() {
     const query = new URLSearchParams(location.search);
     const forced = query.get('renderer');
     const legacy = forced === 'legacy';
     const compatibility =
         legacy || forced === 'webgl' || (query.has('visual') && !forced);
-    if (!compatibility && isSecureContext && navigator.gpu) {
+    return !compatibility && isSecureContext && !!navigator.gpu;
+}
+
+/** Initialize a single renderer. A device loss restarts on the compatibility path. */
+export async function flightBackend(beforeRestart = () => {}) {
+    const legacy =
+        new URLSearchParams(location.search).get('renderer') === 'legacy';
+    if (prefersWebGPU()) {
         let pending;
         try {
             const { WebGPURenderer } = await import('three/webgpu');

@@ -42,6 +42,7 @@ import { createMirage, updateMirage } from './aircraft/mirage.js';
 import { orderJetPlumes } from './aircraft/jetAfterburner.js';
 import { createJetControls } from './flight/jetControls.js';
 import { createGeography, setGeography } from './scenery/geography.js';
+import { ruralDetail } from './scenery/ruralDetail.js';
 import { createTerrain } from './scenery/terrain.js';
 import { createTehranHorizon } from './scenery/tehranHorizon.js';
 import { tehranLandmarks } from './scenery/tehranLandmarks.js';
@@ -55,7 +56,7 @@ import {
 } from './ui/experience.js';
 
 import { createSimulationClock } from './flight/simulationClock.js';
-import { bindDeviceRecovery } from './rendering/backend.js';
+import { bindDeviceRecovery, prefersWebGPU } from './rendering/backend.js';
 import { createFlightRecovery } from './flight/recovery.js';
 import {
     createFlightAutomation,
@@ -236,7 +237,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         sources.rel = 'noopener';
         dataLink.after(sources);
     }
-    const [region, elevationData, fabric, seine, regionalLife] =
+    const [region, elevationData, fabric, seine, regionalLife, rural] =
         await Promise.all([
             streamCity ? loadCity(mission.id, compact) : loadData(mission.map),
             streamCity && mission.id === 'tehran'
@@ -251,7 +252,8 @@ export async function startApp(mission, sceneryLoading, startup) {
                   })()
                 : null,
             mission.id === 'paris' ? loadData('paris/seine.json') : null,
-            streamCity ? null : loadData(mission.id + '/life.json')
+            streamCity ? null : loadData(mission.id + '/life.json'),
+            prefersWebGPU() ? ruralDetail(mission.id) : undefined
         ]);
     const geoData = streamCity ? region.region : region;
     const life = streamCity ? region.life : regionalLife;
@@ -321,7 +323,9 @@ export async function startApp(mission, sceneryLoading, startup) {
         world,
         life?.trees,
         compact,
-        compact && useModels
+        compact && useModels,
+        scene.userData.gpu ? rural : undefined,
+        scene.userData.gpu
     );
     if (sceneryLoading) await sceneryLoading.paint();
     roadStructures.attachTerrain(
@@ -529,6 +533,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     const timer = new THREE.Timer();
     const previousFollow = new THREE.Vector3();
     const streamVelocity = new THREE.Vector3();
+    const roadForward = new THREE.Vector3();
     let wasFollowing = false;
     timer.connect(document);
     disposeFlight = () => {
@@ -548,6 +553,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         roadTraffic.dispose();
         roadStructures.dispose();
         airbase.userData.disposeDistricts?.();
+        airbase.userData.disposeDetail?.();
         reflection?.dispose();
         groundDetail.dispose();
         groundTexture.dispose();
@@ -1332,6 +1338,10 @@ export async function startApp(mission, sceneryLoading, startup) {
             );
         }
         goldenCrown?.prepareCamera(camera);
+        airbase.userData.updateView(
+            camera,
+            focalPixels(camera, renderer.domElement)
+        );
         impacts.render(camera, crashView.event);
         interior.render(viewedState, keyboard, null);
         finishLoading();
@@ -1907,7 +1917,13 @@ export async function startApp(mission, sceneryLoading, startup) {
         );
         parkedAircraft.update(sceneryPosition, scene.userData.quality);
         updateRegionDetail(airbase, sceneryPosition, scene.userData.quality);
-        roadStructures.update(sceneryPosition, scene.userData.quality);
+        roadStructures.update(
+            sceneryPosition,
+            scene.userData.quality,
+            detailFactor,
+            camera.getWorldDirection(roadForward),
+            Math.min(timer.getDelta(), 0.1)
+        );
         const surfaceChanges = roadStructures.consumeSurfaceChange();
         if (surfaceChanges) groundTexture.invalidate(surfaceChanges);
         serviceVehicles.update(sceneryPosition, scene.userData.quality);
@@ -1929,6 +1945,11 @@ export async function startApp(mission, sceneryLoading, startup) {
         );
         const trafficMs = performance.now() - trafficStarted;
         goldenCrown?.prepareCamera(camera);
+        airbase.userData.updateView(
+            camera,
+            pixels,
+            mode === 'cockpit' && !!range
+        );
         impacts.render(camera, crashView.event);
         const picture =
             mode === 'cockpit' &&

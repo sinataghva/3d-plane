@@ -267,6 +267,31 @@ function effects(m) {
     }
     return mat;
 }
+/** Fade across the road itself, even when a long ribbon spans many cells.
+ * @param {any} mat @param {any} blend */
+function roadDetail(mat, blend) {
+    const range = live(blend.range);
+    const detail = oneMinus(
+        smoothstep(
+            range.mul(0.69),
+            range,
+            positionWorld.distance(cameraPosition)
+        )
+    );
+    if (!blend.ground) {
+        // Keep the streamer's arrival fade on transparent surface overlays.
+        mat.opacityNode = N.materialOpacity.mul(detail);
+        return;
+    }
+    // A solid structure can span a terrain cut. Blend its albedo in terrain
+    // coordinates instead of exposing the empty space behind the tunnel floor.
+    const bounds = uniform(blend.bounds);
+    const local = positionWorld.xz.sub(bounds.xy).div(bounds.zw);
+    const ground = texture(blend.ground, vec2(local.x, oneMinus(local.y))).rgb;
+    mat.vertexColors = false;
+    mat.colorNode = mix(ground, attribute('color', 'vec3'), detail);
+}
+
 /** @param {any} mat @param {any} data */
 function terrain(mat, data) {
     const u = data.fine,
@@ -354,7 +379,43 @@ function terrain(mat, data) {
         );
     }
     // Band-limit both detail scales at grazing angles and in distant terrain.
+    if (data.rural) {
+        const { forest, minX, minZ, span } = data.rural;
+        color = color.mul(
+            texture(forest, xz.sub(vec2(minX, minZ)).div(span)).r.mul(255 / 153)
+        );
+    }
     const footprint = N.length(N.fwidth(xz));
+    if (data.rural) {
+        const o = data.rural,
+            direction = vec2(0.83, 0.558);
+        const map = texture(
+            o.cover,
+            xz.sub(vec2(o.minX, o.minZ)).div(vec2(o.width, o.depth))
+        ).rg;
+        const crop = map.x.mul(2).sub(1.004);
+        const grass = smoothstep(0.3, 0.93, map.y),
+            field = smoothstep(0.3, 0.93, crop.abs());
+        const axis = vec2(xz.dot(direction), xz.dot(vec2(-0.558, 0.83))).div(
+            108
+        );
+        const a = texture(o.grain, axis),
+            b = texture(o.grain, axis.yx.mul(0.932)),
+            fine = texture(o.grain, xz.div(29));
+
+        const rows = mix(b, a, smoothstep(-0.26, 0.26, crop));
+        /** @param {number} lo @param {number} hi */
+        const level = (lo, hi) => oneMinus(smoothstep(lo, hi, footprint));
+        const broad = a.r.add(b.r).sub(1).mul(0.34).mul(level(1.1, 3.8));
+        const lanes = rows.g.sub(0.5).mul(0.46).mul(level(0.9, 3.1));
+        const ridges = rows.b.sub(0.5).mul(0.52).mul(level(0.32, 1.4));
+        const micro = fine.a.sub(0.5).mul(0.48).mul(level(0.11, 0.55));
+        const delta = field
+            .mul(lanes.add(ridges).add(broad.mul(0.65)).add(micro))
+            .add(grass.mul(broad.add(micro)));
+        color = color.mul(vec3(1).add(vec3(1.03, 1, 1.08).mul(delta)));
+    }
+
     const grain = N.mx_noise_float(vec3(xz.mul(0.066), 0.1))
         .mul(0.115)
         .mul(oneMinus(smoothstep(3, 10, footprint)))
@@ -502,7 +563,17 @@ function buildings(mat, data) {
         .mul(
             N.fract(window.z.abs().mul(0.314)).greaterThan(0.65).select(1, 0.32)
         );
-    const glass = pane.mul(face).mul(oneMinus(frame.mul(detail).mul(0.86)));
+    const windowMix = data.districtPixels
+        ? smoothstep(
+              1.1,
+              2.7,
+              live(data.districtPixels).mul(3.2).div(N.max(1, dist))
+          )
+        : float(1);
+    const glass = pane
+        .mul(face)
+        .mul(windowMix)
+        .mul(oneMinus(frame.mul(detail).mul(0.86)));
     const lit = window.z
         .greaterThan(0.5)
         .and(window.z.lessThan(2000))
@@ -534,6 +605,34 @@ function regionFade(mat, data, geom) {
         fade = fade
             .mul(smoothstep(0, BUILDING_ARRIVAL_SECONDS, age))
             .mul(live(data.buildingAltitudeMix));
+    }
+    if (data.districtPixels) {
+        const size = data.compactDistrict
+            ? attribute('districtSize', 'float')
+            : float(16);
+        const pixels = size
+            .mul(live(data.districtPixels))
+            .div(N.max(1, distance));
+        const prominent = smoothstep(0.72, 3.8, pixels);
+        const begin = mix(0.59, 0.84, prominent);
+        const far = oneMinus(smoothstep(range.mul(begin), range, distance));
+        const coverage = mix(
+            float(1),
+            smoothstep(0.26, 1.36, pixels),
+            smoothstep(range.mul(0.6), range.mul(0.85), distance)
+        );
+        const age = live(data.buildingClock).sub(
+            attribute('buildingBorn', 'float')
+        );
+        fade = far.mul(coverage).mul(smoothstep(0, 0.82, age));
+        if (data.edgeFlag)
+            fade = mix(
+                fade,
+                oneMinus(smoothstep(range.mul(31 / 60), range, distance)).mul(
+                    smoothstep(0, 0.82, age)
+                ),
+                live(data.edgeFlag)
+            );
     }
     const stipple = N.fract(
         N.screenCoordinate.xy
@@ -738,6 +837,8 @@ export function installFlightNodes(renderer) {
         if (
             !source.isNodeMaterial &&
             (source.isShaderMaterial ||
+                data.roadBlend ||
+                data.edgeCells ||
                 data.water ||
                 data.cloudAge ||
                 data.patrouilleBadge ||
@@ -748,7 +849,9 @@ export function installFlightNodes(renderer) {
                 data.regionDetailRange ||
                 geometry.attributes.trafficFade ||
                 data.streetRange ||
-                data.treeRange)
+                data.treeRange ||
+                data.foliage ||
+                data.rural)
         ) {
             let entry = cache.get(source);
             if (
@@ -764,8 +867,26 @@ export function installFlightNodes(renderer) {
                 if (!source.isShaderMaterial) delete m._listeners;
                 if (data.cloudAge) machVapor(m, data);
                 if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
+                if (data.roadBlend) roadDetail(m, data.roadBlend);
+                if (data.edgeCells) farCity(m, data);
                 if (data.water) river(m, data.water);
-                if (data.fine || data.ground) terrain(m, data);
+                if (data.foliage) {
+                    const dist = positionWorld.distance(cameraPosition);
+                    const canopy = N.mx_noise_float(positionWorld.mul(1.1)).mul(
+                        0.39
+                    );
+                    const small = N.mx_noise_float(positionWorld.mul(4.2))
+                        .mul(0.23)
+                        .mul(oneMinus(smoothstep(42, 160, dist)));
+                    m.colorNode = N.materialColor.rgb.mul(
+                        float(1).add(
+                            canopy
+                                .add(small)
+                                .mul(oneMinus(smoothstep(165, 490, dist)))
+                        )
+                    );
+                }
+                if (data.fine || data.ground || data.rural) terrain(m, data);
                 if (
                     data.townNightIntensity &&
                     geometry.attributes.buildingWindow
@@ -808,7 +929,22 @@ export function installFlightNodes(renderer) {
                 };
                 cache.set(source, entry);
             }
-            if (data.water || data.cloudAge) {
+            if (data.roadBlend && !data.roadBlend.ground) {
+                // Ground quality changes can swap grain and enable bump mapping.
+                const m = entry.material;
+                if (m.map !== source.map || m.bumpMap !== source.bumpMap) {
+                    m.map = source.map;
+                    m.bumpMap = source.bumpMap;
+                    m.needsUpdate = true;
+                }
+                m.bumpScale = source.bumpScale;
+            }
+            if (
+                data.roadBlend ||
+                data.edgeCells ||
+                data.water ||
+                data.cloudAge
+            ) {
                 entry.material.opacity = source.opacity;
                 entry.material.depthWrite = source.depthWrite;
             }
@@ -827,4 +963,54 @@ export function installFlightNodes(renderer) {
         );
     };
     renderer.setRenderObjectFunction(draw);
+}
+
+/** @param {any} m @param {any} data */
+function farCity(m, data) {
+    const code = N.round(attribute('edgeCode', 'vec4').mul(65535));
+    const xz = code.xy.sub(32768),
+        base = code.z.sub(8192).mul(0.125);
+    const w = N.floor(code.w.div(256)),
+        h = code.w.sub(w.mul(256));
+    const toEye = cameraPosition.xz.sub(xz),
+        dir = toEye.normalize();
+    const local = positionGeometry;
+    const p = xz
+        .add(dir.mul(local.z.mul(w)))
+        .add(vec2(dir.y, dir.x.negate()).mul(local.x.mul(w)));
+    const y = base.add(mix(float(-3), h, local.y));
+    const dist = vec3(toEye.x, cameraPosition.y.sub(base), toEye.y).length();
+    const maskCoord = N.floor(xz.div(500)).add(64.5).div(128);
+    const available = texture(data.edgeCells, maskCoord).level(0).r;
+    const range = live(data.edgeReach),
+        ready = live(data.edgeFlag);
+    const handoff = oneMinus(smoothstep(range.mul(31 / 60), range, dist)).mul(
+        available
+    );
+    const reach = smoothstep(650, 1350, dist).mul(
+        oneMinus(smoothstep(range.mul(0.9), range.add(5800), dist))
+    );
+    const brightness = mix(
+        vec3(1),
+        vec3(0.11, 0.14, 0.21),
+        smoothstep(0, 1.4, live(data.edgeNight))
+    );
+    const tone = N.fract(xz.dot(vec2(0.073, 0.094)))
+        .mul(0.46)
+        .add(0.77);
+    const roof = vec3(0.278, 0.245, 0.201);
+    const wall = vec3(0.088, 0.082, 0.075);
+    const stipple = N.fract(
+        N.screenCoordinate.xy
+            .dot(vec2(0.06711056, 0.00583715))
+            .fract()
+            .mul(52.9829)
+    );
+    m.positionNode = vec3(p.x, y, p.y);
+    m.colorNode = mix(wall, roof, smoothstep(0.98, 1, positionGeometry.y))
+        .mul(N.varying(tone))
+        .mul(brightness);
+    m.maskNode = stipple
+        .greaterThanEqual(N.varying(handoff))
+        .and(stipple.lessThan(N.varying(reach).mul(ready)));
 }
