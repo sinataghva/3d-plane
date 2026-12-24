@@ -403,7 +403,7 @@ export function displaySurface(mesh, tier) {
     mesh.renderOrder = sight ? 20 : 1;
 
     let last = -Infinity;
-    /** @param {Flight} state @param {HTMLCanvasElement|null} picture @param {number} now @param {boolean} dim */
+    /** @param {Flight} state @param {HTMLCanvasElement|null} picture @param {number} now @param {number} dim */
     return function refresh(state, picture, now, dim) {
         if (labels && last !== -Infinity) return;
         if (now - last < (sight ? 33 : 60)) return;
@@ -424,7 +424,7 @@ export function displaySurface(mesh, tier) {
             else instrument(c, name, state, picture, altitude);
             c.restore();
         });
-        material.color.setScalar(dim ? 1.12 : 1);
+        material.color.setScalar(1 + 0.12 * dim);
         texture.needsUpdate = true;
     };
 }

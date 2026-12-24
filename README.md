@@ -78,6 +78,14 @@ In chase view on a phone, the throttle and aircraft action sit on the left. The 
 
 Each of the seven aircraft has its own [3D cockpit](public/cockpits/README.md). From chase view, press **V** once or tap the camera button. Drag up to inspect the controls and double-tap to face forward again. The flight instruments respond to the simulation. The smaller switches are decorative.
 
+## Weather and time
+
+Open **Flight deck → Flight** with **P** or the settings button. **Random** picks the weather once per new flight. The label under Weather shows the result. Choose **Clear**, **Scattered**, **Broken**, **Overcast**, **Rain** or **Haze** to keep that choice across flights. Pausing and resuming keeps the current conditions.
+
+Choose **Day**, **Late afternoon**, **Sunset** or **Night** independently. **Day cycle** is fixed by default. Select **30 min** to fly through a full cycle, including twilight and dawn. Changes blend after you resume flying.
+
+WebGPU uses detailed volumetric clouds on desktop and a lighter pass on touch devices. WebGL 2 uses sprites. In humid conditions, hard turns can produce brief wing vapor on the Mirage, Phantom and Rafale. Contrails need cold, humid air at altitude. [Weather and lighting details](docs/full-reference.md#time-of-day)
+
 ## Flight graphics
 
 Open **Flight deck → Systems → Graphics**. Auto starts conservatively on touch devices and WebGL 2, then uses measured frame times on the current display. The menu shows which preset is active. Pick a preset to lock it, or choose Auto again to recalibrate.

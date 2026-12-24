@@ -314,6 +314,25 @@ function roadDetail(mat, blend) {
 
 /** @param {any} mat @param {any} data */
 function terrain(mat, data) {
+    // A fully fogged near ridge would cut a sky-coloured hole through
+    // the distant backdrop. Keep a little relief above the valley haze.
+    if (data.ridgeLight) {
+        const ridge = N.varying(
+            smoothstep(220, 1500, positionWorld.y)
+                .mul(
+                    smoothstep(
+                        6000,
+                        13500,
+                        positionWorld.distance(cameraPosition)
+                    )
+                )
+                .mul(normalWorld.x.mul(0.45).add(1))
+        );
+        const tint = vec3(0.49, 0.39, 0.27)
+            .mul(ridge)
+            .mul(live(data.ridgeLight));
+        mat.outputNode = vec4(N.output.rgb.mul(vec3(1).sub(tint)), N.output.a);
+    }
     const u = data.fine,
         v = data.close,
         xz = positionWorld.xz;

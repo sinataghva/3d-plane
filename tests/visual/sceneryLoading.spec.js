@@ -139,9 +139,17 @@ for (const mission of readRegions().flatMap((r) =>
             reducedMotion: 'reduce'
         });
         const page = await context.newPage();
-        await page.addInitScript(() => {
-            Math.random = () => 0;
-        });
+        const portraitPhoto = {
+            paris: 'rafale-display',
+            luxeuil: 'mirage-countryside',
+            tehran: 'phantom-mountains'
+        }[region];
+        await page.addInitScript(
+            (start) => {
+                Math.random = () => start;
+            },
+            region === 'tehran' ? 0.85 : 0
+        );
         const release = await holdScenery(page, region);
         try {
             await page.goto(`/3d-plane/?mission=${region}`);
@@ -161,14 +169,13 @@ for (const mission of readRegions().flatMap((r) =>
                 ['portrait', { width: 390, height: 844 }]
             ]) {
                 await page.setViewportSize(viewport);
-                if (region === 'paris') {
+                if (portraitPhoto) {
                     const image = page.locator(
                         '.flight-loading-slide.is-first img'
                     );
                     const file =
-                        name === 'portrait'
-                            ? 'rafale-display-portrait.webp'
-                            : 'rafale-display.webp';
+                        portraitPhoto +
+                        (name === 'portrait' ? '-portrait.webp' : '.webp');
                     await expect
                         .poll(() =>
                             image.evaluate(

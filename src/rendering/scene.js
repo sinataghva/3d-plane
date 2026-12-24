@@ -3,7 +3,8 @@ import {
     shadowRadius,
     shadowSoftness
 } from './atmosphere.js';
-import { TIME_OF_DAY, timeOfDay } from './timeOfDay.js';
+import { timeOfDay } from './timeOfDay.js';
+import { createWeatherLighting } from './weatherLighting.js';
 import * as THREE from 'three';
 import { getRenderQuality } from './renderQuality.js';
 import { flightQuality } from './flightQuality.js';
@@ -108,7 +109,8 @@ export async function createScene({ container, region, groundHeight }) {
         scene.userData.prepareDetails?.();
         scene.userData.runwayLights?.update(
             camera.position,
-            scene.userData.timeOfDay
+            scene.userData.timeOfDay,
+            scene.userData.runwayIntensity
         );
         scene.userData.updateHeat?.();
         scene.userData.updateReflection?.();
@@ -175,94 +177,21 @@ export async function createScene({ container, region, groundHeight }) {
         sunSprite.position.copy(cameraPosition).add(sunDirection);
     };
 
-    scene.userData.setTimeOfDay = (/** @type {unknown} */ value) => {
-        const mode = timeOfDay(value),
-            preset = TIME_OF_DAY[mode];
-        const afternoon = mode === 'afternoon';
-        const daylight = mode === 'day' || afternoon;
-        atmosphere.setTime(mode);
-        hemisphereLight.color.setHex(preset.skyLight);
-        hemisphereLight.groundColor.setHex(preset.groundLight);
-        hemisphereLight.intensity = preset.ambient;
-        directionalLight.color.setHex(preset.sun);
-        directionalLight.intensity = preset.intensity;
-        sunOffset.set(preset.offset[0], preset.offset[1], preset.offset[2]);
-        sunSprite.visible = mode !== 'night';
-        sunDirection
-            .set(
-                mode === 'day' ? 1800 : 2300,
-                mode === 'day' ? 940 : 270,
-                mode === 'day' ? -2300 : -2000
-            )
-            .normalize()
-            .multiplyScalar(10000);
-        if (afternoon)
-            sunDirection.copy(sunOffset).normalize().multiplyScalar(10000);
-        sunSprite.position.copy(camera.position).add(sunDirection);
-        sunSprite.material.color.setHex(
-            afternoon ? 0xffefcf : mode === 'day' ? 0xffffff : preset.sun
-        );
-        renderer.toneMappingExposure = preset.exposure;
-        if (!originalLight) {
-            const day = mode === 'day';
-            scene.environmentIntensity = afternoon
-                ? 0.62
-                : day
-                  ? 0.76
-                  : mode === 'sunset'
-                    ? 0.39
-                    : 0.085;
-            scene.environmentRotation.y = daylight ? -0.6 : 1.55;
-            hemisphereLight.intensity = afternoon
-                ? preset.ambient
-                : day
-                  ? 1.02
-                  : preset.ambient * (mode === 'sunset' ? 0.88 : 0.93);
-            directionalLight.intensity = afternoon
-                ? preset.intensity
-                : day
-                  ? 3.06
-                  : preset.intensity * 1.18;
-            if (day) {
-                directionalLight.color.setHex(0xffe6c6);
-                sunOffset.set(-58, 90, 54);
-                sunDirection.copy(sunOffset).normalize().multiplyScalar(10000);
-                renderer.toneMappingExposure = 0.98;
-            }
-        }
-        scene.userData.timeOfDay = mode;
-        scene.traverse((object) => {
-            if (
-                object instanceof THREE.Mesh &&
-                !Array.isArray(object.material) &&
-                object.material.userData.townNightIntensity
-            )
-                object.material.userData.townNightIntensity.value = daylight
-                    ? 0
-                    : mode === 'sunset'
-                      ? 0.65
-                      : 1.4;
-            if (
-                object.name === 'Alborz with snow-capped Damavand' &&
-                object instanceof THREE.Mesh &&
-                object.material instanceof THREE.MeshBasicMaterial
-            )
-                object.material.color.setHex(
-                    daylight
-                        ? 0xffffff
-                        : mode === 'sunset'
-                          ? 0xe9b9aa
-                          : 0x314463
-                );
-            if (
-                object instanceof THREE.Mesh &&
-                object.material instanceof THREE.ShaderMaterial &&
-                object.material.uniforms.cloudTint
-            )
-                object.material.uniforms.cloudTint.value.setHex(preset.clouds);
-        });
-        renderer.shadowMap.needsUpdate = true;
-    };
+    const lighting = createWeatherLighting({
+        atmosphere,
+        scene,
+        camera,
+        renderer,
+        originalLight,
+        hemisphereLight,
+        sunOffset,
+        sunDirection,
+        sunSprite,
+        // Changing WebGPU shadow resolution can replace the light.
+        sun: () => directionalLight
+    });
+    scene.userData.setTimeOfDay = lighting.setTimeOfDay;
+    scene.userData.updateAtmosphere = lighting.updateAtmosphere;
     const timeSelect = document.getElementById('time-of-day');
     let selectedTime = 'day';
     try {
@@ -277,7 +206,9 @@ export async function createScene({ container, region, groundHeight }) {
     const changeTime = () => {
         if (timeSelect instanceof HTMLSelectElement) {
             const mode = timeOfDay(timeSelect.value);
-            scene.userData.setTimeOfDay(mode);
+            if (scene.userData.transitionTime)
+                scene.userData.transitionTime(mode);
+            else scene.userData.setTimeOfDay(mode);
             try {
                 localStorage.setItem('plane-time-of-day', mode);
             } catch {

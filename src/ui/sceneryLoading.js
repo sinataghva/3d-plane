@@ -8,8 +8,8 @@ const SLIDES = {
         },
         {
             image: 'cockpit',
-            caption: 'A pilot’s view',
-            detail: 'Settle into the cockpit and explore at your own pace.'
+            caption: 'Rain over Saint-Cyr',
+            detail: 'Choose Rain in the Flight deck for a wet approach.'
         },
         {
             image: 'evening',
@@ -21,8 +21,9 @@ const SLIDES = {
     luxeuil: [
         {
             image: 'mirage-countryside',
-            caption: 'Above Haute-Saône',
-            detail: 'Explore rivers and countryside in the Mirage 2000.'
+            portrait: true,
+            caption: 'Between the clouds',
+            detail: 'Trace the rivers of Haute-Saône through gaps in the clouds.'
         },
         {
             image: 'mirage-afterburner',
@@ -52,7 +53,7 @@ const SLIDES = {
             image: 'seine',
             portrait: true,
             caption: 'The Seine at sunset',
-            detail: 'Follow the river through central Paris.'
+            detail: 'Try Broken clouds at sunset for a pink sky over Paris.'
         }
     ],
     tehran: [
@@ -68,8 +69,9 @@ const SLIDES = {
         },
         {
             image: 'phantom-mountains',
-            caption: 'Toward the Alborz',
-            detail: 'Find your own view of the mountains.'
+            portrait: true,
+            caption: 'Haze over the Alborz',
+            detail: 'Watch the distant ridges fade into the evening haze.'
         }
     ]
 };

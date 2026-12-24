@@ -159,9 +159,9 @@ crowns and road, rail and airfield clearances. Navigation-map colours are unchan
 Ordinary Tehran buildings use optional type/material/colour tags recovered from
 preserved local OpenStreetMap caches, with deterministic neutral finishes where
 tags are absent. Existing footprints, heights, 500 m batches and close facade
-shading are retained. The decorative Alborz skyline uses irregular spurs,
-slope-dependent snow and distance tinting; it remains approximate and separate
-from collision terrain. On Tehran's map, landmarks have stronger labels while
+shading are retained. The distant Alborz skyline uses a separate elevation grid
+with finer sampling around Damavand, slope-dependent snow and weather-dependent
+visibility. It remains outside the playable terrain and collision model. On Tehran's map, landmarks have stronger labels while
 street names use lighter plates, with Persian text drawn as complete shaped runs.
 
 Tehran's full map uses a **2,048-pixel overview through 400%**, locally rendered
@@ -1089,15 +1089,13 @@ A stable 60 FPS is the target on a 60 Hz screen; simulation ticks remain separat
 
 ### Time of day
 
-In Settings, choose **Day**, **Sunset** or **Night**. Day is the default;
-your choice is saved on this device and applies to all four scenarios. Changing
-the setting updates the lighting immediately without restarting the flight.
+Open **Flight deck → Flight**. **Time of day** offers **Day** (default), **Late afternoon**, **Sunset** and **Night**. A change blends over five seconds of flight. **Day cycle → 30 min** advances continuously from the current light through night and back to day. Choose **Fixed** to hold the light. The cycle pauses with the flight. Its speed is illustrative and independent of real time and location.
 
-Sunset and Night include decorative runway edge and threshold lights.
-These are navigation aids for the game, not surveyed lighting installations
-or a claim that Saint-Cyr supports real night operations. All graphics presets
-use the same time choices; the existing quality setting controls shadow detail.
+**Weather** starts on **Random** and draws once per new flight. Choose **Clear**, **Scattered**, **Broken**, **Overcast**, **Rain** or **Haze** to override it until you choose Random again. Changes blend over eight seconds of flight. The weather affects visibility, clouds, rain, lighting and jet condensation. Wind and aircraft handling are unchanged. Weather, clock mode and the selected time are saved locally when storage is available.
 
+For a repeatable scene use a URL such as `?mission=luxeuil&weather=broken&time=afternoon&cycle=0`. Weather accepts the lowercase option names. Time accepts `day`, `afternoon`, `sunset` and `night`. Set `cycle=1` for automatic progression. Visual and automation sessions start with scattered clouds and fixed time unless explicitly overridden.
+
+Runway edge and threshold lights fade in as daylight falls or visibility drops. They are decorative navigation aids. Their placement and operation do not establish real-world night capability.
 
 At sunset and night, a stable selection of civilian buildings has warm glowing
 windows. Some rooms and buildings remain dark. These decorative windows reuse

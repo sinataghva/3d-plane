@@ -174,6 +174,7 @@ export function addParisBuildingDetail(material) {
  * @param {'paris'|'luxeuil'|'saint-cyr'|'tehran'} region */
 export function addGroundFinish(material, region) {
     material.userData.ground = true;
+    if (region === 'tehran') material.userData.ridgeLight = { value: 1 };
     const previous = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {
@@ -184,13 +185,21 @@ export function addGroundFinish(material, region) {
         );
         if (region === 'tehran') {
             shader.vertexShader =
-                'varying float rockSlope;\n' +
+                'varying float rockSlope, ridge;\n' +
                 shader.vertexShader.replace(
                     '#include <begin_vertex>',
-                    '#include <begin_vertex>\nrockSlope=1.0-abs(normal.y);'
+                    '#include <begin_vertex>\nrockSlope=1.0-abs(normal.y); ridge=smoothstep(220.,1500.,position.y)*smoothstep(6000.,13500.,distance(position,cameraPosition))*(1.+.45*normal.x);'
                 );
             shader.fragmentShader =
-                'varying float rockSlope;\n' + shader.fragmentShader;
+                'varying float rockSlope, ridge; uniform float ridgeLight;\n' +
+                shader.fragmentShader.replace(
+                    '#include <fog_fragment>',
+                    `
+                    #include <fog_fragment>
+                    gl_FragColor.rgb *= 1.0-vec3(.29,.215,.135)*ridge*ridgeLight;
+                `
+                );
+            shader.uniforms.ridgeLight = material.userData.ridgeLight;
         }
         // Saint-Cyr only has the base texture, so it needs its own world coordinates.
         if (region === 'saint-cyr') {

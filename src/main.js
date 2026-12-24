@@ -43,7 +43,6 @@ import { orderJetPlumes } from './aircraft/jetAfterburner.js';
 import { createJetControls } from './flight/jetControls.js';
 import { setGeography } from './scenery/geography.js';
 import { createTerrain } from './scenery/terrain.js';
-import { createTehranHorizon } from './scenery/tehranHorizon.js';
 import { tehranLandmarks } from './scenery/tehranLandmarks.js';
 import { focalPixels, detailScale } from './scenery/projectedDetail.js';
 import { updateRegionDetail } from './scenery/regionDetail.js';
@@ -56,7 +55,7 @@ import {
 
 import { createSimulationClock } from './flight/simulationClock.js';
 import { bindDeviceRecovery, prefersWebGPU } from './rendering/backend.js';
-import { createFlightRecovery } from './flight/recovery.js';
+import { createFlightRecovery, isIosDevice } from './flight/recovery.js';
 import {
     createFlightAutomation,
     registerFlightTools
@@ -71,7 +70,9 @@ import {
 } from './aircraft/airplane.js';
 import { primeWater } from './effects/waterEffects.js';
 import { aircraftReflection } from './effects/aircraftReflection.js';
-import { addClouds } from './effects/clouds.js';
+import { addWeatherClouds } from './effects/clouds.js';
+import { createWeatherEffects } from './effects/weatherEffects.js';
+import { bindWeather } from './ui/weatherControls.js';
 import { createCameraModeToggle, updateCamera } from './rendering/camera.js';
 import { createCockpitOverlay } from './ui/cockpitOverlay.js';
 import { createHud } from './ui/hud.js';
@@ -237,16 +238,14 @@ export async function startApp(mission, sceneryLoading, startup) {
         sources.rel = 'noopener';
         dataLink.after(sources);
     }
-    const budget = sceneryBudget(
-        compact || matchMedia('(pointer: coarse)').matches
-    );
-    const { world, life, rural } = await loadRegion(
-        spec,
-        streamCity,
-        compact,
-        prefersWebGPU(),
-        budget
-    );
+    const touch = compact || matchMedia('(pointer: coarse)').matches;
+    const budget = sceneryBudget(touch);
+    // A connected mouse can become the primary pointer on a touch device.
+    const mobile = touch || navigator.maxTouchPoints > 0 || isIosDevice();
+    const [{ world, life, rural }, horizon] = await Promise.all([
+        loadRegion(spec, streamCity, compact, prefersWebGPU(), budget),
+        spec.icao === 'OIII' ? import('./scenery/tehranHorizon.js') : null
+    ]);
     if (closed) {
         world.data.buildingStream?.dispose();
         rural?.close();
@@ -281,7 +280,12 @@ export async function startApp(mission, sceneryLoading, startup) {
     }
     const planeState = createPlaneState(mission.aircraft);
     planeState.mission = mission.id;
-    const flightRecovery = createFlightRecovery(planeState, world, mission.id);
+    const flightRecovery = createFlightRecovery(
+        planeState,
+        world,
+        mission.id,
+        scene.userData
+    );
     clearRecovery = flightRecovery.clear;
     flightRecovery.restore();
     bindDeviceRecovery(scene, planeState, world, mission.id);
@@ -331,7 +335,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         airbase.children[0].userData.groundRelief,
         renderer
     );
-    scene.add(createTehranHorizon(world));
+    if (horizon) scene.add(horizon.createTehranHorizon(world));
     scene.add(airbase);
     const atlasDisplay =
         spec.icao === 'LFPB' ? createAtlasDisplay(world) : null;
@@ -464,10 +468,18 @@ export async function startApp(mission, sceneryLoading, startup) {
             settings.get('lighting') !== 'original' && lightHangar(scene, true)
         ]);
     }
-    const clouds = addClouds(scene);
+    const clouds = await addWeatherClouds(scene, renderer, camera, mobile);
+    const weatherEffects = createWeatherEffects(scene, airplane, mission);
     scene.userData.runwayLights = groundDetail.runwayLights;
     scene.add(groundDetail.runwayLights.group);
     scene.userData.setTimeOfDay(scene.userData.timeOfDay);
+    const environment = bindWeather(scene, settings);
+    /** @param {number} delta @param {boolean} cockpit */
+    function updateWeather(delta, cockpit) {
+        const weather = environment.update(delta);
+        clouds.update(delta, camera, weather);
+        weatherEffects.update(delta, camera, weather, planeState, cockpit);
+    }
     if (restoreRandom) {
         restoreRandom();
     }
@@ -548,6 +560,9 @@ export async function startApp(mission, sceneryLoading, startup) {
     timer.connect(document);
     disposeFlight = () => {
         world.data.buildingStream?.dispose();
+        environment.dispose();
+        clouds.dispose();
+        weatherEffects.dispose();
         interior.dispose();
         scene.userData.releaseDetails?.();
         crashView.dispose();
@@ -1276,10 +1291,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             delta: 1 / 60
         });
 
-        clouds.update(
-            visualScenario || experience.paused ? 0 : timer.getDelta(),
-            camera
-        );
+        updateWeather(0, cameraMode.getMode() === 'cockpit');
         if (visualScenario.name.startsWith('landmark-'))
             for (let i = 0; i < 12; i++)
                 groundDetail.update(
@@ -1911,9 +1923,11 @@ export async function startApp(mission, sceneryLoading, startup) {
             scene.userData.quality,
             Math.min(timer.getDelta(), 0.1)
         );
-        clouds.update(
-            visualScenario || experience.paused ? 0 : timer.getDelta(),
-            camera
+        updateWeather(
+            experience.paused || document.hidden
+                ? 0
+                : Math.min(timer.getDelta(), 0.1),
+            mode === 'cockpit'
         );
         const pixels = focalPixels(camera, renderer.domElement);
         const detailFactor = detailScale(pixels);

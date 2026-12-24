@@ -4,10 +4,10 @@ The flight menu shows a PNG card for each destination and a full-screen backgrou
 
 | Menu card | Menu background | Loading slideshow |
 | --- | --- | --- |
-| [Robin over Versailles](saint-cyr.png) | [Sunset approach to Saint-Cyr from the cockpit](saint-cyr-loading/sunset-approach.webp) | [Palace and gardens](saint-cyr-loading/versailles.webp), [Robin cockpit](saint-cyr-loading/cockpit.webp), [airfield at sunset](saint-cyr-loading/evening.webp) |
-| [Luxeuil](luxeuil.png) | [Mirage at sunset](luxeuil-loading/mirage-evening.webp) in both orientations | [Haute-Saône countryside](luxeuil-loading/mirage-countryside.webp), [afterburner departure](luxeuil-loading/mirage-afterburner.webp), [evening flight](luxeuil-loading/mirage-evening.webp) |
-| [Tehran](tehran.png) | F-4 over Azadi Stadium ([wide](tehran-loading/phantom-stadium.webp), [portrait](tehran-loading/phantom-stadium-portrait.webp)) | [F-4 above Azadi Square](tehran-loading/phantom-azadi.webp), [six Golden Crown F-5Es](tehran-loading/golden-crown.webp), [Alborz at sunset](tehran-loading/phantom-mountains.webp) |
-| [Paris](paris.png) | Rafale beside the Eiffel Tower ([wide](paris-loading/rafale-eiffel.webp), [portrait](paris-loading/rafale-eiffel-portrait.webp)) | [Rafale alongside the Patrouille](paris-loading/rafale-display.webp), [Alpha Jets opening their smoke fan](paris-loading/athos.webp), [Seine at sunset](paris-loading/seine.webp) |
+| [Robin over Versailles](saint-cyr.png) | [Sunset approach to Saint-Cyr from the cockpit](saint-cyr-loading/sunset-approach.webp) | [Palace and gardens](saint-cyr-loading/versailles.webp), [Robin cockpit in rain](saint-cyr-loading/cockpit.webp), [airfield at sunset](saint-cyr-loading/evening.webp) |
+| [Luxeuil](luxeuil.png) | [Mirage at sunset](luxeuil-loading/mirage-evening.webp) in both orientations | [Scattered clouds over Haute-Saône](luxeuil-loading/mirage-countryside.webp), [afterburner departure](luxeuil-loading/mirage-afterburner.webp), [evening flight](luxeuil-loading/mirage-evening.webp) |
+| [Tehran](tehran.png) | F-4 over Azadi Stadium ([wide](tehran-loading/phantom-stadium.webp), [portrait](tehran-loading/phantom-stadium-portrait.webp)) | [F-4 above Azadi Square](tehran-loading/phantom-azadi.webp), [six Golden Crown F-5Es](tehran-loading/golden-crown.webp), [Alborz in evening haze](tehran-loading/phantom-mountains.webp) |
+| [Paris](paris.png) | Rafale beside the Eiffel Tower ([wide](paris-loading/rafale-eiffel.webp), [portrait](paris-loading/rafale-eiffel-portrait.webp)) | [Rafale alongside the Patrouille](paris-loading/rafale-display.webp), [Alpha Jets opening their smoke fan](paris-loading/athos.webp), [Broken clouds over the Seine at sunset](paris-loading/seine.webp) |
 
 ## Capture the images
 
@@ -21,7 +21,9 @@ node scripts/capture/capture-previews.mjs saint-cyr
 
 Replace `saint-cyr` with `luxeuil`, `tehran`, or `paris`. Omit the destination to capture all four.
 
-- [capture-loading.mjs](../../scripts/capture/capture-loading.mjs) writes the slideshow WebPs at 1600 × 900 and quality 82. All three Paris slides and the Saint-Cyr evening slide also have 900 × 1600 portrait versions, selected automatically when the screen is taller than it is wide. The script also captures the Saint-Cyr menu background and the wide and portrait compositions for Tehran and Paris. Luxeuil reuses its sunset slide as the background. The [capture camera settings](../../scripts/capture/loadingPhotos.js) keep the aircraft in view as the menu crops each background. The Golden Crown slide uses the development-only display viewer.
+Run `WEATHER_ONLY=1 node scripts/capture/capture-loading.mjs` to refresh only the four weather slides, including their portrait variants. The capture script sets the weather and time explicitly. The slideshow illustrates flight settings independently of the conditions selected for the upcoming flight.
+
+- [capture-loading.mjs](../../scripts/capture/capture-loading.mjs) writes the slideshow WebPs at 1600 × 900 and quality 82. All three Paris slides, the Saint-Cyr evening slide, the Mirage above the clouds and the Phantom over the Alborz also have 900 × 1600 portrait versions, selected automatically when the screen is taller than it is wide. The script also captures the Saint-Cyr menu background and the wide and portrait compositions for Tehran and Paris. Luxeuil reuses its sunset slide as the background. The [capture camera settings](../../scripts/capture/loadingPhotos.js) keep the aircraft in view as the menu crops each background. The Golden Crown slide uses the development-only display viewer.
 - [capture-previews.mjs](../../scripts/capture/capture-previews.mjs) renders each destination card at double resolution and saves a 900 × 510 PNG. Both scripts default to port 5173.
 
 ## Credits

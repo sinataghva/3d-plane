@@ -76,3 +76,22 @@ test('crowded airfields keep a fixed upper bound on active lights', () => {
     expect(lights.group.children).toHaveLength(24);
     lights.dispose();
 });
+
+test('rain and dusk fade the lamps independently of their pavement fixtures', () => {
+    const lights = createRunwayLights(height, clear);
+    lights.register(lane);
+    const p = { x: 100, y: 2, z: 5 };
+    for (const brightness of [0.25, 0.5, 0.5, 0.75]) {
+        lights.update(p, 'day', brightness);
+        expect(lights.group.children).toHaveLength(2);
+        for (const mesh of lights.group.children) {
+            if (!(mesh instanceof Mesh)) continue;
+            expect(mesh.material.opacity).toBe(
+                mesh.material instanceof MeshBasicMaterial ? brightness : 1
+            );
+        }
+    }
+    lights.update(p, 'day', 0);
+    expect(lights.group.children).toHaveLength(1);
+    lights.dispose();
+});

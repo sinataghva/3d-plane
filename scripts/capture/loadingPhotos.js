@@ -84,8 +84,8 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
         airplane.position.copy(camera.localToWorld(new Vector3(0, -2.35, -27)));
         return;
     }
-    if (name === 'athos-portrait' || name === 'seine-portrait') {
-        camera.fov = name === 'athos-portrait' ? 77 : 78;
+    if (name === 'athos-portrait') {
+        camera.fov = 77;
         camera.updateProjectionMatrix();
         return;
     }
@@ -124,19 +124,30 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
     /** @type {Record<string, number[]>} */
     const views = {
         'mirage-card': [-35, 4, -21, 43],
-        'mirage-countryside': [22, 13, 31, 73],
+        'mirage-countryside': [-18, 9, 30, 38],
+        'mirage-countryside-portrait': [-18, 9, 30, 17],
         'mirage-afterburner': [-30, 6, 12, 57],
         'mirage-evening': [-35, -2, -21, 77],
-        'phantom-mountains': [22, 6, 38, 70]
+        'phantom-mountains': [22, 6, 38, 53],
+        'phantom-mountains-portrait': [22, 6, 38, 25],
+        seine: [27, 7, 3, 60],
+        'seine-portrait': [27, 7, 3, 25]
     };
     if (!Object.hasOwn(views, name))
         throw new Error(`Unknown loading photo ${name}`);
     const [x, y, z, width] = views[name];
     const offset = new Vector3(x, y, z);
+    if (name.startsWith('mirage-countryside')) {
+        // Fly just inside the upper edge of the scattered layer.
+        airplane.position.y = 1090;
+        airplane.rotateX(-0.5);
+    }
+    if (name.startsWith('phantom-mountains')) airplane.rotateX(0.35);
+    if (name === 'seine' || name === 'seine-portrait') airplane.rotateX(0.22);
     if (name === 'mirage-afterburner')
         offset.applyQuaternion(airplane.quaternion);
     if (
-        name === 'phantom-mountains' ||
+        name.startsWith('phantom-mountains') ||
         name === 'mirage-evening' ||
         name === 'mirage-card'
     )
@@ -149,5 +160,7 @@ export function frameLoadingPhoto(name, camera, airplane, planeState) {
         (360 / Math.PI) *
         Math.atan(width / (2 * camera.aspect * offset.length()));
     // The slideshow crops at 45% horizontally and has captions at the bottom.
-    camera.setViewOffset(1600, 900, 60, 45, 1600, 900);
+    if (name.endsWith('-portrait'))
+        camera.setViewOffset(900, 1600, 0, 90, 900, 1600);
+    else camera.setViewOffset(1600, 900, 60, 45, 1600, 900);
 }

@@ -15,7 +15,8 @@ export function bindDeviceRecovery(scene, state, world, mission) {
                 key,
                 JSON.stringify({
                     ...flightSnapshot(state, mission),
-                    range: scene.userData.rangeCheckpoint?.()
+                    range: scene.userData.rangeCheckpoint?.(),
+                    weather: scene.userData.weatherCheckpoint?.()
                 })
             );
         } catch {
@@ -29,8 +30,10 @@ export function bindDeviceRecovery(scene, state, world, mission) {
         sessionStorage.removeItem(key);
         if (data) {
             const saved = JSON.parse(data);
-            if (restoreFlightSnapshot(saved, state, world, mission))
+            if (restoreFlightSnapshot(saved, state, world, mission)) {
                 scene.userData.savedRange = saved.range;
+                scene.userData.savedWeather = saved.weather;
+            }
         }
     } catch {
         /* storage can be disabled */

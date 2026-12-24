@@ -1,6 +1,10 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createPlaneState } from './physics.js';
-import { flightSnapshot, restoreFlightSnapshot } from './recovery.js';
+import {
+    createFlightRecovery,
+    flightSnapshot,
+    restoreFlightSnapshot
+} from './recovery.js';
 
 const world = {
     minX: -1000,
@@ -35,4 +39,44 @@ it('restores a recent checkpoint only for the same flight and valid position', (
     expect(
         restoreFlightSnapshot(snapshot, resumed, world, 'tehran', 11000)
     ).toBe(false);
+});
+
+it('keeps the weather with a recovered Home Screen flight only when the aircraft checkpoint is valid', () => {
+    const values = new Map();
+    vi.stubGlobal('localStorage', {
+        getItem: values.get.bind(values),
+        setItem: values.set.bind(values),
+        removeItem: values.delete.bind(values)
+    });
+    vi.stubGlobal('navigator', { userAgent: 'iPhone', standalone: true });
+    vi.stubGlobal('location', { search: '?mission=tehran' });
+    try {
+        const state = createPlaneState('phantom');
+        state.position = { x: 120, y: 350, z: 0 };
+        state.isAirborne = true;
+        const map = { ...world, spawn: { x: 0, y: 0, z: 0, yaw: 0 } };
+        const weather = {
+            actual: 'rain',
+            choice: 'random',
+            phase: 2.5,
+            cycle: true
+        };
+        const flight = createFlightRecovery(state, map, 'tehran', {
+            weatherCheckpoint: () => weather
+        });
+        flight.save();
+        const restored = { savedWeather: undefined };
+        expect(
+            createFlightRecovery(state, map, 'paris', restored).restore()
+        ).toBe(false);
+        expect(restored.savedWeather).toBeUndefined();
+        expect(
+            createFlightRecovery(state, map, 'tehran', restored).restore()
+        ).toBe(true);
+        expect(restored.savedWeather).toEqual(weather);
+        flight.clear();
+        expect(values.size).toBe(0);
+    } finally {
+        vi.unstubAllGlobals();
+    }
 });

@@ -91,8 +91,14 @@ The original eight landmarks include Azadi Tower,
 Milad Tower, Golestan Palace, Tabiat Bridge, Saadabad's White Palace, Niavaran
 Palace, the University of Tehran gate and Azadi Stadium. The expanded civic district includes the National Garden Gate, Shahrbani Palace and Foreign Affairs Building No. 2. Gold full-map/minimap
 markers identify them. The Saadabad model represents the White Palace, not a
-detailed reconstruction of every building in the estate. An approximate distant
-Alborz skyline includes Damavand. The Tehran card shows the F-4 at Azadi Tower. Selecting it reveals the
+detailed reconstruction of every building in the estate. The distant Alborz and Damavand use a separate, non-colliding backdrop.
+[alborz.json](alborz.json) contains downsampled [Terrarium elevation data](https://registry.opendata.aws/terrain-tiles/)
+from zoom 11, columns 1313–1321 and rows 803–805. Heights use 20 m increments
+with finer horizontal spacing around Damavand. Snow and lighting are illustrative.
+Run `python3 scripts/scenery/import-alborz.py` from the repository root with Pillow to rebuild it.
+See the [terrain credits](../terrain-attribution.md) for attribution.
+
+The Tehran card shows the F-4 at Azadi Tower. Selecting it reveals the
 stadium menu background. See the [flight preview images](../../public/previews/README.md) and [landmark references and modeling limits](LANDMARKS.md).
 
 The full map has four display levels: a 2,048-pixel-wide overview through **400%**,

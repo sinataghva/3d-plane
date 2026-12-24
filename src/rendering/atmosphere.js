@@ -82,19 +82,31 @@ export function createAtmosphere(region) {
     sky.name = 'World sky';
     sky.frustumCulled = false;
     sky.renderOrder = -1000;
+    /** @param {keyof typeof TIME_OF_DAY} mode */
+    function palette(mode) {
+        const light = TIME_OF_DAY[mode];
+        const air = mode === 'afternoon' ? day : (haze?.[mode] ?? light);
+        const horizon = new THREE.Color(air.horizon);
+        if (mode === 'afternoon') horizon.lerp(new THREE.Color(0xf4c799), 0.42);
+        return {
+            horizon,
+            density: air.density,
+            middle: new THREE.Color(light.middle),
+            zenith: new THREE.Color(light.zenith)
+        };
+    }
     return {
         sky,
         fog,
+        uniforms,
+        palette,
         /** @param {keyof typeof TIME_OF_DAY} mode */
         setTime(mode) {
-            const light = TIME_OF_DAY[mode];
-            const air = mode === 'afternoon' ? day : (haze?.[mode] ?? light);
-            fog.color.setHex(air.horizon);
-            if (mode === 'afternoon')
-                fog.color.lerp(new THREE.Color(0xf4c799), 0.42);
-            fog.density = air.density;
-            uniforms.middle.value.setHex(light.middle);
-            uniforms.zenith.value.setHex(light.zenith);
+            const colors = palette(mode);
+            fog.color.copy(colors.horizon);
+            fog.density = colors.density;
+            uniforms.middle.value.copy(colors.middle);
+            uniforms.zenith.value.copy(colors.zenith);
         }
     };
 }

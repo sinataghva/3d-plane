@@ -114,7 +114,8 @@ export function createJetAfterburner(
         mesh.onBeforeRender = (_renderer, scene) => {
             const mode = scene.userData.timeOfDay;
             uniforms.dark.value =
-                mode === 'night' ? 1 : mode === 'sunset' ? 0.55 : 0;
+                scene.userData.afterburnerDark ??
+                (mode === 'night' ? 1 : mode === 'sunset' ? 0.55 : 0);
         };
         flame.add(mesh);
     }

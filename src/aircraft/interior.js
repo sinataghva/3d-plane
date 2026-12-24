@@ -146,11 +146,14 @@ function rig(model, tier) {
         throttle = model.getObjectByName('Throttle');
     const left = model.getObjectByName('PedalL'),
         right = model.getObjectByName('PedalR');
-    let light = '';
+    const day = new T.Color(0x080a0c);
+    const dusk = new T.Color(0x160f0c);
+    const night = new T.Color(0x26170f);
+    let light = -1;
     return {
         model,
-        /** @param {Flight} s @param {Controls} keys @param {HTMLCanvasElement|null} picture @param {string} time */
-        update(s, keys, picture, time) {
+        /** @param {Flight} s @param {Controls} keys @param {HTMLCanvasElement|null} picture @param {number} hour */
+        update(s, keys, picture, hour) {
             if (stick) {
                 stick.rotation.z =
                     -clamp(
@@ -172,20 +175,18 @@ function rig(model, tier) {
                 0.045;
             if (left) left.position.z = r;
             if (right) right.position.z = -r;
-            if (light !== time) {
-                light = time;
+            const dim = T.MathUtils.smoothstep(hour, 1.35, 2);
+            if (light !== hour) {
+                light = hour;
+                const dark = T.MathUtils.smoothstep(hour, 2, 3);
                 for (const material of paint)
-                    material.emissive.setHex(
-                        time === 'night'
-                            ? 0x26170f
-                            : time === 'sunset'
-                              ? 0x160f0c
-                              : 0x080a0c
-                    );
+                    material.emissive
+                        .copy(day)
+                        .lerp(dusk, dim)
+                        .lerp(night, dark);
             }
             const now = performance.now();
-            for (const draw of refresh)
-                draw(s, picture, now, time === 'sunset' || time === 'night');
+            for (const draw of refresh) draw(s, picture, now, dim);
         }
     };
 }
@@ -297,7 +298,7 @@ export function createInterior(scene, camera, canvas) {
                 scene.userData.draw();
                 return;
             }
-            active.update(s, keys, picture, scene.userData.timeOfDay);
+            active.update(s, keys, picture, scene.userData.hour ?? 0);
             active.model.visible = true;
             try {
                 scene.userData.draw();

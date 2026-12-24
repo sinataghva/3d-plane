@@ -121,7 +121,7 @@ export function createRunwayLights(height, clear) {
         batches.delete(lane);
     }
     /** @param {Batches} batches @param {Lane} lane @param {number} d @param {boolean} glow */
-    function show(batches, lane, d, glow) {
+    function show(batches, lane, d, glow, brightness = 1) {
         const far = glow ? 6500 : 1450;
         if (d > far + 250) {
             release(batches, lane);
@@ -154,7 +154,7 @@ export function createRunwayLights(height, clear) {
             batches.set(lane, mesh);
         }
         mesh.material.opacity =
-            1 - THREE.MathUtils.smoothstep(d, 0.7 * far, far);
+            brightness * (1 - THREE.MathUtils.smoothstep(d, 0.7 * far, far));
         mesh.visible = mesh.material.opacity > 0;
     }
     /** @type {Set<Lane>} */
@@ -185,9 +185,13 @@ export function createRunwayLights(height, clear) {
                 cell.add(lane);
             }
         },
-        /** @param {Position} p @param {string} time */
-        update(p, time) {
-            const dark = time === 'sunset' || time === 'night';
+        /** @param {Position} p @param {string} time @param {number} [brightness] */
+        update(
+            p,
+            time,
+            brightness = time === 'sunset' || time === 'night' ? 1 : 0
+        ) {
+            const dark = brightness > 0;
             const x = Math.floor(p.x / CELL),
                 z = Math.floor(p.z / CELL);
             if (x !== lastX || z !== lastZ || lastDark !== dark) {
@@ -221,7 +225,7 @@ export function createRunwayLights(height, clear) {
                 }
             for (const { lane, d } of candidates) {
                 if (lane.paved) show(fixtures, lane, d, false);
-                if (dark) show(lights, lane, d, true);
+                if (dark) show(lights, lane, d, true, brightness);
             }
         },
         dispose() {

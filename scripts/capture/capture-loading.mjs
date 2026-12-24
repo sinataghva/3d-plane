@@ -13,7 +13,12 @@ const portrait = { width: 900, height: 1600 };
 const SHOTS = {
     'saint-cyr': [
         { name: 'versailles', visual: 'card', time: 'day' },
-        { name: 'cockpit', visual: 'cockpit', time: 'day' },
+        {
+            name: 'cockpit',
+            visual: 'cockpit',
+            time: 'afternoon',
+            weather: 'rain'
+        },
         {
             name: 'evening',
             visual: 'orbit',
@@ -34,14 +39,32 @@ const SHOTS = {
         }
     ],
     luxeuil: [
-        { name: 'mirage-countryside', visual: 'card', time: 'day' },
+        {
+            name: 'mirage-countryside',
+            visual: 'card',
+            time: 'afternoon',
+            weather: 'scattered'
+        },
+        {
+            name: 'mirage-countryside-portrait',
+            viewport: portrait,
+            visual: 'card',
+            time: 'afternoon',
+            weather: 'scattered'
+        },
         { name: 'mirage-afterburner', visual: 'afterburner', time: 'day' },
         { name: 'mirage-evening', visual: 'card', time: 'sunset' }
     ],
     paris: [
         { name: 'rafale-display', visual: 'card', time: 'day' },
         { name: 'athos', visual: 'paris-patrouille', time: 'day' },
-        { name: 'seine', visual: 'paris-seine', time: 'sunset' },
+        {
+            name: 'seine',
+            visual: 'paris-seine',
+            time: 'sunset',
+            weather: 'broken',
+            framing: 'seine'
+        },
         {
             name: 'rafale-display-portrait',
             visual: 'card',
@@ -61,6 +84,7 @@ const SHOTS = {
             visual: 'paris-seine',
             time: 'sunset',
             viewport: portrait,
+            weather: 'broken',
             framing: 'seine-portrait'
         },
         { name: 'rafale-eiffel', visual: 'landmark-eiffel', time: 'day' },
@@ -72,7 +96,19 @@ const SHOTS = {
     ],
     tehran: [
         { name: 'phantom-azadi', visual: 'card', time: 'day' },
-        { name: 'phantom-mountains', visual: 'tehran-north', time: 'sunset' },
+        {
+            name: 'phantom-mountains',
+            visual: 'tehran-north',
+            time: 'sunset',
+            weather: 'haze'
+        },
+        {
+            name: 'phantom-mountains-portrait',
+            viewport: portrait,
+            visual: 'tehran-north',
+            time: 'sunset',
+            weather: 'haze'
+        },
         { name: 'golden-crown', time: 'day' },
         {
             name: 'phantom-stadium',
@@ -101,6 +137,7 @@ try {
         const output = `public/previews/${mission}-loading`;
         await mkdir(output, { recursive: true });
         for (const shot of SHOTS[mission]) {
+            if (process.env.WEATHER_ONLY === '1' && !shot.weather) continue;
             const page = await browser.newPage({
                 viewport: shot.viewport ?? { width: 1600, height: 900 },
                 deviceScaleFactor: 1
@@ -120,7 +157,7 @@ try {
                   ? '&loadingPhoto=' + shot.name
                   : '';
             await page.goto(
-                `${origin}/3d-plane/?mission=${mission}&${query}${framing}&renderer=webgpu&quality=ultra`
+                `${origin}/3d-plane/?mission=${mission}&${query}${framing}&weather=${shot.weather ?? 'scattered'}&renderer=webgpu&quality=ultra`
             );
             await page.locator('#scenery-loading').waitFor({
                 state: 'detached',

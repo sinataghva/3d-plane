@@ -125,8 +125,14 @@ export function isIosHomeScreen() {
 /** iOS may terminate a Home Screen web process without firing pagehide.
  * @param {import('./physics.js').PlaneState} planeState
  * @param {Pick<import('../scenery/geography.js').Geography, 'minX'|'maxX'|'minZ'|'maxZ'|'height'|'spawn'>} world
- * @param {string} mission */
-export function createFlightRecovery(planeState, world, mission) {
+ * @param {string} mission
+ * @param {{ weatherCheckpoint?:()=>unknown, savedWeather?:unknown }} environment */
+export function createFlightRecovery(
+    planeState,
+    world,
+    mission,
+    environment = {}
+) {
     const enabled =
         isIosHomeScreen() &&
         !new URLSearchParams(location.search).has('visual') &&
@@ -144,14 +150,12 @@ export function createFlightRecovery(planeState, world, mission) {
         restore() {
             try {
                 const raw = localStorage.getItem(KEY);
-                return raw
-                    ? restoreFlightSnapshot(
-                          JSON.parse(raw),
-                          planeState,
-                          world,
-                          mission
-                      )
-                    : false;
+                if (!raw) return false;
+                const saved = JSON.parse(raw);
+                if (!restoreFlightSnapshot(saved, planeState, world, mission))
+                    return false;
+                environment.savedWeather = saved.weather;
+                return true;
             } catch {
                 return false;
             }
@@ -166,7 +170,10 @@ export function createFlightRecovery(planeState, world, mission) {
             try {
                 localStorage.setItem(
                     KEY,
-                    JSON.stringify(flightSnapshot(planeState, mission))
+                    JSON.stringify({
+                        ...flightSnapshot(planeState, mission),
+                        weather: environment.weatherCheckpoint?.()
+                    })
                 );
             } catch {
                 /* Storage is optional. */

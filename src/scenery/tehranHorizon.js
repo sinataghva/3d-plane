@@ -1,106 +1,107 @@
 import * as THREE from 'three';
+import relief from '../../data/tehran/alborz.json';
 
-/** Decorative, non-colliding Alborz skyline. Real peak bearings, approximate relief.
+const { smoothstep } = THREE.MathUtils;
+
+/** Distant relief only. No flight physics, collision or map tiles.
  * @param {import('./geography.js').Geography} world */
 export function createTehranHorizon(world) {
-    const group = new THREE.Group();
-    group.name = 'Distant Alborz · Damavand';
-    if (!world.data.airfield?.includes('OIII')) return group;
-    const project = (/** @type {number} */ lat, /** @type {number} */ lon) => [
-        (lon - world.data.origin[1]) *
-            111320 *
-            Math.cos((world.data.origin[0] * Math.PI) / 180),
-        (world.data.origin[0] - lat) * 111320
-    ];
-    const peaks = [
-        { p: project(35.884, 51.42), height: 2700, radius: 10000 },
-        { p: project(35.97, 51.3), height: 2900, radius: 12500 },
-        { p: project(35.94, 51.63), height: 1500, radius: 10000 },
-        { p: project(35.951, 52.109), height: 4400, radius: 12500 }
-    ];
-    const geometry = new THREE.PlaneGeometry(150000, 60000, 256, 96);
-    geometry.rotateX(-Math.PI / 2);
-    // Stop outside the mapped terrain to avoid overlapping surfaces at its edge.
-    geometry.translate(20000, 0, world.minZ - 31000);
-    const positions = geometry.attributes.position,
-        colors = [],
-        rockColor = new THREE.Color(0x9ca6a9),
-        snowColor = new THREE.Color(0xdce5e7),
-        vertexColor = new THREE.Color();
-    for (let i = 0; i < positions.count; i++) {
-        const x = positions.getX(i),
-            z = positions.getZ(i);
-        let y = -100;
-        for (const peak of peaks) {
-            const angle = Math.atan2(z - peak.p[1], x - peak.p[0]);
-            // Preserve Damavand's volcanic profile; give the western range
-            // asymmetric ridges rather than four similarly circular cones.
-            const radius =
-                peak.radius *
-                (peak.height > 4000
-                    ? 1
-                    : 0.9 +
-                      0.16 * Math.sin(angle * 5) +
-                      0.08 * Math.cos(angle * 9));
-            const r = Math.hypot(x - peak.p[0], z - peak.p[1]) / radius;
-            const h = peak.height * Math.pow(Math.max(0, 1 - r), 1.15);
-            y = Math.max(y, h);
+    const { longitudes, latitudes, offset, step, values } = relief;
+    const cols = longitudes.length,
+        rows = latitudes.length;
+    const [lat, lon] = world.data.origin;
+    const mx = 111320 * Math.cos((lat * Math.PI) / 180);
+    const xs = longitudes.map((v) => (v - lon) * mx);
+    const zs = latitudes.map((v) => (lat - v) * 111320);
+    const geometry = new THREE.BufferGeometry();
+    const pos = new THREE.BufferAttribute(new Float32Array(rows * cols * 3), 3);
+    geometry.setAttribute('position', pos);
+    const colors = new THREE.BufferAttribute(
+        new Uint8Array(pos.count * 4),
+        4,
+        true
+    );
+    const rock = new THREE.Color(0x536985),
+        snow = new THREE.Color(0xf0f6ff);
+    const color = new THREE.Color();
+    const strength = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+        const x = xs[i % cols],
+            z = zs[Math.floor(i / cols)];
+        // Keep clear of the playable DEM and its 3 km transition apron.
+        const beyond = Math.max(world.minX - x, x - world.maxX, world.minZ - z);
+        const edge = Math.min(
+            x - xs[0],
+            xs[cols - 1] - x,
+            z - zs[0],
+            zs[rows - 1] - z
+        );
+        const fade = smoothstep(beyond, 3100, 8700) * smoothstep(edge, 0, 8000);
+        const height = offset + step * values[i] - world.baseElevation;
+        strength[i] = fade * smoothstep(height * fade, 360, 2500);
+        pos.setXYZ(i, x, Math.max(0, height) * fade, z);
+    }
+    // Visit the nearest rows first and work out from the city in each
+    // direction. The nearer slopes write depth before the ones behind
+    // them, so translucent layers don't accumulate into dark streaks.
+    const triangles = new Uint16Array((cols - 1) * (rows - 1) * 6);
+    let count = 0;
+    const middle = xs.findIndex((x) => x >= 0);
+    for (let row = rows - 2; row >= 0; row--) {
+        for (let col = 0; col < cols - 1; col++) {
+            const x = col < middle ? middle - 1 - col : col;
+            const a = row * cols + x,
+                b = a + cols;
+            if (
+                !(
+                    strength[a] ||
+                    strength[b] ||
+                    strength[a + 1] ||
+                    strength[b + 1]
+                )
+            )
+                continue;
+            triangles[count++] = a;
+            triangles[count++] = b;
+            triangles[count++] = a + 1;
+            triangles[count++] = b;
+            triangles[count++] = b + 1;
+            triangles[count++] = a + 1;
         }
-        // Multi-scale spurs break the smooth cone profiles without changing the
-        // mapped collision surface or the distant mesh resolution.
-        const relief =
-            Math.sin(x * 0.00073 + Math.sin(z * 0.00031)) *
-                Math.cos(z * 0.00057) +
-            0.4 * Math.sin(x * 0.0019 + z * 0.0013);
-        y += Math.max(0, y) * 0.085 * relief;
-        positions.setY(i, y - 30);
     }
+    geometry.setIndex(
+        new THREE.BufferAttribute(triangles.subarray(0, count), 1)
+    );
     geometry.computeVertexNormals();
-    const normals = geometry.getAttribute('normal');
-    const haze = new THREE.Color(0xc4d5df);
-    for (let i = 0; i < positions.count; i++) {
-        const x = positions.getX(i),
-            z = positions.getZ(i),
-            y = positions.getY(i);
-        const slope = Math.abs(normals.getY(i));
-        const snow = THREE.MathUtils.smoothstep(
-            y + 140 * Math.sin(x * 0.0011 + z * 0.0008) - (1 - slope) * 1700,
-            2150,
-            3200
+    const normals = geometry.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i),
+            nx = normals.getX(i),
+            ny = normals.getY(i),
+            nz = normals.getZ(i);
+        const sun = Math.max(0, -nx * 0.4 + ny * 0.22 + nz * 0.88);
+        const cap = smoothstep(
+            y + world.baseElevation - (1 - ny) * 4150 - 110 * sun,
+            3150,
+            4090
         );
-        vertexColor.copy(rockColor).lerp(snowColor, snow);
-        const aspect =
-            0.88 +
-            0.12 *
-                (normals.getX(i) * 0.6 +
-                    normals.getY(i) * 0.7 +
-                    normals.getZ(i) * 0.3);
-        vertexColor.multiplyScalar(aspect);
-        vertexColor.lerp(
-            haze,
-            THREE.MathUtils.smoothstep(Math.hypot(x, z), 18000, 80000) * 0.48
-        );
-        const edgeFade = THREE.MathUtils.smoothstep(world.minZ - z, 1500, 7500);
-        const baseFade = THREE.MathUtils.smoothstep(y, 50, 1100);
-        colors.push(
-            vertexColor.r,
-            vertexColor.g,
-            vertexColor.b,
-            0.9 * edgeFade * baseFade
-        );
+        color
+            .copy(rock)
+            .lerp(snow, cap)
+            .multiplyScalar(0.27 + sun * 0.73);
+        const alpha = strength[i] * 0.83;
+        colors.setXYZW(i, color.r, color.g, color.b, alpha);
     }
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
-    geometry.computeVertexNormals();
+    geometry.setAttribute('color', colors);
+    geometry.deleteAttribute('normal');
     const material = new THREE.MeshBasicMaterial({
         vertexColors: true,
         fog: false,
         transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide
+        depthWrite: true,
+        depthFunc: THREE.LessDepth
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'Alborz with snow-capped Damavand';
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    return group;
+    return mesh;
 }

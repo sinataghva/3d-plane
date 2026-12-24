@@ -1,3 +1,9 @@
+export const TIME_MODES = /** @type {const} */ ([
+    'day',
+    'afternoon',
+    'sunset',
+    'night'
+]);
 export const TIME_OF_DAY = {
     day: {
         horizon: 0xa9bfd2,

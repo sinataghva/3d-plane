@@ -150,7 +150,9 @@ export function createExperience({
         ['Camera', camera],
         ['Guide', document.getElementById('guide-mode')],
         ['Graphics', document.getElementById('graphics-quality')],
-        ['Time of day', document.getElementById('time-of-day')]
+        ['Time of day', document.getElementById('time-of-day')],
+        ['Weather', document.getElementById('weather')],
+        ['Day cycle', document.getElementById('time-cycle')]
     ]) {
         if (!(element instanceof HTMLSelectElement)) continue;
         const field = document.createElement('div');
@@ -158,6 +160,10 @@ export function createExperience({
         const label = document.createElement('label');
         label.htmlFor = element.id;
         label.textContent = String(title);
+        if (element.id === 'weather') {
+            const actual = document.getElementById('weather-name');
+            if (actual) label.append(actual);
+        }
         const steps = document.createElement('div');
         steps.className = 'deck-stepper';
         steps.append(element);
