@@ -35,6 +35,26 @@ Reuse cached geographic data; do not repeatedly download existing source layers.
 Gameplay should load local map assets without third-party map API calls.
 Respect the Vite `/3d-plane/` base path when referencing assets.
 
+## Parallel subagents
+
+Use parallel subagents proactively when they can meaningfully
+improve development speed or quality.
+
+- Split substantial tasks across independent modules, features
+  or areas of responsibility.
+- Prefer parallel work when changes can be isolated to
+  different files with clearly defined interfaces.
+- Delegate independent research, implementation, testing
+  and review when beneficial.
+- Establish shared design decisions before parallel
+  implementation to maintain architectural and visual consistency.
+- Use successive batches when tasks have dependencies.
+- Avoid unnecessary delegation for small, straightforward
+  or tightly coupled changes.
+- The primary agent is responsible for coordination,
+  integration, resolving conflicts and final validation
+  against project requirements.
+
 ## Aircraft reference sheets
 
 Before modeling a new aircraft, research the variant from several photographic
