@@ -3,10 +3,10 @@ import { impactSeverity, impactSurface } from '../flight/impact.js';
 import { airframes, section } from './wreckageParts.js';
 
 /** Split in aircraft space, even for the display teams' merged, shared skins.
- * Only indices and transformed vertex attributes belong to the wreck. Paint
- * textures stay owned by the original aircraft.
- * @param {THREE.Object3D} model @param {string} type @param {number} severity @param {number} bank */
-export function splitAirframe(model, type, severity, bank) {
+ * The aircraft owns intact geometry and paint textures. Only cut geometry
+ * and the darkened material copies belong to the wreck.
+ * @param {THREE.Object3D} model @param {string} type @param {number} severity @param {number} bank @param {boolean} [gpu] */
+export function splitAirframe(model, type, severity, bank, gpu = false) {
     model.updateWorldMatrix(true, true);
     const inverse = model.matrixWorld.clone().invert();
     if (type === 'atlas')
@@ -33,12 +33,19 @@ export function splitAirframe(model, type, severity, bank) {
             object.material.blending === THREE.AdditiveBlending
         )
             return;
-        const geo = object.geometry.clone();
-        geo.applyMatrix4(
-            new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld)
+        const geo = object.geometry;
+        const local = new THREE.Matrix4().multiplyMatrices(
+            inverse,
+            object.matrixWorld
         );
-        const positions = geo.getAttribute('position'),
-            index = geo.index;
+        const positions = geo
+            .getAttribute('position')
+            .clone()
+            .applyMatrix4(local);
+        const index = geo.index;
+        // Fragments share one vertex copy and have individual index buffers.
+        /** @type {Record<string,THREE.BufferAttribute|THREE.InterleavedBufferAttribute>|undefined} */
+        let fragmentAttributes;
         const n = index ? index.count : positions.count;
         // A Rafale canard has separate top, belly and edge materials.
         const ranges = Array.isArray(object.material)
@@ -82,9 +89,13 @@ export function splitAirframe(model, type, severity, bank) {
                 if (skin.defines) m.defines = { ...skin.defines };
                 m.color?.multiplyScalar([0.78, 0.57, 0.34][severity]);
                 m.emissive?.setScalar(0);
-                m.side = THREE.DoubleSide;
-                m.onBeforeCompile = skin.onBeforeCompile;
-                m.customProgramCacheKey = skin.customProgramCacheKey;
+                // WebGPU keys pipelines on material properties, including
+                // own callbacks. Don't shadow inherited defaults on a clone.
+                if (!gpu) m.side = THREE.DoubleSide;
+                if (m.onBeforeCompile !== skin.onBeforeCompile)
+                    m.onBeforeCompile = skin.onBeforeCompile;
+                if (m.customProgramCacheKey !== skin.customProgramCacheKey)
+                    m.customProgramCacheKey = skin.customProgramCacheKey;
                 material = m;
                 materials.set(skin, m);
             }
@@ -96,16 +107,30 @@ export function splitAirframe(model, type, severity, bank) {
                     group.userData.bounds = new THREE.Box3();
                     parts.set(name, group);
                 }
-                const g = new THREE.BufferGeometry();
-                for (const key of Object.keys(geo.attributes))
-                    g.setAttribute(key, geo.attributes[key]);
-                g.setIndex(indices);
+                // Most panels move as one piece. Keep their original GPU
+                // buffers and only allocate new geometry along a fracture.
+                const intact = indices.length === n;
+                const g = intact ? geo : new THREE.BufferGeometry();
+                if (!intact) {
+                    if (!fragmentAttributes) {
+                        fragmentAttributes = {};
+                        for (const key of Object.keys(geo.attributes))
+                            fragmentAttributes[key] =
+                                geo.attributes[key].clone();
+                    }
+                    for (const key of Object.keys(fragmentAttributes))
+                        g.setAttribute(key, fragmentAttributes[key]);
+                    g.setIndex(indices);
+                }
                 for (const i of indices)
                     group.userData.bounds.expandByPoint(
                         point.fromBufferAttribute(positions, i)
                     );
                 const mesh = new THREE.Mesh(g, material);
-                mesh.castShadow = mesh.receiveShadow = true;
+                mesh.applyMatrix4(local);
+                mesh.userData.borrowedGeometry = intact;
+                mesh.castShadow = !gpu || object.castShadow;
+                mesh.receiveShadow = !gpu || object.receiveShadow;
                 group.add(mesh);
             }
         }
@@ -123,7 +148,13 @@ export function createWreckage(scene, world, model, state, motion) {
     const kind = impactSurface(world, state.position, state.crashReason);
     const water = kind === 'water';
     const severity = impactSeverity(motion, kind, type === 'cessna');
-    const parts = splitAirframe(model, type, severity, motion.bank);
+    const parts = splitAirframe(
+        model,
+        type,
+        severity,
+        motion.bank,
+        scene.userData.gpu
+    );
     const origin = new THREE.Vector3().copy(state.position);
     if (kind !== 'building') origin.y = world.height(origin.x, origin.z);
     const root = new THREE.Group();
@@ -303,7 +334,7 @@ export function createWreckage(scene, world, model, state, motion) {
             const materials = new Set();
             root.traverse((o) => {
                 if (o instanceof THREE.Mesh) {
-                    o.geometry.dispose();
+                    if (!o.userData.borrowedGeometry) o.geometry.dispose();
                     materials.add(o.material);
                 }
             });

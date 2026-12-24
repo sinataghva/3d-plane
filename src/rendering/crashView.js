@@ -9,6 +9,10 @@ export function createCrashView(scene, world, camera, controls, overlay) {
     let wreck = null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const target = new THREE.Vector3();
+    const entryPosition = new THREE.Vector3();
+    const entryRotation = new THREE.Quaternion();
+    let easeIn = false;
+    let entryFov = 56;
     const retry = document.getElementById('crash-retry');
     const change = document.getElementById('crash-switch');
     const title = document.getElementById('crash-title');
@@ -55,6 +59,12 @@ export function createCrashView(scene, world, camera, controls, overlay) {
             clear();
             wreck = createWreckage(scene, world, model, state, motion);
             manual = false;
+            const mode = camera.userData.flightMode;
+            easeIn =
+                (mode === 'chase' || mode === 'preview') && !reduced.matches;
+            entryFov = camera.fov;
+            entryPosition.copy(camera.position);
+            entryRotation.copy(camera.quaternion);
             previous = {
                 maxPolarAngle: controls.maxPolarAngle,
                 minDistance: controls.minDistance,
@@ -136,16 +146,24 @@ export function createCrashView(scene, world, camera, controls, overlay) {
                     Math.sin(heading + arc) * radius
                 )
                 .add(focus);
+            // Keep the first impact frame in the current view. An instant
+            // camera cut also compiles newly visible scenery on that frame.
+            const blend = easeIn
+                ? 1 - THREE.MathUtils.smoothstep(t, 0, 0.5)
+                : 0;
+            if (blend) camera.position.lerp(entryPosition, blend);
             camera.position.y = Math.max(
                 camera.position.y,
                 world.height(camera.position.x, camera.position.z) + 2
             );
-            if (camera.fov !== 56) {
-                camera.fov = 56;
+            const fov = THREE.MathUtils.lerp(56, entryFov, blend);
+            if (camera.fov !== fov) {
+                camera.fov = fov;
                 camera.updateProjectionMatrix();
             }
             camera.up.set(0, 1, 0);
             camera.lookAt(focus);
+            if (blend) camera.quaternion.slerp(entryRotation, blend);
             controls.target.copy(focus);
         },
         dispose() {

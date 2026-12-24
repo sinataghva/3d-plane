@@ -1,3 +1,4 @@
+import { MathUtils } from 'three';
 import { rafaleWarningSpeed } from './rafale.js';
 import { isJet } from '../aircraft/capabilities.js';
 import { groundLevel } from '../scenery/geography.js';
@@ -11,6 +12,12 @@ export const INTERNAL_VERTICAL_SPEED_TO_MS = 60;
 export const ROBIN_METERS_PER_TICK = INTERNAL_SPEED_TO_KMH / 3.6 / 60;
 export const STALL_SPEED = 100 / INTERNAL_SPEED_TO_KMH;
 export const FLAP_STALL_REDUCTION = 10 / INTERNAL_SPEED_TO_KMH;
+/** The nose wheel stays loaded at taxi speed. Allow rotation progressively
+ * as takeoff approaches and lower the nose again under braking.
+ * @param {number} speed @param {number} takeoffSpeed @param {number} maxPitch radians */
+export function groundPitchLimit(speed, takeoffSpeed, maxPitch) {
+    return maxPitch * MathUtils.smoothstep(speed / takeoffSpeed, 0.7, 1);
+}
 /** Pitch-directed contribution to the Robin's flight path, in metres per tick.
  * @param {import('./physics.js').PlaneState} state */
 export function getRobinPitchPathSpeed(state) {

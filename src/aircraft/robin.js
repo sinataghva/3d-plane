@@ -3,6 +3,7 @@ import { exhibitBuilder } from './exhibitGeometry.js';
 import { loft, fuselage, airfoil, hinge, rod } from './robinGeometry.js';
 import { createRobinPanel } from './robinPanel.js';
 
+const mainGearX = -0.16;
 const ivory = 0xf3ebd8,
     blue = 0x16496d,
     red = 0xc74832,
@@ -240,11 +241,15 @@ function buildBody() {
     );
     for (const s of [-1, 1]) {
         builder.add(
-            rod([-0.02, 0.34, s * 0.48], [-0.16, -0.205, s * 1.29], 0.057),
+            rod([-0.02, 0.34, s * 0.48], [mainGearX, -0.205, s * 1.29], 0.057),
             alloy
         );
-        builder.oval([-0.16, -0.29, s * 1.29], [0.21, 0.21, 0.091], rubber);
-        builder.oval([-0.16, -0.29, s * 1.29], [0.098, 0.098, 0.097], alloy);
+        builder.oval([mainGearX, -0.29, s * 1.29], [0.21, 0.21, 0.091], rubber);
+        builder.oval(
+            [mainGearX, -0.29, s * 1.29],
+            [0.098, 0.098, 0.097],
+            alloy
+        );
         builder.oval([-0.18, -0.204, s * 1.29], [0.383, 0.167, 0.126], ivory);
         builder.oval([-0.18, -0.2, s * 1.29], [0.357, 0.037, 0.13], blue);
     }
@@ -317,6 +322,7 @@ export function createRobin(parked = false) {
     const airplane = new THREE.Group(),
         body = buildBody();
     airplane.pivot = new THREE.Vector3(0, 0.5, 0);
+    airplane.userData.mainGearX = mainGearX;
     airplane.userData.chaseReference = [-0.45, 0.728];
     airplane.name = 'Robin DR400/140B Dauphin 4';
     const white = finish(ivory),

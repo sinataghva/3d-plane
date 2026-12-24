@@ -12,6 +12,8 @@ import {
     ROBIN_METERS_PER_TICK,
     STALL_SPEED,
     FLAP_STALL_REDUCTION,
+    groundPitchLimit,
+    getAltitude,
     getRobinPitchPathSpeed,
     getVerticalSpeed,
     getEffectiveStallSpeed
@@ -407,6 +409,18 @@ export function updatePlanePhysics({
             frameScale;
     }
 
+    if (!planeState.isAirborne) {
+        planeState.pitchAngle = THREE.MathUtils.clamp(
+            planeState.pitchAngle,
+            0,
+            groundPitchLimit(
+                planeState.speed,
+                planePhysics.minTakeoffSpeed,
+                0.1
+            )
+        );
+    }
+
     const yawAuthority = planeState.isAirborne
         ? airspeedAuthority
         : THREE.MathUtils.clamp(
@@ -595,6 +609,7 @@ export function syncPlaneMesh({ airplane, propeller, planeState }) {
                 'YZX'
             )
         );
+    let pivotY = airplane.pivot?.y ?? 0;
     if (
         planeState.aircraft === 'mirage' &&
         !planeState.isAirborne &&
@@ -602,8 +617,39 @@ export function syncPlaneMesh({ airplane, propeller, planeState }) {
         planeState.gearDown
     ) {
         const world = getGeography();
-        if (world?.data.airfield?.includes('LFSX'))
+        if (world?.data.airfield?.includes('LFSX')) {
             alignMirageGear(airplane, planeState.yawAngle, world.height);
+            pivotY = 0; // Slope alignment already cancels the model pivot.
+        }
+    }
+    // Rotate about the main tyres. As the flight path rises off the runway,
+    // the actual climb replaces this small visual correction.
+    let pitch = planeState.pitchAngle;
+    if (pitch > 0 && !planeState.isCrashed && planeState.gearDown) {
+        const mainX =
+            airplane.userData.mainGearX ??
+            airplane.userData.jetParts?.gearLegs?.find(
+                (/** @type {THREE.Object3D} */ leg) => leg.position.x < 0
+            )?.position.x;
+        if (mainX !== undefined) {
+            const clearance = planeState.isAirborne
+                ? getAltitude(planeState)
+                : 0;
+            const store = airplane.userData.storeClearance;
+            if (store && planeState.bombs?.remaining) {
+                const limit = Math.asin(
+                    Math.min(1, (clearance + store.height) / store.aft)
+                );
+                if (pitch > limit) {
+                    airplane.rotateZ(limit - pitch);
+                    pitch = limit;
+                }
+            }
+            const lift =
+                -mainX * Math.sin(pitch) -
+                (pivotY + GROUND_LEVEL) * (1 - Math.cos(pitch));
+            airplane.position.y += Math.max(0, lift - clearance);
+        }
     }
     propeller.rotation.x = planeState.propellerRotation;
 }

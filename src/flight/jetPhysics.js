@@ -6,6 +6,7 @@ import {
 } from './rafale.js';
 import { jetDrag } from './jetAerodynamics.js';
 import { updateJetAttitude } from './jetAttitude.js';
+import { groundPitchLimit } from './flightMetrics.js';
 import { groundLevel, getGeography } from '../scenery/geography.js';
 const clamp = (
     /** @type {number} */ n,
@@ -77,7 +78,20 @@ function stepJet(s, k, dt) {
         1
     );
     const rudder = (k.a ? 1 : 0) - (k.d ? 1 : 0) - (k.stickRudder || 0);
-    const direction = updateJetAttitude(s, { pitch, roll, rudder }, dt);
+    // Leave room above each liftoff angle while keeping the tail clear.
+    const maxPitch = s.isAirborne
+        ? 0
+        : groundPitchLimit(
+              s.speed,
+              profile.minTakeoffSpeed,
+              s.aircraft === 'rafale' ? 0.12 : 0.075
+          );
+    const direction = updateJetAttitude(
+        s,
+        { pitch, roll, rudder },
+        dt,
+        maxPitch
+    );
     const targetGear = s.gearDown ? 1 : 0;
     const extension = s.gearExtension ?? targetGear;
     s.gearExtension =

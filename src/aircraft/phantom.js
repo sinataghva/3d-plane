@@ -17,6 +17,9 @@ export function createPhantom() {
     airplane.name = 'F-4 Phantom · Imperial Iranian Air Force';
     airplane.pivot = new THREE.Vector3(0, 1.12, 0);
     airplane.userData.jet = true;
+    // The aft centre store clears the runway by 35 mm. The outer fins
+    // extend 4.65 m aft of the origin, so allow more pitch as we climb.
+    airplane.userData.storeClearance = { height: 0.035, aft: 4.65 };
     airplane.userData.chaseDistance = 30;
     airplane.userData.chaseReference = [-5.4, 1.2];
     airplane.userData.cockpitPosition = [4.4, 2.55, 0];

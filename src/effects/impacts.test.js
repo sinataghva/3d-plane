@@ -228,3 +228,69 @@ test('Maverick effects have a smaller flash and fade sooner than Mk-82 effects',
     expect(fx.bombs[0].scale).toBe(size);
     fx.dispose();
 });
+
+test('WebGPU wreckage borrows intact panels and disposes only its own fragments on retry', () => {
+    const scene = new THREE.Scene();
+    scene.userData.gpu = true;
+    const model = new THREE.Group();
+    const paint = new THREE.MeshStandardMaterial();
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paint);
+    panel.position.set(1, 2, -5);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 12), paint);
+    wing.position.y = 2;
+    model.add(panel, wing);
+    scene.add(model);
+    const world = /** @type {any} */ ({
+        height: () => 0,
+        obstacle: () => '',
+        onRunway: () => true
+    });
+    const wreck = createWreckage(
+        scene,
+        world,
+        model,
+        createPlaneState('phantom'),
+        {
+            speed: 160,
+            bank: 0,
+            pitch: 0,
+            sink: 8,
+            heading: 0
+        }
+    );
+    let intact = 0,
+        cut = 0,
+        released = 0;
+    for (const source of [panel, wing])
+        source.geometry.addEventListener('dispose', () => {
+            throw Error('Disposed live aircraft geometry');
+        });
+    wreck.root.traverse((part) => {
+        if (!(part instanceof THREE.Mesh)) return;
+        expect(part.material).not.toBe(paint);
+        expect(part.material.side).toBe(paint.side);
+        expect(Object.hasOwn(part.material, 'customProgramCacheKey')).toBe(
+            false
+        );
+        if (part.geometry === panel.geometry) {
+            intact++;
+            expect(
+                part
+                    .getWorldPosition(new THREE.Vector3())
+                    .sub(wreck.event.position)
+                    .distanceTo(panel.position)
+            ).toBeLessThan(1e-5);
+        } else {
+            cut++;
+            expect(part.geometry.attributes.position).not.toBe(
+                wing.geometry.attributes.position
+            );
+            part.geometry.addEventListener('dispose', () => released++);
+        }
+    });
+    expect(intact).toBe(1);
+    expect(cut).toBeGreaterThan(1);
+    wreck.dispose();
+    expect(released).toBe(cut);
+    expect(model.visible).toBe(true);
+});

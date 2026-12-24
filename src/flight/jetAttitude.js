@@ -20,8 +20,14 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
  * @param {import('./physics.js').PlaneState} s
  * @param {{pitch:number,roll:number,rudder:number}} input
  * @param {number} dt
+ * @param {number} [maxGroundPitch]
  */
-export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
+export function updateJetAttitude(
+    s,
+    { pitch, roll, rudder },
+    dt,
+    maxGroundPitch = 0
+) {
     loadAttitude(s);
     const speed = s.speed * 60;
     const authority = clamp(speed / 80, 0, 1);
@@ -36,8 +42,8 @@ export function updateJetAttitude(s, { pitch, roll, rudder }, dt) {
         s.rollAngle = 0;
         s.pitchAngle = clamp(
             s.pitchAngle + rotation * authority * dt,
-            -0.08,
-            0.23
+            0,
+            maxGroundPitch
         );
         if (!pitch) s.pitchAngle *= Math.exp(-2 * dt);
         s.yawAngle += rudder * 0.32 * authority * dt;
