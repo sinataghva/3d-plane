@@ -288,21 +288,20 @@ function effects(m) {
     return mat;
 }
 /** Fade across the road itself, even when a long ribbon spans many cells.
- * @param {any} mat @param {any} blend */
-function roadDetail(mat, blend) {
-    const range = live(blend.range);
-    const detail = oneMinus(
+ * @param {any} range */
+function roadFade(range) {
+    return oneMinus(
         smoothstep(
             range.mul(ROAD_BLEND_START),
             range,
             positionWorld.distance(cameraPosition)
         )
     );
-    if (!blend.ground) {
-        // Keep the streamer's arrival fade on transparent surface overlays.
-        mat.opacityNode = N.materialOpacity.mul(detail);
-        return;
-    }
+}
+
+/** @param {any} mat @param {any} blend */
+function roadDetail(mat, blend) {
+    const detail = roadFade(live(blend.range));
     // A solid structure can span a terrain cut. Blend its albedo in terrain
     // coordinates instead of exposing the empty space behind the tunnel floor.
     const bounds = uniform(blend.bounds);
@@ -954,9 +953,36 @@ export function releaseEvictedDraws(renderer) {
     };
 }
 
+// Each distinct mask graph makes Three rebuild the WebGPU shader. Share
+// coverage across panels and aircraft, but read the current rig's fade at draw time.
+/** @param {any} amount */
+function aircraftMasks(amount) {
+    const grain = N.fract(
+        N.screenCoordinate.xy
+            .dot(vec2(0.06711056, 0.00583715))
+            .fract()
+            .mul(52.9829)
+    );
+    return {
+        far: grain.greaterThanEqual(amount),
+        near: grain.lessThan(amount)
+    };
+}
+
 /** @param {any} renderer */
 export function installFlightNodes(renderer) {
     releaseEvictedDraws(renderer);
+    const flyingMasks = aircraftMasks(
+        N.materialReference('userData.aircraftFade.change.value', 'float')
+    );
+    const parkedMasks = aircraftMasks(
+        N.varying(attribute('aircraftDetail', 'float'))
+    );
+    // Surface overlays share a shader in both the main and shoreline passes.
+    // The streamer still controls each material's range and arrival opacity.
+    const roadOpacity = N.materialOpacity.mul(
+        roadFade(N.materialReference('userData.roadBlend.range.value', 'float'))
+    );
     const contacts = buildingContacts();
     const origin = uniform(contacts.origin);
     const offset = uniform(new GPU.Vector3()),
@@ -979,6 +1005,12 @@ export function installFlightNodes(renderer) {
         /** @type {any} */ clipping,
         /** @type {any} */ pass
     ) => {
+        const warmup = camera.userData.shoreWarmup;
+        if (warmup && warmup.remaining <= 0) {
+            warmup.deferred = true;
+            return;
+        }
+        const start = warmup ? performance.now() : 0;
         if (!prepared.has(geometry)) {
             prepared.add(geometry);
             // WebGPU requires four-byte vertex strides. Widen compact RGB and XYZ data once.
@@ -1052,25 +1084,14 @@ export function installFlightNodes(renderer) {
                 // dispose listeners. A replaced node must not dispose itself.
                 if (!source.isShaderMaterial) delete m._listeners;
                 if (data.aircraftFade) {
-                    // Complementary coverage writes depth normally. The two
-                    // silhouettes never draw over one another during a fade.
                     const { far, change } = data.aircraftFade;
-                    const amount = change
-                        ? live(change)
-                        : N.varying(attribute('aircraftDetail', 'float'));
-                    const grain = N.fract(
-                        N.screenCoordinate.xy
-                            .dot(vec2(0.06711056, 0.00583715))
-                            .fract()
-                            .mul(52.9829)
-                    );
-                    m.maskNode = far
-                        ? grain.greaterThanEqual(amount)
-                        : grain.lessThan(amount);
+                    const masks = change ? flyingMasks : parkedMasks;
+                    m.maskNode = far ? masks.far : masks.near;
                 }
                 if (data.cloudAge) machVapor(m, data);
                 if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
-                if (data.roadBlend) roadDetail(m, data.roadBlend);
+                if (data.roadBlend?.ground) roadDetail(m, data.roadBlend);
+                else if (data.roadBlend) m.opacityNode = roadOpacity;
                 if (data.edgeCells) farCity(m, data);
                 if (data.water) river(m, data.water);
                 if (data.foliage) {
@@ -1195,6 +1216,15 @@ export function installFlightNodes(renderer) {
             clipping,
             pass
         );
+        // Charge a slow draw only once so a consistently expensive object
+        // cannot prevent later objects from ever reaching the mirror.
+        if (warmup) {
+            const elapsed = performance.now() - start;
+            if (elapsed > 1 && !warmup.charged.has(object)) {
+                warmup.charged.add(object);
+                warmup.remaining -= elapsed;
+            }
+        }
     };
     renderer.setRenderObjectFunction(draw);
     return {

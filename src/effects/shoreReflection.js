@@ -1,5 +1,9 @@
 import * as T from 'three';
 
+// Do not start a second scene render for a glancing sample where the
+// altitude and water footprint leave only a few percent of reflection.
+const MIN_WEIGHT = 0.08;
+
 /** Sample the visible water footprint in screen space, independent of the
  * source region. Favor the closest surface when lakes differ in elevation.
  * @param {T.PerspectiveCamera} camera
@@ -65,12 +69,21 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
         average = 16;
     /** @type {ReturnType<typeof visibleWater>} */
     let water = null;
+    // Three builds new WebGPU materials synchronously on the first mirror
+    // pass. Keep incomplete passes hidden while the programs enter the cache.
+    const warmup = { remaining: 0, deferred: false, charged: new WeakSet() };
+    let ready = false;
     const position = new T.Vector3(),
         pose = new T.Quaternion();
     /** @type {T.Object3D[]} */
     const hidden = [];
     function render(level = 0) {
         eye.copy(camera, false);
+        if (!ready) {
+            warmup.remaining = 8;
+            warmup.deferred = false;
+            eye.userData.shoreWarmup = warmup;
+        }
         camera.getWorldDirection(toward);
         toward.y *= -1;
         eye.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -126,8 +139,10 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
                 scan = now;
                 water = visibleWater(camera, world);
             }
+            const weight = water?.weight ?? 0;
             const strength =
-                (water?.weight ?? 0) *
+                weight *
+                T.MathUtils.smoothstep(weight, MIN_WEIGHT, MIN_WEIGHT * 2) *
                 (1 - T.MathUtils.smoothstep(average, 22, 36));
             if (water && strength > 0) {
                 // Preserve a frame budget even during large turns. Slow movement
@@ -141,6 +156,8 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
                     )
                         uniforms.gain.value = 0;
                     render(water.level);
+                    if (warmup.deferred) return;
+                    ready = true;
                     position.copy(camera.position);
                     pose.copy(camera.quaternion);
                     last = now;

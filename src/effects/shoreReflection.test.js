@@ -73,3 +73,47 @@ it('bounds shoreline updates and restores water and aircraft visibility on an in
     expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(null);
     effect.dispose();
 });
+
+it('avoids faint reflections and waits for a complete first mirror frame', () => {
+    let time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const camera = view();
+    const world = /** @type {any} */ (surface());
+    const renderer = {
+        domElement: { width: 1440 },
+        getRenderTarget: () => null,
+        setRenderTarget: vi.fn(),
+        render: vi.fn()
+    };
+    const effect = shoreReflection(
+        new T.Scene(),
+        /** @type {any} */ (renderer),
+        camera,
+        new T.Group(),
+        world
+    );
+    camera.position.set(0, 218, 218);
+    camera.updateMatrixWorld();
+    expect(visibleWater(camera, world)?.weight).toBeGreaterThan(0);
+    effect.update();
+    expect(renderer.render).not.toHaveBeenCalled();
+
+    camera.position.set(0, 20, 20);
+    renderer.render.mockImplementationOnce((_, eye) => {
+        eye.userData.shoreWarmup.deferred = true;
+    });
+    time = 150;
+    effect.update();
+    expect(renderer.render).toHaveBeenCalledOnce();
+    expect(effect.uniforms.gain.value).toBe(0);
+    time += 16;
+    effect.update();
+    expect(renderer.render).toHaveBeenCalledTimes(2);
+    expect(effect.uniforms.gain.value).toBeGreaterThan(0);
+    time += 160;
+    effect.update();
+    expect(
+        renderer.render.mock.lastCall?.[1].userData.shoreWarmup
+    ).toBeUndefined();
+    effect.dispose();
+});

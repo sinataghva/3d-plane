@@ -92,3 +92,27 @@ changes do not require the full test suite.
 Keep generated test output and build artifacts out of commits. Run checks locally;
 GitHub Actions is intentionally limited to building and deploying, without added
 lint/test jobs. Check staged contents again before an authorized commit.
+
+### Detecting flight stutters
+
+For changes that can cause frame stalls, replay the affected maneuver in real
+time from a fresh page. Include the first appearance of streamed assets and
+effects. Assert that the flight reached the intended scene and triggered the
+event under test. Fast-forwarding with `step()` can skip the expensive frame.
+
+- Measure wall-clock time between consecutive `requestAnimationFrame` callbacks.
+  Record the median and the longest intervals with their flight times. Average
+  FPS and even p99 can hide a single freeze.
+- Test separately for one long pause and for repeated slow frames. Use both
+  millisecond thresholds and the local frame cadence. For a reported regression,
+  verify the test fails on the original code and passes with the fix.
+- Run timing tests in isolation on desktop and mobile profiles. Verify that
+  WebGPU is active and report skipped cases. Keep input, weather, camera and
+  quality settings consistent between builds.
+
+Use the Paris departure as a reference and add coverage for other affected
+routes or events as needed.
+
+```sh
+npm run test:visual -- tests/visual/parisFrameTime.spec.js --workers=1
+```
