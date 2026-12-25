@@ -1,22 +1,31 @@
 import { MathUtils } from 'three';
 import { rafaleWarningSpeed } from './rafale.js';
-import { isJet } from '../aircraft/capabilities.js';
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
+import { FIXED_STEP } from './simulationClock.js';
 import { groundLevel } from '../scenery/geography.js';
-/** @param {string|undefined} aircraft */
-export const usesMetricSpeed = (aircraft) =>
-    aircraft === 'atlas' || isJet(aircraft);
 export const GROUND_LEVEL = 0.5;
-export const INTERNAL_SPEED_TO_KMH = 90;
-export const INTERNAL_VERTICAL_SPEED_TO_MS = 60;
+export const INTERNAL_VERTICAL_SPEED_TO_MS = 1 / FIXED_STEP;
 // Robin speed is stored in arcade units. World positions are in metres.
-export const ROBIN_METERS_PER_TICK = INTERNAL_SPEED_TO_KMH / 3.6 / 60;
+const ROBIN_METERS_PER_SECOND = aircraftCapabilities('cessna').metersPerSecond;
+export const INTERNAL_SPEED_TO_KMH = ROBIN_METERS_PER_SECOND * 3.6;
+export const ROBIN_METERS_PER_TICK = ROBIN_METERS_PER_SECOND * FIXED_STEP;
+/** Includes the Atlas, which uses metres per tick despite its propellers.
+ * @param {string|undefined} aircraft */
+export const usesMetricSpeed = (aircraft) =>
+    aircraftCapabilities(aircraft).metersPerSecond === 1 / FIXED_STEP;
+/** Keep the original instrument and automation multiplication order so saved
+ * flight traces retain the same floating-point speed readings.
+ * @param {number} speed @param {string} [aircraft] */
+export function getSpeedKmh(speed, aircraft) {
+    const scale =
+        aircraftCapabilities(aircraft).metersPerSecond /
+        ROBIN_METERS_PER_SECOND;
+    return speed * INTERNAL_SPEED_TO_KMH * scale;
+}
 /** Horizontal lead distances must use metres per second for every airframe.
  * @param {Pick<import('./physics.js').PlaneState,'aircraft'|'speed'>} state */
 export function scenerySpeed(state) {
-    return (
-        state.speed *
-        (usesMetricSpeed(state.aircraft) ? 60 : INTERNAL_SPEED_TO_KMH / 3.6)
-    );
+    return state.speed * aircraftCapabilities(state.aircraft).metersPerSecond;
 }
 export const STALL_SPEED = 100 / INTERNAL_SPEED_TO_KMH;
 export const FLAP_STALL_REDUCTION = 10 / INTERNAL_SPEED_TO_KMH;
@@ -34,7 +43,7 @@ export function getRobinPitchPathSpeed(state) {
 
 /** @param {import('./physics.js').PlaneState} state */
 export function getVerticalSpeed(state) {
-    if (usesMetricSpeed(state.aircraft))
+    if (aircraftCapabilities(state.aircraft).handling !== 'robin')
         return state.isAirborne && !state.isCrashed ? state.verticalSpeed : 0;
     return state.isAirborne && !state.isCrashed
         ? state.verticalSpeed +
@@ -48,8 +57,9 @@ export function getEffectiveStallSpeed(
     stallSpeed = STALL_SPEED,
     flapReduction = FLAP_STALL_REDUCTION
 ) {
-    if (state.aircraft === 'rafale') return rafaleWarningSpeed(state);
-    if (usesMetricSpeed(state.aircraft)) return 0.92;
+    const { handling } = aircraftCapabilities(state.aircraft);
+    if (handling === 'rafale') return rafaleWarningSpeed(state);
+    if (handling !== 'robin') return 0.92;
     const wingsLevel = stallSpeed - state.flapDeployment * flapReduction;
     // Coordinated-turn load raises stall speed. Limit it to 2 g for arcade rolls.
     const verticalLiftFraction = Math.max(

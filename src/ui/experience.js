@@ -1,7 +1,7 @@
 import { flightTouchLayout } from './mobileViewport.js';
 import { RAFALE } from '../flight/rafale.js';
 import { bindMenuSounds } from '../audio/menuAudio.js';
-import { isJet } from '../aircraft/capabilities.js';
+import { aircraftCapabilities, isJet } from '../aircraft/capabilities.js';
 import { isEditableTarget } from '../flight/input.js';
 import { jetWaypoints } from '../flight/jetNavigation.js';
 import { getGeography } from '../scenery/geography.js';
@@ -59,7 +59,7 @@ export function describeTouchdown(before, after) {
     if (after.crashReason === 'gear')
         return 'Gear-up touchdown. Extend the landing gear before landing.';
     if (after.crashReason === 'jet-touchdown')
-        return `Landing limits exceeded. Approach at ${after.aircraft === 'rafale' ? RAFALE.approach : '260–340 km/h'}, wings level, with gear down and less than 5 m/s descent.`;
+        return `Landing limits exceeded. Approach at ${aircraftCapabilities(after.aircraft).handling === 'rafale' ? RAFALE.approach : '260–340 km/h'}, wings level, with gear down and less than 5 m/s descent.`;
     const sink = Math.max(0, -getVerticalSpeed(before) * 60);
     if (after.crashReason === 'water')
         return isJet(after.aircraft)
@@ -205,8 +205,8 @@ export function createExperience({
         document.getElementById('touch-throttle')
     );
     const touch = flightTouchLayout();
-    const jet = isJet(planeState.aircraft);
-    const rafale = planeState.aircraft === 'rafale';
+    const { jet, handling } = aircraftCapabilities(planeState.aircraft);
+    const rafale = handling === 'rafale';
     const world = getGeography();
     const waypoints = jet && world ? jetWaypoints(world) : [];
     let waypoint = 0;
@@ -370,9 +370,11 @@ export function createExperience({
                 }
             }
         },
-        update() {
-            const mode = cameraMode.getMode();
-            camera.value = mode;
+        update(controlled = planeState) {
+            camera.value = cameraMode.getMode();
+            // The camera follows every pilot. A companion owns its own
+            // throttle readout and must not inherit the departure guide.
+            if (controlled !== planeState) return;
             if (!throttleHeld)
                 throttle.value = String(
                     Math.round(Math.min(1, planeState.thrust) * 100)

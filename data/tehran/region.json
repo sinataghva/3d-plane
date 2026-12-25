@@ -39,6 +39,8 @@
         {
             "id": "tehran",
             "aircraft": "phantom",
+            "companions": ["golden-crown"],
+            "range": "southern",
             "image": "tehran.png",
             "preview": "phantom-stadium",
             "portraitPreview": "phantom-stadium-portrait",

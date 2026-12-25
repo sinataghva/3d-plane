@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { detailLifetime } from './aircraftDetail.js';
-import { disposeModel } from './fleet.js';
+import { disposeModel } from './modelResources.js';
+import { createTigerGear } from './goldenCrown.js';
+import { createMirageGear } from './mirage.js';
 
 /** @typedef {{group:T.Group,type:'f5'|'airliner'|'mirage'|'robin',geometry:T.BufferGeometry,material:T.MeshLambertMaterial,spots:import('../scenery/parkedAircraft.js').ParkingSpot[]}} ParkedBatch */
 
@@ -180,9 +182,9 @@ function bake(body, type, capacity) {
 }
 
 /** @param {ParkedBatch} batch @param {import('./fleet.js').AircraftLibrary} library
- * @param {T.Group|undefined} gear @param {boolean} gpu
+ * @param {boolean} gpu
  * @param {import('./aircraftDetail.js').PrepareAircraft} [prepare] */
-export function streamParking(batch, library, gear, gpu, prepare) {
+export function streamParking(batch, library, gpu, prepare) {
     const { type, group, geometry, material, spots } = batch;
     const capacity = spots.length;
     const length = { robin: 8, mirage: 14, f5: 14, airliner: 37 }[type];
@@ -220,12 +222,14 @@ export function streamParking(batch, library, gear, gpu, prepare) {
     group.add(proxy);
     /** @type {ReturnType<typeof bake>|undefined} */
     let high;
-    const life = detailLifetime(async () => {
+    const life = detailLifetime(async (stillWanted) => {
         const body = new T.Group();
+        /** @type {()=>void} */
         let cleanup;
         if (type === 'airliner') {
             const { createExhibitAirliner } =
                 await import('./exhibitAirliners.js');
+            if (!stillWanted()) return { release() {} };
             const jet = createExhibitAirliner('mercure', 'OPEN SKIES');
             jet.rotation.y = Math.PI / 2;
             jet.scale.set(34 / 30.55, 1.045, 37 / 34.84);
@@ -233,18 +237,28 @@ export function streamParking(batch, library, gear, gpu, prepare) {
             cleanup = () => disposeModel(body);
         } else {
             const handle = await library.acquire(type);
+            if (!stillWanted()) return handle;
             cleanup = handle.release;
             body.add(handle.model.clone());
-            if (gear) {
-                const legs = gear.clone();
-                legs.visible = true;
-                legs.position.setScalar(0);
-                legs.scale.setScalar(1);
-                for (const leg of legs.children) leg.rotation.set(0, 0, 0);
-                body.add(legs);
-            }
         }
+        function release() {
+            for (const mesh of high?.draws ?? []) {
+                mesh.removeFromParent();
+                // This batch owns the geometry. Free all passes before
+                // instance disposal detaches the WebGPU draw listeners.
+                mesh.geometry.dispose();
+                mesh.dispose();
+                mesh.material.dispose();
+            }
+            high = undefined;
+            cleanup();
+        }
+        let gear;
         try {
+            // Bake neutral legs, independent of the pilot and display poses.
+            if (type === 'mirage') gear = createMirageGear();
+            if (type === 'f5') gear = createTigerGear();
+            if (gear) body.add(gear);
             high = bake(body, type, capacity);
             // The instance color changes the shader layout. Allocate it
             // before preparing the zero-coverage panels.
@@ -252,25 +266,13 @@ export function streamParking(batch, library, gear, gpu, prepare) {
                 for (const mesh of high.draws)
                     mesh.setColorAt(0, stands[0].tint);
             group.add(...high.draws);
+            return { preparation: prepare?.(high.draws), release };
         } catch (e) {
-            cleanup();
+            release();
             throw e;
+        } finally {
+            if (gear) disposeModel(gear);
         }
-        return {
-            preparation: prepare?.(high.draws),
-            release() {
-                for (const mesh of high?.draws ?? []) {
-                    mesh.removeFromParent();
-                    // This batch owns the geometry. Free all passes before
-                    // instance disposal detaches the WebGPU draw listeners.
-                    mesh.geometry.dispose();
-                    mesh.dispose();
-                    mesh.material.dispose();
-                }
-                high = undefined;
-                cleanup();
-            }
-        };
     });
     return {
         /** @param {T.PerspectiveCamera} camera @param {T.Frustum} frustum @param {number} focal @param {number} now */
@@ -320,6 +322,7 @@ export function streamParking(batch, library, gear, gpu, prepare) {
         settle: life.settle,
         dispose() {
             life.dispose();
+            proxy.removeFromParent();
             geometry.dispose();
             proxy.dispose();
             material.dispose();

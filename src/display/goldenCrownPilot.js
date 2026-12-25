@@ -2,17 +2,13 @@ import {
     patrouilleSlot,
     fanOpening,
     FAN_RISE,
-    samplePatrouille,
     scriptedShape
 } from './patrouilleFlight.js';
 import * as THREE from 'three';
 import { createPlaneState } from '../flight/physics.js';
 import { updateJetAttitude } from '../flight/jetAttitude.js';
-import {
-    DISPLAY_SLOTS,
-    sampleDisplay as sampleGoldenCrown,
-    wrapTime
-} from './goldenCrownFlight.js';
+import { DISPLAY_SLOTS, wrapTime } from './goldenCrownFlight.js';
+import { formationTeam } from './formationTeams.js';
 
 const X = new THREE.Vector3(1, 0, 0);
 const clamp = THREE.MathUtils.clamp;
@@ -34,11 +30,12 @@ function attitude(v, previous) {
         )
     );
 }
-/** Persistent six-aircraft simulation in the display's local frame.
+/** Persistent formation simulation in the display's local frame.
  * @param {{height:(p:THREE.Vector3)=>number, obstacle?:(p:THREE.Vector3)=>boolean}} environment local ground height
  * @param {boolean} [patrouille] */
 export function createGoldenCrownPilot(environment, patrouille = false) {
-    const sampleDisplay = patrouille ? samplePatrouille : sampleGoldenCrown;
+    const { sampleDisplay, aircraftCount, id, title } =
+        formationTeam(patrouille);
     /** @param {number} time @param {number} i */
     function sampled(time, i) {
         const s = sampleDisplay(time, i);
@@ -76,7 +73,7 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
     let blend = -1;
     let approach = false;
     let feedback = '';
-    const states = Array.from({ length: patrouille ? 8 : 6 }, (_, i) =>
+    const states = Array.from({ length: aircraftCount }, (_, i) =>
         sampled(time, i)
     );
     const soloOrigins = [new THREE.Vector3(), new THREE.Vector3()];
@@ -87,7 +84,7 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
         velocity: s.velocity.clone(),
         quaternion: s.quaternion.clone()
     }));
-    const flight = createPlaneState(patrouille ? 'alpha-jet' : 'golden-crown');
+    const flight = createPlaneState(id);
     const returnTarget = sampleDisplay(12, 0).position;
     const returnVelocity = sampled(12, 0).velocity;
     let speedTarget = 120;
@@ -184,7 +181,7 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
             .add(lead.position);
     }
     function entryProblem() {
-        if (flight.isCrashed) return 'F-5 down — return to F-4';
+        if (flight.isCrashed) return 'F-5 down';
         if (states[0].position.y - environment.height(states[0].position) < 260)
             return 'Gain altitude';
         if (
@@ -197,16 +194,15 @@ export function createGoldenCrownPilot(environment, patrouille = false) {
     }
     function label() {
         if (mode === 'return') return 'Returning to show';
-        if (mode !== 'player')
-            return patrouille ? 'Fly Patrouille de France' : 'Fly Golden Crown';
+        if (mode !== 'player') return 'Fly ' + title;
         if (patrouille) {
-            if (flight.isCrashed) return 'Alpha Jet down · Fly A400M Atlas';
+            if (flight.isCrashed) return 'Alpha Jet down';
             const age = elapsed - morphStart;
             if (age < 12) return 'Éclatement';
             if (age < 26 || settled < 0.5) return 'Regrouping';
             return 'Éclatement · Space';
         }
-        if (flight.isCrashed) return 'F-5 down — return to F-4';
+        if (flight.isCrashed) return 'F-5 down';
         if (solosOut()) {
             if (elapsed - soloStart < 2 && !inherited) return 'Solos detaching';
             if (inheritedRollEnd > 0)

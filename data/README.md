@@ -56,6 +56,14 @@ The offline import scripts read the same bounds, origin and resolution.
   multiple aircraft on one map. Each entry needs a unique URL `id`, a display
   `name` and an `aircraft` key. The existing four files show supported choices
   and optional picker images. A custom loading slideshow is optional.
+- Each flight starts in its declared primary aircraft. An optional ordered
+  `companions` list supplies airborne takeovers. Omitting it keeps the
+  flight solo even on a chart shared with another flight. The Tehran and
+  Paris entries bind their existing display routines. Only the Phantom
+  flight with `"range": "southern"` starts the Southern Range scenario.
+  Keep authored routes and targets on compatible terrain. Aircraft behavior
+  and model keys live in [capabilities](../src/aircraft/capabilities.js).
+  Parked aircraft belong to scenery and do not enter the switch order.
 - Add a prepared `sources.life` for tree points, building tags and rail services.
   All providers derive vegetation and ground detail from the available map
   features. A local region can use woodland polygons alone.

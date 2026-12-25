@@ -1,5 +1,6 @@
 import { globSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { flightRoster } from '../../src/aircraft/roster.js';
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -110,12 +111,15 @@ export function readRegions(root = 'data') {
                     'duplicate or invalid flight id'
                 );
                 flights.add(flight.id);
-                check(
-                    ['cessna', 'mirage', 'phantom', 'rafale'].includes(
-                        flight.aircraft
-                    ) && typeof flight.name === 'string',
-                    'aircraft'
-                );
+                check(typeof flight.name === 'string', 'flight name');
+                try {
+                    flightRoster(flight);
+                } catch (error) {
+                    throw Error(
+                        `${file} flight ${flight.id}: ${error.message}`,
+                        { cause: error }
+                    );
+                }
                 for (const image of [
                     flight.image,
                     flight.preview,

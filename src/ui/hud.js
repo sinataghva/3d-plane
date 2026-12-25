@@ -1,7 +1,6 @@
 import {
-    usesMetricSpeed,
+    getSpeedKmh,
     getAltitude,
-    INTERNAL_SPEED_TO_KMH,
     INTERNAL_VERTICAL_SPEED_TO_MS,
     getVerticalSpeed,
     getEffectiveStallSpeed
@@ -42,10 +41,11 @@ function formatCameraMode(mode) {
 
 /**
  * @param {number} speed
+ * @param {string} [aircraft]
  * @returns {string}
  */
-export function formatSpeedKmh(speed) {
-    return Math.max(0, Math.round(speed * INTERNAL_SPEED_TO_KMH)).toString();
+export function formatSpeedKmh(speed, aircraft) {
+    return Math.max(0, Math.round(getSpeedKmh(speed, aircraft))).toString();
 }
 
 /**
@@ -185,9 +185,7 @@ export function createHud() {
 
             setText(
                 speedValueElement,
-                formatSpeedKmh(
-                    planeState.speed * (usesMetricSpeed(planeState.aircraft) ? 2.4 : 1)
-                )
+                formatSpeedKmh(planeState.speed, planeState.aircraft)
             );
             setText(altitudeValueElement, formatAltitudeMeters(altitude));
             setText(thrustValueElement, thrustPercent.toString());

@@ -5,7 +5,7 @@ import * as T from 'three';
 
 /** Prefetch before detail resolves. Keep one shared asset through brief
  * camera cuts and give every aircraft its own projected-size transition.
- * @param {()=>Promise<DetailLease>} acquire */
+ * @param {(stillWanted:()=>boolean)=>Promise<DetailLease>} acquire */
 export function detailLifetime(acquire) {
     let dead = false,
         wanted = false,
@@ -31,7 +31,7 @@ export function detailLifetime(acquire) {
             wanted = now - away < 3;
             if (!wanted) drop();
             if (pixels >= 24 && !asset && !pending && now >= retry) {
-                pending = acquire()
+                pending = acquire(() => !dead && wanted)
                     .then((handle) => {
                         if (dead || !wanted) {
                             handle.preparation?.cancel();
@@ -163,8 +163,9 @@ export function streamAircraft(key, roots, far, library, gpu, prepare) {
     const radius = key === 'atlas' ? 21 : 7;
     const eye = new T.Vector3(),
         sphere = new T.Sphere(new T.Vector3(), radius);
-    const life = detailLifetime(async () => {
+    const life = detailLifetime(async (stillWanted) => {
         const handle = await library.acquire(key);
+        if (!stillWanted()) return handle;
         function release() {
             for (const rig of rigs) rig.clear();
             handle.release();

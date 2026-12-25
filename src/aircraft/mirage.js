@@ -1,10 +1,20 @@
 import * as THREE from 'three';
 import { createJetAfterburner } from './jetAfterburner.js';
-import { mirageExterior, mirageFlamePosition } from './mirageExterior.js';
+import {
+    mirageExterior,
+    mirageFlamePosition,
+    mirageLandingGear
+} from './mirageExterior.js';
 
 const noseX = 3.3,
     mainX = -1.8,
     halfTrack = 1.2;
+const feet = [
+    [noseX, 0],
+    [mainX, -halfTrack],
+    [mainX, halfTrack]
+];
+export const createMirageGear = () => mirageLandingGear(feet);
 const slope = new THREE.Euler(0, 0, 0, 'YZX');
 const tilt = new THREE.Quaternion();
 const groundPivotOffset = new THREE.Vector3();
@@ -51,15 +61,7 @@ export function createMirage(parked = false) {
     airplane.userData.jet = true;
     airplane.userData.chaseReference = [-4.22, 1.012];
     airplane.userData.cockpitPosition = [4.38, 2.09, 0];
-    const exterior = mirageExterior(
-        airplane,
-        [
-            [noseX, 0],
-            [mainX, -halfTrack],
-            [mainX, halfTrack]
-        ],
-        parked
-    );
+    const exterior = mirageExterior(airplane, feet, parked);
     const flame = new THREE.Group();
     flame.name = 'afterburner';
     flame.position.copy(mirageFlamePosition);

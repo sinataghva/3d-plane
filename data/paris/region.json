@@ -41,6 +41,7 @@
         {
             "id": "paris",
             "aircraft": "rafale",
+            "companions": ["alpha-jet", "atlas"],
             "image": "paris.png",
             "preview": "rafale-eiffel",
             "portraitPreview": "rafale-eiffel-portrait",

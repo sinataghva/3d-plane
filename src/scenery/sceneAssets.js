@@ -8,17 +8,16 @@ import { landmarkSizes, landmarkFallback } from './landmarkAssets.js';
 
 /** @param {T.Scene} scene @param {T.PerspectiveCamera} camera
  * @param {HTMLCanvasElement} canvas @param {boolean} range
- * @param {[string,T.Object3D[]][]} fleet
+ * @param {[string,T.Object3D[]][]} streamed
  * @param {import('../regions.js').Region} [spec] @param {import('./sceneryBudget.js').Budget} [budget]
  * @param {{library:import('../aircraft/fleet.js').AircraftLibrary,
- * parking:import('../aircraft/parkedDetail.js').ParkedBatch[],
- * gear:Record<string,T.Group|undefined>}} [aircraft] */
+ * parking:import('../aircraft/parkedDetail.js').ParkedBatch[]}} [aircraft] */
 export async function loadScenery(
     scene,
     camera,
     canvas,
     range,
-    fleet,
+    streamed,
     spec,
     budget,
     aircraft
@@ -210,8 +209,8 @@ export async function loadScenery(
     });
     const warmup = scene.userData.shadows?.aircraft;
     if (aircraft) {
-        const { library, parking, gear } = aircraft;
-        for (const [key, roots] of fleet.slice(1)) {
+        const { library, parking } = aircraft;
+        for (const [key, roots] of streamed) {
             tasks.push(
                 (async () => {
                     const fallback = await read(key + '-far');
@@ -235,7 +234,6 @@ export async function loadScenery(
                 streamParking(
                     batch,
                     library,
-                    gear[batch.type],
                     scene.userData.gpu,
                     warmup?.enqueue
                 )
@@ -265,6 +263,7 @@ export async function loadScenery(
     scene.userData.releaseDetails = () => {
         disposed = true;
         for (const team of teams) team.dispose();
+        scene.userData.releaseLaunchModel?.();
         for (const entry of landmarks) entry.lease?.release();
         for (const r of resources) r.dispose();
         resources.clear();

@@ -1,8 +1,8 @@
-import { isJet } from '../aircraft/capabilities.js';
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
 import { clearAfterburner } from '../flight/jetPhysics.js';
 import {
     getAltitude,
-    INTERNAL_SPEED_TO_KMH,
+    getSpeedKmh,
     INTERNAL_VERTICAL_SPEED_TO_MS,
     getVerticalSpeed
 } from '../flight/flightMetrics.js';
@@ -95,10 +95,7 @@ export function createFlightAutomation({
                 : {})
         },
         altitudeMeters: getAltitude(planeState),
-        speedKmh:
-            planeState.speed *
-            INTERNAL_SPEED_TO_KMH *
-            (isJet(planeState.aircraft) ? 2.4 : 1),
+        speedKmh: getSpeedKmh(planeState.speed, planeState.aircraft),
         verticalSpeedMs:
             getVerticalSpeed(planeState) * INTERNAL_VERTICAL_SPEED_TO_MS
     });
@@ -117,7 +114,8 @@ export function createFlightAutomation({
         },
         pause() {
             bombPresses = 0;
-            if (planeState.aircraft === 'phantom') controls.fire = false;
+            if (aircraftCapabilities(planeState.aircraft).action === 'bomb')
+                controls.fire = false;
             controls.boost = false;
             clearAfterburner(planeState);
             continuous = false;
@@ -140,24 +138,19 @@ export function createFlightAutomation({
         setControls(values) {
             assertActive();
             validateControls(values);
-            if (
-                planeState.aircraft === 'phantom' &&
-                values.fire &&
-                !controls.fire
-            )
-                bombPresses = Math.min(6, bombPresses + 1);
-            if (
-                planeState.aircraft === 'cessna' &&
-                values.fire &&
-                !controls.fire
-            ) {
-                smokeOn = !smokeOn;
-                planeState.smokeOn = smokeOn;
+            const airframe = aircraftCapabilities(planeState.aircraft);
+            if (values.fire && !controls.fire) {
+                if (airframe.action === 'bomb')
+                    bombPresses = Math.min(6, bombPresses + 1);
+                if (airframe.action === 'smoke') {
+                    smokeOn = !smokeOn;
+                    planeState.smokeOn = smokeOn;
+                }
             }
             controls = { ...controls, ...values };
             planeState.thrust = controls.throttle;
             if (!controls.boost) clearAfterburner(planeState);
-            if (isJet(planeState.aircraft)) {
+            if (airframe.jet) {
                 if (planeState.isAirborne || controls.gearDown)
                     planeState.gearDown = controls.gearDown;
                 planeState.airbrake = controls.airbrake;

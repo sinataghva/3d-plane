@@ -8,15 +8,14 @@ import { createInterior } from './aircraft/interior.js';
 import { createImpacts, BOMB_LIFETIME } from './effects/impacts.js';
 import { impactMotion } from './flight/impact.js';
 import { createCrashView } from './rendering/crashView.js';
-import { createParisJet } from './aircraft/parisJets.js';
+import { createLaunchAircraft } from './aircraft/launch.js';
+import { flightRoster } from './aircraft/roster.js';
 import { regionalLandmarks } from './scenery/regionalLandmarks.js';
 import { createGoldenCrownDisplay } from './display/goldenCrownDisplay.js';
 import { finishLaunchSound, stopMenuMusic } from './audio/menuAudio.js';
 import { createGoldenCrownPlayable } from './display/goldenCrownPlayable.js';
 import { createRoadStructures } from './scenery/roadStructures.js';
-import { isJet } from './aircraft/capabilities.js';
 import { aircraftCapabilities } from './aircraft/capabilities.js';
-import { createPhantom } from './aircraft/phantom.js';
 import { createParisTrains } from './scenery/parisTrains.js';
 import { createRoadTraffic } from './scenery/roadTraffic.js';
 import { createPhotoMode } from './ui/photoMode.js';
@@ -41,7 +40,7 @@ import {
     clearDestination
 } from './map/destination.js';
 
-import { createMirage, updateMirage } from './aircraft/mirage.js';
+import { updateMirage } from './aircraft/mirage.js';
 import { orderJetPlumes } from './aircraft/jetAfterburner.js';
 import { createJetControls } from './flight/jetControls.js';
 import { setGeography } from './scenery/geography.js';
@@ -67,7 +66,6 @@ import {
 import * as THREE from 'three';
 
 import {
-    createAirplane,
     updateAirplaneCockpitVisibility,
     updateAirplaneControlSurfaces
 } from './aircraft/airplane.js';
@@ -162,16 +160,17 @@ export async function startApp(mission, sceneryLoading, startup) {
             : mission.id + '@' + spec.id + '-' + spec.version;
     // A connected flight uses the host chart for terrain, but retains the
     // selected flight's aircraft, toolbar and formation controls.
-    const displayEngines =
-        local.icao === 'LFPB'
-            ? ['alpha-jet', 'atlas-turboprop']
-            : local.icao === 'OIII'
-              ? ['f5']
-              : [];
-    const [formationEngine] = displayEngines;
-    const flightAudio = createFlightAudio(displayEngines);
-
-    const capabilities = aircraftCapabilities(mission.aircraft);
+    const roster = flightRoster(mission);
+    const capabilities = aircraftCapabilities(roster.primary);
+    const formation = roster.formation
+        ? aircraftCapabilities(roster.formation)
+        : null;
+    const transport = roster.transport
+        ? aircraftCapabilities(roster.transport)
+        : null;
+    const flightAudio = createFlightAudio(
+        roster.companions.map((id) => aircraftCapabilities(id).engine)
+    );
     document.body.classList.toggle(
         'bomb-aircraft',
         capabilities.weapon === 'bomb'
@@ -199,7 +198,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         }
     }
     document.title = `${mission.title} · Open Skies`;
-    updateFlightGuide(mission.aircraft);
+    updateFlightGuide(roster.primary, roster);
     const mapCaption = document.querySelector('#world-map p');
     if (mapCaption)
         mapCaption.textContent = `${mission.title} · north up · live position`;
@@ -278,21 +277,14 @@ export async function startApp(mission, sceneryLoading, startup) {
         camera.updateProjectionMatrix();
     }
 
-    const { airplane, propeller } =
-        mission.aircraft === 'phantom'
-            ? createPhantom()
-            : mission.aircraft === 'rafale'
-              ? createParisJet('rafale')
-              : isJet(mission.aircraft)
-                ? createMirage()
-                : createAirplane();
+    const { airplane, propeller } = createLaunchAircraft(roster.primary);
     if (import.meta.env.DEV) {
         const fov = Number(
             new URLSearchParams(location.search).get('chaseFov')
         );
         if (fov === 65 || fov === 75) airplane.userData.chaseFov = fov;
     }
-    const planeState = createPlaneState(mission.aircraft);
+    const planeState = createPlaneState(roster.primary);
     planeState.mission = mission.id;
     const flightRecovery = createFlightRecovery(
         planeState,
@@ -358,8 +350,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     );
     if (horizon) scene.add(horizon.createTehranHorizon(world));
     scene.add(airbase);
-    const atlasDisplay =
-        local.icao === 'LFPB' ? createAtlasDisplay(world) : null;
+    const atlasDisplay = transport ? createAtlasDisplay(world) : null;
     if (atlasDisplay) scene.add(atlasDisplay.root, atlasDisplay.jumpers.group);
     const parkedAircraft = createParkedAircraft(world);
     scene.add(parkedAircraft.group);
@@ -425,15 +416,15 @@ export async function startApp(mission, sceneryLoading, startup) {
     scene.add(groundDetail.group);
     if (sceneryLoading) await sceneryLoading.paint();
 
-    const goldenCrown = formationEngine
-        ? createGoldenCrownDisplay(world, formationEngine === 'alpha-jet')
+    const goldenCrown = formation
+        ? createGoldenCrownDisplay(world, roster.formation === 'alpha-jet')
         : null;
     if (goldenCrown) scene.add(goldenCrown.root);
     const developmentReview =
         import.meta.env.DEV &&
         new URLSearchParams(location.search).get('goldenCrown') === 'review';
     const goldenReview =
-        spec.icao === 'OIII' && goldenCrown && developmentReview
+        roster.formation === 'golden-crown' && goldenCrown && developmentReview
             ? (
                   await import('./display/goldenCrownReview.js')
               ).createGoldenCrownReview({
@@ -445,19 +436,15 @@ export async function startApp(mission, sceneryLoading, startup) {
             : null;
 
     if (!scene.userData.legacy) {
-        const { loadFleet, lightHangar, aircraftLibrary } =
+        const { loadLaunchModel, lightHangar, aircraftLibrary } =
             await import('./aircraft/fleet.js');
         /** @type {[string,import('three').Object3D[]][]} */
-        const fleet = [
-            [
-                mission.aircraft === 'cessna' ? 'robin' : mission.aircraft,
-                [airplane]
-            ]
-        ];
-        if (atlasDisplay) fleet.push(['atlas', [atlasDisplay.root]]);
-        if (goldenCrown)
-            fleet.push([
-                spec.icao === 'LFPB' ? 'alpha' : 'f5',
+        const streamedAircraft = [];
+        if (atlasDisplay && transport)
+            streamedAircraft.push([transport.model, [atlasDisplay.root]]);
+        if (goldenCrown && formation)
+            streamedAircraft.push([
+                formation.model,
                 goldenCrown.jets.map(({ jet }) => jet)
             ]);
         const smallTextures = compact || scene.userData.tier === 'standard';
@@ -466,23 +453,19 @@ export async function startApp(mission, sceneryLoading, startup) {
             useModels &&
                 Promise.all([
                     import('./scenery/sceneAssets.js'),
-                    loadFleet(scene, fleet.slice(0, 1), smallTextures, library)
+                    loadLaunchModel(scene, roster.primary, airplane, library)
                 ]).then(([{ loadScenery }]) =>
                     loadScenery(
                         scene,
                         camera,
                         renderer.domElement,
-                        spec.icao === 'OIII',
-                        fleet,
+                        roster.range === 'southern',
+                        streamedAircraft,
                         spec,
                         budget,
                         {
                             library,
-                            parking: parkedAircraft.batches,
-                            gear: {
-                                f5: goldenCrown?.jets[0].gear,
-                                mirage: airplane.userData.jetParts?.gear
-                            }
+                            parking: parkedAircraft.batches
                         }
                     )
                 ),
@@ -525,7 +508,8 @@ export async function startApp(mission, sceneryLoading, startup) {
         world,
         camera,
         controls,
-        crashOverlayElement
+        crashOverlayElement,
+        () => goldenPlayable
     );
     const machineGun =
         capabilities.weapon === 'gun' ? createMachineGun(scene) : null;
@@ -552,13 +536,11 @@ export async function startApp(mission, sceneryLoading, startup) {
             : null;
     const machTransition = createMachTransition();
     let machBoomPending = false;
-    const machEffect = isJet(mission.aircraft)
-        ? createMachEffect(airplane)
-        : null;
+    const machEffect = capabilities.jet ? createMachEffect(airplane) : null;
     reflection?.prepare();
     if (sceneryLoading) await sceneryLoading.paint('Preparing your flight…');
 
-    const keyboard = createKeyboardState(mission.aircraft);
+    const keyboard = createKeyboardState(roster.primary);
     const planePhysics = createPlanePhysics();
     const cameraMode = createCameraModeToggle();
     const cameraShortcut = createCameraShortcut(cameraMode);
@@ -693,8 +675,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         controls,
         airplane,
         canvas: renderer.domElement,
-        getAirplane: () =>
-            goldenPlayable?.active ? goldenPlayable.proxy : airplane,
+        getAirplane: controlledRig,
         onPause: (active) => experience.setPhotoPaused(active)
     });
     flightAudio.mount();
@@ -706,20 +687,42 @@ export async function startApp(mission, sceneryLoading, startup) {
         goldenCrown && !goldenReview
             ? createGoldenCrownPlayable({
                   display: goldenCrown,
+                  roster,
                   atlas: atlasDisplay,
                   planeState,
                   world,
                   camera,
                   keyboard,
-                  paused: () => experience.paused || document.hidden,
+                  paused: () =>
+                      experience.paused || document.hidden || holdStart > 0,
                   onEnter: () => {
                       if (automation?.active) automation.release();
                       cameraMode.setMode('chase');
                   }
               })
             : null;
+    // The primary owns recovery and automation throughout a flight. A display
+    // leader's model lives under a local transform, so camera and instruments
+    // use its world-space proxy. A crash needs the actual rig instead.
+    function controlledRig() {
+        return goldenPlayable?.active ? goldenPlayable.proxy : airplane;
+    }
+    function controlledState() {
+        return goldenPlayable?.active ? goldenPlayable.flight : planeState;
+    }
+    function controlledModel() {
+        if (!goldenPlayable?.active) return airplane;
+        return (
+            (goldenPlayable.leading
+                ? goldenCrown?.jets[0].jet
+                : atlasDisplay?.root) ?? airplane
+        );
+    }
     const range =
-        bombing && !visualScenario && !goldenReview
+        roster.range === 'southern' &&
+        bombing &&
+        !visualScenario &&
+        !goldenReview
             ? createPhantomMission({
                   scene,
                   airplane,
@@ -803,37 +806,40 @@ export async function startApp(mission, sceneryLoading, startup) {
     if (safety) await safety.prepare(contactActors());
     const audioRight = new THREE.Vector3();
     const audioCameraOrientation = new THREE.Quaternion();
-    if (goldenCrown && formationEngine) {
+    if (goldenCrown && formation) {
         goldenCrown.jets.forEach(({ jet }, index) => {
             flightAudio.trackAircraft({
                 object: jet,
-                engine: formationEngine,
+                engine: formation.engine,
                 audible: () => index !== 0 || !goldenPlayable?.leading
             });
         });
         flightAudio.trackAircraft({
             object: airplane,
-            engine: 'jet',
+            engine: capabilities.engine,
             audible: () =>
                 !!goldenPlayable?.active &&
                 planeState.isAirborne &&
                 !planeState.isCrashed
         });
     }
-    for (const engine of atlasDisplay?.engines ?? []) {
-        flightAudio.trackAircraft({
-            object: engine,
-            engine: 'atlas-turboprop',
-            power: () =>
-                atlasDisplay?.pilot.mode === 'player'
-                    ? (atlasDisplay.pilot.flight.enginePower ?? 0.4)
-                    : 1,
-            audible: () => true
-        });
-    }
+    if (transport)
+        for (const engine of atlasDisplay?.engines ?? []) {
+            flightAudio.trackAircraft({
+                object: engine,
+                engine: transport.engine,
+                power: () =>
+                    atlasDisplay?.pilot.mode === 'player'
+                        ? (atlasDisplay.pilot.flight.enginePower ?? 0.4)
+                        : 1,
+                audible: () => true
+            });
+        }
     if (import.meta.env.DEV && goldenCrown && goldenPlayable)
         Object.assign(window, {
-            [spec.icao === 'LFPB' ? 'patrouilleTest' : 'goldenCrownTest']: {
+            [roster.formation === 'alpha-jet'
+                ? 'patrouilleTest'
+                : 'goldenCrownTest']: {
                 range,
                 visibleCars: roadTraffic.visibleCars,
                 display: goldenCrown,
@@ -1058,9 +1064,9 @@ export async function startApp(mission, sceneryLoading, startup) {
                 .copy(airplane.position)
                 .add(
                     new THREE.Vector3(
-                        isJet(mission.aircraft) ? 16 : 9,
-                        isJet(mission.aircraft) ? 10 : 9,
-                        isJet(mission.aircraft) ? 12 : 13
+                        capabilities.jet ? 16 : 9,
+                        capabilities.jet ? 10 : 9,
+                        capabilities.jet ? 12 : 13
                     )
                 );
             camera.lookAt(airplane.position);
@@ -1339,18 +1345,12 @@ export async function startApp(mission, sceneryLoading, startup) {
             frameLoadingPhoto(loadingPhoto, camera, airplane, planeState);
             updateMirage(airplane, planeState, keyboard, 1);
         }
-        hud.update({ planeState, cameraMode });
-        const viewedState = goldenPlayable?.active
-            ? goldenPlayable.flight
-            : planeState;
+        const viewedState = controlledState();
+        hud.update({ planeState: viewedState, cameraMode });
+        const viewedRig = controlledRig();
         if (cameraMode.getMode() === 'cockpit' && !crashView.model) {
             await interior.prepare(viewedState);
-            interior.position(
-                true,
-                viewedState,
-                goldenPlayable?.active ? goldenPlayable.proxy : airplane,
-                0
-            );
+            interior.position(true, viewedState, viewedRig, 0);
         }
         cockpitOverlay.update({ planeState: viewedState, cameraMode });
         miniMap.update({ planeState });
@@ -1385,12 +1385,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             viewedState.position,
             !photoMode.active && !crashView.model
         );
-        scene.userData.followSun(
-            goldenPlayable?.active
-                ? goldenPlayable.proxy.position
-                : airplane.position,
-            camera.position
-        );
+        scene.userData.followSun(viewedRig.position, camera.position);
         parkedAircraft.update(camera.position, scene.userData.quality);
         updateRegionDetail(airbase, camera.position, scene.userData.quality);
         roadStructures.update(camera.position, scene.userData.quality);
@@ -1800,7 +1795,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                 if (goldenPlayable?.active) {
                     if (!planeState.isCrashed)
                         motion = impactMotion(planeState);
-                    goldenPlayable.advanceF4(delta);
+                    goldenPlayable.advancePrimary(delta);
                 } else simulate(delta, keyboard);
             });
             document.querySelector('.automation-status')?.remove();
@@ -1853,7 +1848,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             atlasDisplay.root.visible = !(
                 atlasDisplay.pilot.mode === 'player' && mode === 'cockpit'
             );
-        if (safe) goldenPlayable?.consumeCommands();
+        goldenPlayable?.consumeCommands(safe);
         goldenCrown?.update(
             timer.getDelta(),
             safe &&
@@ -1867,14 +1862,9 @@ export async function startApp(mission, sceneryLoading, startup) {
             goldenCrown.jets[0].jet.visible = !(
                 goldenPlayable?.leading && mode === 'cockpit'
             );
-        const viewedState = goldenPlayable?.active
-            ? goldenPlayable.flight
-            : planeState;
-        const viewedModel = goldenPlayable?.active
-            ? (goldenPlayable.leading
-                  ? goldenCrown?.jets[0].jet
-                  : atlasDisplay?.root) || airplane
-            : airplane;
+        const viewedState = controlledState();
+        const viewedRig = controlledRig();
+        const viewedModel = controlledModel();
         if (
             crashView.model &&
             (!viewedState.isCrashed || crashView.model !== viewedModel)
@@ -1901,9 +1891,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             updateCamera({
                 camera,
                 controls,
-                airplane: goldenPlayable?.active
-                    ? goldenPlayable.proxy
-                    : airplane,
+                airplane: viewedRig,
                 cameraMode,
                 delta: timer.getDelta()
             });
@@ -1914,7 +1902,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                 !crashView.model &&
                 !goldenReview?.active,
             viewedState,
-            goldenPlayable?.active ? goldenPlayable.proxy : airplane,
+            viewedRig,
             timer.getDelta()
         );
         if (range) controls.enabled = mode !== 'maverick' && !range.following;
@@ -1949,7 +1937,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                     ? goldenCrown?.pilot.diagnostics
                     : undefined,
                 remaining:
-                    viewedState.aircraft === 'atlas'
+                    transport && viewedState.aircraft === roster.transport
                         ? atlasDisplay?.jumpers.remaining
                         : undefined
             }
@@ -1960,10 +1948,8 @@ export async function startApp(mission, sceneryLoading, startup) {
             machBoomPending = false;
         }
         if (modeChanged || timestamp - lastHudUpdate >= 100) {
-            if (!goldenPlayable?.active) {
-                experience.update();
-                jetControls.update();
-            }
+            experience.update(viewedState);
+            if (!goldenPlayable?.active) jetControls.update();
             hud.update({ planeState: viewedState, cameraMode });
             lastHudUpdate = timestamp;
         }
@@ -2073,10 +2059,7 @@ export async function startApp(mission, sceneryLoading, startup) {
             !photoMode.active && !crashView.model && !specialView
         );
         scene.userData.followSun(
-            followPosition ??
-                (goldenPlayable?.active
-                    ? goldenPlayable.proxy.position
-                    : airplane.position),
+            followPosition ?? viewedRig.position,
             camera.position
         );
         parkedAircraft.update(sceneryPosition, scene.userData.quality);

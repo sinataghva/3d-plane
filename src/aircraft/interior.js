@@ -1,21 +1,12 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { aircraftCapabilities } from './capabilities.js';
+import { disposeModel } from './modelResources.js';
 import { displaySurface } from './cockpitDisplays.js';
 import { isEditableTarget } from '../flight/input.js';
 
 /** @typedef {import('../flight/physics.js').PlaneState} Flight */
 /** @typedef {import('../flight/input.js').KeyboardState} Controls */
-const files = new Map(
-    Object.entries({
-        cessna: 'robin',
-        mirage: 'mirage',
-        phantom: 'phantom',
-        rafale: 'rafale',
-        'golden-crown': 'f5',
-        'alpha-jet': 'alpha',
-        atlas: 'atlas'
-    })
-);
 const up = new T.Vector3(0, 1, 0);
 const forward = new T.Quaternion().setFromAxisAngle(up, -Math.PI / 2);
 const clamp = T.MathUtils.clamp;
@@ -211,17 +202,11 @@ export function createInterior(scene, camera, canvas) {
     /** @param {T.Group} model */
     function remove(model) {
         model.removeFromParent();
-        model.traverse((o) => {
-            if (o instanceof T.Mesh) {
-                o.geometry.dispose();
-                o.material.map?.dispose();
-                o.material.dispose();
-            }
-        });
+        disposeModel(model);
     }
     /** @param {Flight} s */
     function prepare(s) {
-        const name = files.get(s.aircraft || '');
+        const name = s.aircraft && aircraftCapabilities(s.aircraft).model;
         if (!name || disabled || closed) return;
         if (!tasks.has(name)) {
             tasks.set(
@@ -232,7 +217,12 @@ export function createInterior(scene, camera, canvas) {
                     )
                     .then(({ scene: model }) => {
                         if (closed) return remove(model);
-                        cache.set(name, rig(model, scene.userData.tier));
+                        try {
+                            cache.set(name, rig(model, scene.userData.tier));
+                        } catch (error) {
+                            remove(model);
+                            throw error;
+                        }
                     })
                     .catch((e) =>
                         console.warn(
@@ -248,7 +238,8 @@ export function createInterior(scene, camera, canvas) {
         prepare,
         /** @param {boolean} on @param {Flight} state @param {T.Object3D} airframe @param {number} dt */
         position(on, state, airframe, dt) {
-            const name = files.get(state.aircraft || '');
+            const name =
+                state.aircraft && aircraftCapabilities(state.aircraft).model;
             if (on) void prepare(state);
             const next = on && name ? cache.get(name) : undefined;
             if (next !== active) {
@@ -311,6 +302,8 @@ export function createInterior(scene, camera, canvas) {
             look.dispose();
             for (const entry of cache.values()) remove(entry.model);
             cache.clear();
+            tasks.clear();
+            active = undefined;
         }
     };
 }

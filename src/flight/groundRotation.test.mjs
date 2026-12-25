@@ -6,12 +6,32 @@ import { createMirage } from '../aircraft/mirage.js';
 import { createParisJet } from '../aircraft/parisJets.js';
 import { createInputController } from './input.js';
 import { jetSettings } from './jetPhysics.js';
+import { getGeography, setGeography } from '../scenery/geography.js';
 import {
     createPlanePhysics,
     createPlaneState,
     syncPlaneMesh,
     updatePlanePhysics
 } from './physics.js';
+
+test('Mirage follows the local runway slope without an airport identifier', () => {
+    const previous = getGeography();
+    const model = createMirage();
+    const planeState = createPlaneState('mirage');
+    planeState.yawAngle = 0;
+    const original = { ...planeState.position };
+    try {
+        setGeography({ data: {}, height: (x) => 0.02 * x });
+        syncPlaneMesh({ ...model, planeState });
+        expect(model.airplane.rotation.z).toBeCloseTo(Math.atan(0.02), 8);
+        expect(planeState.position).toEqual(original);
+        planeState.isAirborne = true;
+        syncPlaneMesh({ ...model, planeState });
+        expect(model.airplane.rotation.z).toBeCloseTo(0, 8);
+    } finally {
+        setGeography(previous);
+    }
+});
 
 test.each([
     ['cessna', createRobin, -0.16],

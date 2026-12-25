@@ -7,11 +7,51 @@ import {
 import { createInputController } from './input.js';
 import {
     getVerticalSpeed,
+    getSpeedKmh,
+    scenerySpeed,
+    usesMetricSpeed,
     getEffectiveStallSpeed,
     STALL_SPEED
 } from './flightMetrics.js';
-import { formatHeading } from '../ui/hud.js';
+import { formatHeading, formatSpeedKmh } from '../ui/hud.js';
+import { impactMotion } from './impact.js';
 import { getActiveFlightWarning } from '../ui/warnings.js';
+
+it.each([
+    ['cessna', 50, 180],
+    ['mirage', 120, 432],
+    ['phantom', 120, 432],
+    ['rafale', 120, 432],
+    ['golden-crown', 120, 432],
+    ['alpha-jet', 120, 432],
+    ['atlas', 120, 432]
+])(
+    'keeps %s streaming, instruments and impact units consistent',
+    (aircraft, ms, kmh) => {
+        const state = createPlaneState(aircraft);
+        state.speed = 2;
+        expect(scenerySpeed(state)).toBe(ms);
+        expect(impactMotion(state).speed).toBe(ms);
+        expect(getSpeedKmh(state.speed, aircraft)).toBe(kmh);
+        expect(formatSpeedKmh(state.speed, aircraft)).toBe(String(kmh));
+        expect(usesMetricSpeed(aircraft)).toBe(ms === 120);
+    }
+);
+
+it.each(['golden-crown', 'alpha-jet', 'atlas'])(
+    'keeps %s on its dedicated pilot instead of a primary solver',
+    (aircraft) => {
+        const planeState = createPlaneState(aircraft);
+        expect(() =>
+            updatePlanePhysics({
+                planeState,
+                planePhysics: createPlanePhysics(),
+                keyboard: createInputController().state,
+                delta: 1 / 60
+            })
+        ).toThrow(/primary flight solver/);
+    }
+);
 
 it('reports the actual altitude change, including the nose-directed flight path', () => {
     const state = createPlaneState();

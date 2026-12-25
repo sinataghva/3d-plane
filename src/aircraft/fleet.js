@@ -1,6 +1,8 @@
 import { cityPath } from '../scenery/cityStream.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { aircraftCapabilities } from './capabilities.js';
+import { disposeModel } from './modelResources.js';
 import { splitSurface } from './hingedSurface.js';
 
 const asset = import.meta.env.BASE_URL + 'aircraft/';
@@ -13,17 +15,31 @@ function rigRafale(root, model) {
         parts.rudder,
         parts.canopy
     ];
-    for (const p of moving) p.clear();
-    for (const child of [...root.children])
-        if (![parts.gear, parts.flame, ...moving].includes(child))
-            root.remove(child);
-    root.add(model, parts.rudder);
     // GLB uses the same +X-forward coordinates as the gear and plume sockets.
     const skins =
         /** @type {T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>[]} */ ([]);
     model.traverse((o) => {
         if (o instanceof T.Mesh) skins.push(o);
     });
+    if (
+        !skins.length ||
+        skins.some(
+            (o) =>
+                !o.geometry.attributes.position ||
+                (/^(Delta|Fin\d*$)/.test(o.name) &&
+                    !o.geometry.attributes.normal)
+        )
+    )
+        throw Error('Invalid Rafale exterior');
+    for (const p of moving) p.clear();
+    for (const child of [...root.children])
+        if (![parts.gear, parts.flame, ...moving].includes(child))
+            root.remove(child);
+    root.add(model, parts.rudder);
+    /** @type {T.BufferGeometry[]} */
+    const cuts = [];
+    /** @type {T.Mesh[]} */
+    const attached = [];
     for (const o of skins) {
         o.castShadow = o.receiveShadow = !o.material.transparent;
         if (o.material.map) o.material.map.anisotropy = 4;
@@ -39,12 +55,19 @@ function rigRafale(root, model) {
         } else if (/^(Delta|Fin\d*$)/.test(o.name)) {
             const fin = o.name.startsWith('Fin'),
                 h = fin ? parts.rudder : parts.elevons[side];
-            const [fixed, flap] = splitSurface(o.geometry, h, fin ? -0.54 : 0);
+            // splitSurface consumes its input. Keep the library source intact.
+            const [fixed, flap] = splitSurface(
+                o.geometry.clone(),
+                h,
+                fin ? -0.54 : 0
+            );
+            cuts.push(fixed, flap);
             o.geometry = fixed;
             const panel = new T.Mesh(flap, o.material);
             panel.position.sub(h.position);
             panel.castShadow = panel.receiveShadow = true;
             h.add(panel);
+            attached.push(panel);
         } else if (
             /^(Canopy|Bow|Helmet|Pilot|Sun_visor|Oxygen|Headset|Headrest|Harness|Upper_arm|Seat|Tub|HUD|Sill|Cockpit|Coaming)/.test(
                 o.name
@@ -52,6 +75,15 @@ function rigRafale(root, model) {
         )
             parts.canopy.add(o);
     }
+    return {
+        count: model.children.length,
+        detach() {
+            model.removeFromParent();
+            for (const mesh of skins) mesh.removeFromParent();
+            for (const mesh of attached) mesh.removeFromParent();
+            for (const geometry of cuts) geometry.dispose();
+        }
+    };
 }
 /** Bind each Blender mesh in aircraft space. Resolve every joint before
  * removing any procedural surfaces, so an outdated file leaves the rig intact.
@@ -135,7 +167,15 @@ function bindAirframe(root, model, name) {
         if (o.material.map) o.material.map.anisotropy = 4;
         if (joint !== 'Hull') joints.get(joint)?.attach(o);
     }
-    return panels.length;
+    return {
+        count: panels.length,
+        detach() {
+            model.removeFromParent();
+            // The movable panels have been reparented to the live hinges.
+            for (const panel of panels) panel.removeFromParent();
+            if (name === 'robin') data.bladeMaterial.dispose();
+        }
+    };
 }
 // Resize before the first upload. The environment also determines the size
 // of both floating-point reflection targets created by Three.js.
@@ -189,27 +229,6 @@ function finish(model, compact) {
     });
 }
 
-/** Dispose a separately owned model once, including shared image bitmaps.
- * @param {T.Object3D} root */
-export function disposeModel(root) {
-    const resources = new Set(),
-        images = new Set();
-    root.traverse((o) => {
-        if (!(o instanceof T.Mesh)) return;
-        resources.add(o.geometry);
-        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-            resources.add(m);
-            for (const v of Object.values(m))
-                if (v instanceof T.Texture) {
-                    resources.add(v);
-                    images.add(v.image);
-                }
-        }
-    });
-    for (const r of resources) r.dispose();
-    for (const img of images) img?.close?.();
-}
-
 /** One source per type for both the flight rig and parked copies. A pending
  * request is shared too. Users must detach their copies before releasing.
  * @param {boolean} compact */
@@ -226,8 +245,13 @@ export function aircraftLibrary(compact) {
                 const promise = loader
                     .loadAsync(path + name + '.glb')
                     .then(({ scene }) => {
-                        finish(scene, compact);
-                        return scene;
+                        try {
+                            finish(scene, compact);
+                            return scene;
+                        } catch (error) {
+                            disposeModel(scene);
+                            throw error;
+                        }
                     });
                 entry = { promise, refs: 0 };
                 sources.set(name, entry);
@@ -266,21 +290,52 @@ export async function loadFleet(
 ) {
     const stats = (scene.userData.models =
         /** @type {Record<string,number[]>} */ ({}));
+    /** @type {(() => void)[]} */
+    const leases = [];
     await Promise.all(
         fleet.map(async ([name, roots]) => {
             try {
-                const { model } = await library.acquire(name);
-                stats[name] = roots.map((root) => {
-                    if (name === 'rafale') {
-                        rigRafale(root, model);
-                        return model.children.length;
-                    }
-                    return bindAirframe(root, model.clone(), name);
-                });
+                const { model, release } = await library.acquire(name);
+                /** @type {(() => void)[]} */
+                const detach = [];
+                try {
+                    stats[name] = roots.map((root) => {
+                        const rig =
+                            name === 'rafale'
+                                ? rigRafale(root, model.clone())
+                                : bindAirframe(root, model.clone(), name);
+                        detach.push(rig.detach);
+                        return rig.count;
+                    });
+                } finally {
+                    if (!detach.length) release();
+                    else
+                        leases.push(() => {
+                            for (const remove of detach) remove();
+                            release();
+                        });
+                }
             } catch (error) {
                 console.warn('Retaining original ' + name, error);
             }
         })
+    );
+    return () => {
+        for (const release of leases) release();
+        leases.length = 0;
+    };
+}
+
+/** Only the launch model blocks startup. Parked and display users share
+ * the library but hold separate leases driven by projected size.
+ * @param {T.Scene} scene @param {string} id @param {T.Object3D} root @param {AircraftLibrary} library */
+export async function loadLaunchModel(scene, id, root, library) {
+    const { model } = aircraftCapabilities(id);
+    scene.userData.releaseLaunchModel = await loadFleet(
+        scene,
+        [[model, [root]]],
+        false,
+        library
     );
 }
 /** @param {T.Scene} scene */

@@ -151,3 +151,25 @@ it('preserves the nine progressive pairs and compact policy independent of provi
         'OIII'
     ]);
 });
+
+it('rejects invalid aircraft assignments at build time with the flight ID', () => {
+    const { root, spec, save } = fixture();
+    for (const invalid of [
+        { aircraft: 'typo' },
+        { companions: ['typo'] },
+        { range: 'southern' }
+    ]) {
+        save('region.json', {
+            ...spec,
+            flights: [
+                {
+                    id: 'training',
+                    name: 'Flight',
+                    aircraft: 'mirage',
+                    ...invalid
+                }
+            ]
+        });
+        expect(() => readRegions(root)).toThrow(/new-valley.*training/);
+    }
+});

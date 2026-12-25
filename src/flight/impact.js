@@ -1,18 +1,18 @@
 import {
     getVerticalSpeed,
-    usesMetricSpeed,
-    ROBIN_METERS_PER_TICK
+    scenerySpeed,
+    INTERNAL_VERTICAL_SPEED_TO_MS
 } from './flightMetrics.js';
 
 /** Read motion before the collision response clears it. Units are metres/second.
  * @param {import('./physics.js').PlaneState} state */
 export function impactMotion(state) {
     return {
-        speed:
-            Math.abs(state.speed) *
-            60 *
-            (usesMetricSpeed(state.aircraft) ? 1 : ROBIN_METERS_PER_TICK),
-        sink: Math.max(0, -getVerticalSpeed(state) * 60),
+        speed: Math.abs(scenerySpeed(state)),
+        sink: Math.max(
+            0,
+            -getVerticalSpeed(state) * INTERNAL_VERTICAL_SPEED_TO_MS
+        ),
         heading: state.yawAngle,
         bank: state.rollAngle,
         pitch: state.pitchAngle

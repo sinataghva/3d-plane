@@ -1,4 +1,4 @@
-import { isJet } from '../aircraft/capabilities.js';
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
 /**
  * @typedef {'w'|'s'|'a'|'d'|'arrowLeft'|'arrowRight'|'arrowUp'|'arrowDown'|'space'|'boost'|'brake'} ButtonKey
  * @typedef {object} KeyboardState
@@ -14,7 +14,8 @@ import { isJet } from '../aircraft/capabilities.js';
  * @property {boolean} arrowDown
  * @property {boolean} space
  * @property {boolean} [smokeOn]
- * @property {number} [formationPresses]
+ * @property {number} [maneuverPresses]
+ * @property {number} [dropPresses]
  * @property {number} [bombPresses]
  * @property {number} stickRoll
  * @property {number} stickPitch
@@ -48,9 +49,11 @@ export function applyStickCurve(value, authority) {
 
 /** Independent input sources prevent one released finger/key cancelling another. */
 export function createInputController(aircraft = 'cessna') {
+    let capabilities = aircraftCapabilities(aircraft);
     /** @type {KeyboardState} */
     const state = {
-        formationPresses: 0,
+        maneuverPresses: 0,
+        dropPresses: 0,
         bombPresses: 0,
         brake: false,
         boost: false,
@@ -77,22 +80,39 @@ export function createInputController(aircraft = 'cessna') {
         const wasPressed = state.space;
         for (const key of new Set(Object.values(KEY_BINDINGS)))
             state[key] = keys.has(key) || [...pointers.values()].includes(key);
-        if (aircraft === 'rafale' && state.space && !wasPressed)
-            state.formationPresses = (state.formationPresses || 0) + 1;
-        if (aircraft === 'phantom' && state.space && !wasPressed)
-            state.bombPresses = Math.min(6, (state.bombPresses || 0) + 1);
-        if (aircraft === 'cessna' && state.space && !wasPressed)
-            state.smokeOn = !state.smokeOn;
+        // A held cannon reads space directly. Discrete actions fire only on
+        // the first rising edge across all keyboard and pointer sources.
+        if (!state.space || wasPressed) return;
+        switch (capabilities.action) {
+            case 'smoke':
+                state.smokeOn = !state.smokeOn;
+                break;
+            case 'bomb':
+                state.bombPresses = Math.min(6, (state.bombPresses || 0) + 1);
+                break;
+            case 'maneuver':
+                state.maneuverPresses = (state.maneuverPresses || 0) + 1;
+                break;
+            case 'drop':
+                state.dropPresses = (state.dropPresses || 0) + 1;
+                break;
+        }
     };
     return {
         state,
+        get action() {
+            return capabilities.action;
+        },
         /** @param {string} key @param {boolean} pressed */
-        key(key, pressed) {
+        key(key, pressed, repeat = false) {
             const name = key.toLowerCase();
             const mapped = Object.hasOwn(KEY_BINDINGS, name)
                 ? KEY_BINDINGS[name]
                 : undefined;
             if (!mapped) return false;
+            // After a clear or handoff, require a fresh keydown. OS repeat
+            // events from the previous pilot must never re-arm a command.
+            if (pressed && repeat) return true;
             if (pressed) keys.add(mapped);
             else keys.delete(mapped);
             sync();
@@ -117,13 +137,14 @@ export function createInputController(aircraft = 'cessna') {
         /** @param {number} id @param {number} x @param {number} y */
         moveStick(id, x, y) {
             if (id !== stickPointer) return false;
+            const fullAuthority = capabilities.handling !== 'robin';
             state.stickRoll = applyStickCurve(
                 x,
-                isJet(aircraft) ? 1 : STICK_ROLL_AUTHORITY
+                fullAuthority ? 1 : STICK_ROLL_AUTHORITY
             );
             state.stickPitch = applyStickCurve(
                 y,
-                isJet(aircraft) ? 1 : STICK_PITCH_AUTHORITY
+                fullAuthority ? 1 : STICK_PITCH_AUTHORITY
             );
             return true;
         },
@@ -134,9 +155,12 @@ export function createInputController(aircraft = 'cessna') {
             state.stickRoll = state.stickPitch = 0;
             return true;
         },
-        reset() {
+        /** @param {string} [nextAircraft] */
+        reset(nextAircraft) {
+            if (nextAircraft) capabilities = aircraftCapabilities(nextAircraft);
             state.bombPresses = 0;
-            state.formationPresses = 0;
+            state.maneuverPresses = 0;
+            state.dropPresses = 0;
             state.smokeOn = false;
             keys.clear();
             pointers.clear();
@@ -175,16 +199,19 @@ export function createKeyboardState(aircraft = 'cessna') {
         for (const button of buttons) {
             const key = /** @type {ButtonKey} */ (button.dataset.key);
             const active =
-                aircraft === 'cessna' && key === 'space'
+                input.action === 'smoke' && key === 'space'
                     ? input.state.smokeOn
                     : input.state[key];
             button.dataset.active = active ? 'true' : 'false';
-            if (aircraft === 'cessna' && key === 'space')
+            if (input.action === 'smoke' && key === 'space')
                 button.setAttribute('aria-pressed', String(active));
         }
     };
-    const clear = () => {
-        input.reset();
+    /** @param {Event} [event] */
+    const clear = (event) => {
+        input.reset(
+            event instanceof CustomEvent ? event.detail?.aircraft : undefined
+        );
         refreshButtons();
         resetStickVisual();
     };
@@ -254,11 +281,7 @@ export function createKeyboardState(aircraft = 'cessna') {
                     target.closest('button, [role="button"]')
                 )
                     target.blur();
-                if (
-                    !event.repeat ||
-                    (aircraft !== 'phantom' && aircraft !== 'rafale')
-                )
-                    input.key(' ', type === 'keydown');
+                input.key(' ', type === 'keydown', event.repeat);
                 refreshButtons();
             },
             { capture: true }
@@ -270,13 +293,16 @@ export function createKeyboardState(aircraft = 'cessna') {
             isEditableTarget(event.target) ||
             event.metaKey ||
             event.ctrlKey ||
-            event.altKey ||
-            ((aircraft === 'phantom' || aircraft === 'rafale') &&
-                event.code === 'Space' &&
-                event.repeat)
+            event.altKey
         )
             return;
-        if (input.key(event.code === 'Space' ? ' ' : event.key, true))
+        if (
+            input.key(
+                event.code === 'Space' ? ' ' : event.key,
+                true,
+                event.repeat
+            )
+        )
             event.preventDefault();
         refreshButtons();
     });

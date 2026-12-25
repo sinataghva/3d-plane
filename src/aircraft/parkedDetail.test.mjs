@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest';
 import * as T from 'three';
 import { streamParking } from './parkedDetail.js';
 
-function setup(gpu, prepare) {
+function setup(gpu, prepare, type = 'robin') {
     const geometry = new T.BoxGeometry(),
         material = new T.MeshLambertMaterial();
     const rows = new T.InstancedMesh(geometry, material, 3);
@@ -17,9 +17,8 @@ function setup(gpu, prepare) {
     const release = vi.fn(),
         acquire = vi.fn(async () => ({ model, release }));
     const layer = streamParking(
-        { type: 'robin', group, geometry, material, spots },
+        { type, group, geometry, material, spots },
         { acquire },
-        undefined,
         gpu,
         prepare
     );
@@ -97,3 +96,30 @@ it('keeps the proxy visible while preparing the final instanced shader and cance
     expect(release).toHaveBeenCalledOnce();
     layer.dispose();
 });
+
+it('drops late arrivals after disposal without baking or warming a parked row', async () => {
+    const prepare = vi.fn();
+    const { layer, update, group, release } = setup(true, prepare);
+    update(0);
+    layer.dispose();
+    await layer.settle();
+    expect(release).toHaveBeenCalledOnce();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(group.children).toHaveLength(0);
+});
+
+it.each(['mirage', 'f5'])(
+    'bakes %s legs without a corresponding flight or display',
+    async (type) => {
+        const { group, update, layer, release } = setup(true, undefined, type);
+        update(0);
+        await layer.settle();
+        update(1);
+        const detail = group.children[1];
+        detail.geometry.computeBoundingBox();
+        expect(detail.geometry.boundingBox.min.y).toBeCloseTo(0.06);
+        expect(detail.geometry.boundingBox.max.x).toBeGreaterThan(3);
+        layer.dispose();
+        expect(release).toHaveBeenCalledOnce();
+    }
+);

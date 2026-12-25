@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getAltitude, INTERNAL_SPEED_TO_KMH } from '../flight/flightMetrics.js';
+import { getAltitude, getSpeedKmh } from '../flight/flightMetrics.js';
 
 /** Local, redrawn only while the cockpit panel is in view.
  * @param {THREE.Group} cabin */
@@ -130,7 +130,7 @@ export function createRobinPanel(cabin) {
     return (/** @type {import('../flight/physics.js').PlaneState} */ s) => {
         const now = performance.now();
         if (now - lastPaint < 65) return;
-        const speed = Math.round(s.speed * INTERNAL_SPEED_TO_KMH),
+        const speed = Math.round(getSpeedKmh(s.speed, s.aircraft)),
             alt = Math.round(getAltitude(s) / 2) * 2;
         const roll = Math.round(s.rollAngle * 80) / 80,
             pitch = Math.round(s.pitchAngle * 80) / 80;

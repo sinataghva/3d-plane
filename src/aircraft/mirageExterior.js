@@ -40,11 +40,8 @@ export const mirageFlamePosition = new T.Vector3(-6.36, nozzleY, 0);
 /** @param {Point} p */
 const vec = (p) => new T.Vector3(p[0], p[1], p[2]);
 
-/** Build the player and a low-polygon version for the instanced apron fleet.
- * @param {T.Group} airplane @param {number[][]} feet @param {boolean} parked */
-export function mirageExterior(airplane, feet, parked) {
-    const paint = miragePaint(parked);
-    const resolution = parked ? 12 : 40;
+/** @param {T.Group} airplane @param {boolean} parked */
+function mirageParts(airplane, parked) {
     const solid = new T.MeshStandardMaterial({
         vertexColors: true,
         side: T.DoubleSide,
@@ -113,6 +110,108 @@ export function mirageExterior(airplane, feet, parked) {
         g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
         add(g, tint, parent);
     }
+    /** @param {number[][]} feet */
+    function addGear(feet) {
+        const gear = group('Landing gear');
+        const gearLegs = feet.map(([x, z]) => {
+            const leg = group('Gear leg', [x, 1, z], gear),
+                side = Math.sign(z);
+            leg.userData.side = side;
+            const r = side ? 0.34 : 0.235,
+                y = r - 0.5,
+                w = side ? 0.215 : 0.155;
+            rod([x + 0.12, 0.97, z], [x, y, z], 0.055, alloy, leg);
+            rod(
+                [x - 0.03, 0.42, z],
+                [x + 0.31, 0.98, z - side * 0.27],
+                0.034,
+                slate,
+                leg
+            );
+            rod(
+                [x, y, z - w / 2],
+                [x, y, z + w / 2],
+                r,
+                0x20252c,
+                leg,
+                r,
+                parked ? 8 : 24
+            );
+            rod(
+                [x, y, z - w * 0.52],
+                [x, y, z + w * 0.52],
+                r * 0.55,
+                alloy,
+                leg,
+                r * 0.55,
+                parked ? 8 : 16
+            );
+            if (!parked) {
+                rod(
+                    [x, y, z - w * 0.54],
+                    [x, y, z + w * 0.54],
+                    r * 0.21,
+                    ink,
+                    leg
+                );
+                rod(
+                    [x + 0.04, 0.2, z],
+                    [x + 0.12, 0.91, z],
+                    0.081,
+                    0xcdd1cf,
+                    leg
+                );
+                if (side)
+                    add(
+                        new T.BoxGeometry(0.45, 0.75, 0.046)
+                            .rotateZ(0.13)
+                            .translate(x + 0.15, 0.59, z + side * 0.13),
+                        0xb8c4cb,
+                        leg
+                    );
+                else
+                    rod(
+                        [x + 0.02, 0.16, z],
+                        [x + 0.18, 0.31, z],
+                        0.022,
+                        ink,
+                        leg
+                    );
+            }
+            return leg;
+        });
+        return { gear, gearLegs };
+    }
+    function finish() {
+        for (const [parent, materials] of batches)
+            for (const [material, parts] of materials) {
+                const geo = mergeGeometries(parts);
+                if (!geo) throw new Error('Invalid Mirage geometry');
+                parts.forEach((g) => g.dispose());
+                const mesh = new T.Mesh(geo, material);
+                mesh.name = material.name || parent.name + ' details';
+                mesh.castShadow = !material.transparent;
+                if (material.transparent) mesh.renderOrder = 2;
+                parent.add(mesh);
+            }
+    }
+    return { add, group, rod, addGear, finish };
+}
+
+/** @param {number[][]} feet */
+export function mirageLandingGear(feet) {
+    const parts = mirageParts(new T.Group(), false);
+    const { gear } = parts.addGear(feet);
+    parts.finish();
+    return gear.removeFromParent();
+}
+
+/** Build the player and a low-polygon version for the instanced apron fleet.
+ * @param {T.Group} airplane @param {number[][]} feet @param {boolean} parked */
+export function mirageExterior(airplane, feet, parked) {
+    const paint = miragePaint(parked);
+    const resolution = parked ? 12 : 40;
+    const { add, group, rod, addGear, finish } = mirageParts(airplane, parked);
     /** @param {Point} pos @param {Point} scale @param {number} tint @param {T.Group} parent */
     function oval(pos, scale, tint, parent) {
         const g = new T.SphereGeometry(1, 12, 8);
@@ -543,65 +642,7 @@ export function mirageExterior(airplane, feet, parked) {
                 ]
             );
     }
-    const gear = group('Landing gear');
-    const gearLegs = feet.map(([x, z]) => {
-        const leg = group('Gear leg', [x, 1, z], gear),
-            side = Math.sign(z);
-        leg.userData.side = side;
-        const r = side ? 0.34 : 0.235,
-            y = r - 0.5,
-            w = side ? 0.215 : 0.155;
-        rod([x + 0.12, 0.97, z], [x, y, z], 0.055, alloy, leg);
-        rod(
-            [x - 0.03, 0.42, z],
-            [x + 0.31, 0.98, z - side * 0.27],
-            0.034,
-            slate,
-            leg
-        );
-        rod(
-            [x, y, z - w / 2],
-            [x, y, z + w / 2],
-            r,
-            0x20252c,
-            leg,
-            r,
-            parked ? 8 : 24
-        );
-        rod(
-            [x, y, z - w * 0.52],
-            [x, y, z + w * 0.52],
-            r * 0.55,
-            alloy,
-            leg,
-            r * 0.55,
-            parked ? 8 : 16
-        );
-        if (!parked) {
-            rod([x, y, z - w * 0.54], [x, y, z + w * 0.54], r * 0.21, ink, leg);
-            rod([x + 0.04, 0.2, z], [x + 0.12, 0.91, z], 0.081, 0xcdd1cf, leg);
-            if (side)
-                add(
-                    new T.BoxGeometry(0.45, 0.75, 0.046)
-                        .rotateZ(0.13)
-                        .translate(x + 0.15, 0.59, z + side * 0.13),
-                    0xb8c4cb,
-                    leg
-                );
-            else rod([x + 0.02, 0.16, z], [x + 0.18, 0.31, z], 0.022, ink, leg);
-        }
-        return leg;
-    });
-    for (const [parent, materials] of batches)
-        for (const [material, parts] of materials) {
-            const geo = mergeGeometries(parts);
-            if (!geo) throw new Error('Invalid Mirage geometry');
-            parts.forEach((g) => g.dispose());
-            const mesh = new T.Mesh(geo, material);
-            mesh.name = material.name || parent.name + ' details';
-            mesh.castShadow = !material.transparent;
-            if (material.transparent) mesh.renderOrder = 2;
-            parent.add(mesh);
-        }
+    const { gear, gearLegs } = addGear(feet);
+    finish();
     return { canopy, gear, gearLegs, elevons, brakes, rudder };
 }

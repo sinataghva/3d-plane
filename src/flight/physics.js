@@ -1,4 +1,4 @@
-import { isJet } from '../aircraft/capabilities.js';
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
 import { alignMirageGear } from '../aircraft/mirage.js';
 import { updateJetPhysics } from './jetPhysics.js';
 import {
@@ -266,10 +266,14 @@ export function updatePlanePhysics({
     planePhysics,
     delta
 }) {
-    if (isJet(planeState.aircraft)) {
+    const { handling } = aircraftCapabilities(planeState.aircraft);
+    if (handling === 'jet' || handling === 'rafale') {
         updateJetPhysics(planeState, keyboard, delta);
         return;
     }
+    // Formation leaders and the Atlas have dedicated pilots in src/display.
+    if (handling !== 'robin')
+        throw new Error(`No primary flight solver for ${handling}`);
     if (planeState.isCrashed) {
         return;
     }
@@ -597,7 +601,8 @@ export function syncPlaneMesh({ airplane, propeller, planeState }) {
         planeState.position.y,
         planeState.position.z
     );
-    if (isJet(planeState.aircraft) && planeState.attitude) {
+    const airframe = aircraftCapabilities(planeState.aircraft);
+    if (airframe.jet && planeState.attitude) {
         const q = planeState.attitude;
         airplane.quaternion.set(q.x, q.y, q.z, q.w);
     } else
@@ -611,13 +616,13 @@ export function syncPlaneMesh({ airplane, propeller, planeState }) {
         );
     let pivotY = airplane.pivot?.y ?? 0;
     if (
-        planeState.aircraft === 'mirage' &&
+        airframe.model === 'mirage' &&
         !planeState.isAirborne &&
         !planeState.isCrashed &&
         planeState.gearDown
     ) {
         const world = getGeography();
-        if (world?.data.airfield?.includes('LFSX')) {
+        if (world) {
             alignMirageGear(airplane, planeState.yawAngle, world.height);
             pivotY = 0; // Slope alignment already cancels the model pivot.
         }

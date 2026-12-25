@@ -1,3 +1,4 @@
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
 import {
     RAFALE,
     rafaleBraking,
@@ -24,7 +25,9 @@ const standard = {
 };
 /** @param {string} [aircraft] */
 export function jetSettings(aircraft) {
-    return aircraft === 'rafale' ? RAFALE : standard;
+    return aircraftCapabilities(aircraft).handling === 'rafale'
+        ? RAFALE
+        : standard;
 }
 /** @param {import('./physics.js').PlaneState} s */
 export function clearAfterburner(s) {
@@ -33,13 +36,13 @@ export function clearAfterburner(s) {
 }
 /** @param {import('./physics.js').PlaneState} s @param {import('./input.js').KeyboardState} k @param {number} dt */
 export function updateJetPhysics(s, k, dt) {
-    const steps =
-        s.aircraft === 'rafale' ? Math.max(1, Math.ceil(dt * 120)) : 1;
-    for (let i = 0; i < steps; i++) stepJet(s, k, dt / steps);
-}
-/** @param {import('./physics.js').PlaneState} s @param {import('./input.js').KeyboardState} k @param {number} dt */
-function stepJet(s, k, dt) {
     const profile = jetSettings(s.aircraft);
+    const steps = profile === RAFALE ? Math.max(1, Math.ceil(dt * 120)) : 1;
+    for (let i = 0; i < steps; i++) stepJet(s, k, dt / steps, profile);
+}
+/** @param {import('./physics.js').PlaneState} s @param {import('./input.js').KeyboardState} k @param {number} dt
+ * @param {ReturnType<typeof jetSettings>} profile */
+function stepJet(s, k, dt, profile) {
     if (s.isCrashed) {
         clearAfterburner(s);
         return;
@@ -52,7 +55,7 @@ function stepJet(s, k, dt) {
     const powerChange = Math.min(s.thrust, 1) - power;
     // Let idle and brake commands take effect promptly even after full thrust.
     const spool =
-        s.aircraft === 'rafale' && powerChange < 0
+        profile === RAFALE && powerChange < 0
             ? RAFALE.spoolDownTime
             : profile.spoolTime;
     s.enginePower = power + powerChange * (1 - Math.exp(-dt / spool));
@@ -84,7 +87,7 @@ function stepJet(s, k, dt) {
         : groundPitchLimit(
               s.speed,
               profile.minTakeoffSpeed,
-              s.aircraft === 'rafale' ? 0.12 : 0.075
+              profile === RAFALE ? 0.12 : 0.075
           );
     const direction = updateJetAttitude(
         s,

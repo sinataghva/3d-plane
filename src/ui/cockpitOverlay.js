@@ -2,7 +2,7 @@ import { createPhantomPanel } from '../aircraft/phantomPanel.js';
 import {
     usesMetricSpeed,
     getAltitude,
-    INTERNAL_SPEED_TO_KMH
+    getSpeedKmh
 } from '../flight/flightMetrics.js';
 /**
  * @typedef {import('../flight/physics.js').PlaneState} PlaneState
@@ -77,9 +77,7 @@ export function createCockpitOverlay() {
             const altitude = getAltitude(planeState);
             const speedKmh = Math.max(
                 0,
-                planeState.speed *
-                    INTERNAL_SPEED_TO_KMH *
-                    (usesMetricSpeed(planeState.aircraft) ? 2.4 : 1)
+                getSpeedKmh(planeState.speed, planeState.aircraft)
             );
             const pitchDegrees = planeState.pitchAngle * RADIANS_TO_DEGREES;
             const rollDegrees = planeState.rollAngle * RADIANS_TO_DEGREES;

@@ -1,7 +1,8 @@
 import {
     getAltitude,
     getVerticalSpeed,
-    usesMetricSpeed
+    getSpeedKmh,
+    INTERNAL_VERTICAL_SPEED_TO_MS
 } from '../flight/flightMetrics.js';
 import {
     audioSettings,
@@ -16,7 +17,7 @@ import { aircraftCapabilities, isJet } from '../aircraft/capabilities.js';
 import { synthesizeSonicBoom } from './sonicBoom.js';
 import { createNearbyAircraftAudio } from './nearbyAircraft.js';
 import { createImpactAudio } from './impactAudio.js';
-/** Audio mix derived from flight state; speed is metres per 60 Hz tick.
+/** Wind gain is tuned to the original internal speed units of each aircraft.
  * @param {import('../flight/physics.js').PlaneState} state */
 export function flightMix(state, cockpit = false) {
     const power = Math.max(
@@ -343,9 +344,8 @@ export function createFlightAudio(displayEngines = []) {
             if (Math.abs((state.gearExtension ?? 1) - gear) > 0.00001)
                 gearSoundUntil = context.currentTime + 0.12;
             const gearMoving = context.currentTime < gearSoundUntil;
-            const firing =
-                keyboard.space &&
-                aircraftCapabilities(state.aircraft).weapon === 'gun';
+            const airframe = aircraftCapabilities(state.aircraft);
+            const firing = keyboard.space && airframe.action === 'gun';
             // Leave room for foreground effects without changing the volume setting.
             const background = impacts.ducking()
                 ? 0.18
@@ -376,11 +376,11 @@ export function createFlightAudio(displayEngines = []) {
                     : Math.sqrt(background),
                 musicLevel
                     ? {
-                          speed:
-                              state.speed *
-                              (usesMetricSpeed(state.aircraft) ? 216 : 90),
+                          speed: getSpeedKmh(state.speed, state.aircraft),
                           height: getAltitude(state),
-                          vertical: getVerticalSpeed(state) * 60,
+                          vertical:
+                              getVerticalSpeed(state) *
+                              INTERNAL_VERTICAL_SPEED_TO_MS,
                           airborne: state.isAirborne,
                           heading: state.yawAngle,
                           bank: state.rollAngle,
@@ -395,9 +395,9 @@ export function createFlightAudio(displayEngines = []) {
             );
             const balance = Math.min(1, music / 0.8);
             const bed =
-                state.aircraft === 'atlas'
+                airframe.engine === 'atlas-turboprop'
                     ? 0.19
-                    : state.aircraft === 'cessna'
+                    : airframe.engine === 'propeller'
                       ? 0.4
                       : 0.32;
             ramp(
@@ -411,10 +411,12 @@ export function createFlightAudio(displayEngines = []) {
                 filter.frequency,
                 Math.min(mix.cutoff, 14000 - 11300 * balance)
             );
-            const engine = isJet(state.aircraft) ? 'jet' : 'propeller';
+            const engine = airframe.jet ? 'jet' : 'propeller';
             // The four spatial Atlas propellers already supply the player's engine sound.
             const engineBackground =
-                state.aircraft === 'atlas' ? 0 : background * ownEngineScale;
+                airframe.engine === 'atlas-turboprop'
+                    ? 0
+                    : background * ownEngineScale;
             for (const [name, layer] of loops) {
                 const level =
                     name === engine

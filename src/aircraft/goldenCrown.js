@@ -82,29 +82,14 @@ function hull([x, y, w, up, down], a, side) {
     ];
 }
 
-/** Golden Crown leader. The display shares materials and geometry across
- * the team and gives each aircraft its own hinges and bilingual decals. */
-export function createGoldenCrown() {
-    const airplane = new T.Group();
-    airplane.name = 'F-5E Tiger II · Golden Crown';
-    airplane.pivot = new T.Vector3(0, 1.64, 0);
-    const paint = goldenCrownPaint(airplane);
+/** @param {T.Group} airplane */
+function tigerParts(airplane) {
     const details = new T.MeshStandardMaterial({
         vertexColors: true,
         side: T.DoubleSide,
         roughness: 0.48,
         metalness: 0.18
     });
-    const metal = new T.MeshStandardMaterial({
-        vertexColors: true,
-        side: T.DoubleSide,
-        roughness: 0.43,
-        metalness: 0.54
-    });
-    const lamps = new T.MeshBasicMaterial({ vertexColors: true });
-    const gear = new T.Group();
-    gear.name = 'Landing gear';
-    airplane.add(gear);
     /** @param {T.BufferGeometry} geometry @param {T.Material} mat @param {T.Group} [parent] */
     function add(geometry, mat, parent = airplane) {
         const m = new T.Mesh(geometry, mat);
@@ -136,6 +121,107 @@ export function createGoldenCrown() {
         g.translate(...from.lerp(to, 0.5).toArray());
         solid(g, tint, parent);
     }
+    return { details, add, solid, rod };
+}
+
+/** The apron uses the same legs without instantiating the display team. */
+export function createTigerGear(parts = tigerParts(new T.Group())) {
+    const { solid, rod } = parts;
+    const gear = new T.Group();
+    gear.name = 'Landing gear';
+    for (const [x, z] of [
+        [3.46, 0],
+        [-1.696, -1.905],
+        [-1.696, 1.905]
+    ]) {
+        const r = z ? 0.313 : 0.218,
+            w = z ? 0.19 : 0.132,
+            s = Math.sign(z) || 1;
+        const leg = z - s * (w * 0.5 + 0.035);
+        rod([x + 0.15, 1.4, leg], [x + 0.035, 0.67, leg], 0.062, alloy, gear);
+        rod([x + 0.035, 0.69, leg], [x, r, leg], 0.04, slate, gear);
+        rod(
+            [x - 0.47, 1.36, z - s * 0.26],
+            [x + 0.035, 0.61, leg],
+            0.029,
+            alloy,
+            gear
+        );
+        rod([x + 0.13, 1.24, leg], [x - 0.23, 1.02, leg], 0.029, slate, gear);
+        rod([x, r, leg], [x, r, z], 0.05, ink, gear);
+        solid(
+            new T.TorusGeometry(r - w * 0.51, w * 0.51, 10, 24).translate(
+                x,
+                r,
+                z
+            ),
+            0x1e2224,
+            gear
+        );
+        for (const side of [-1, 1]) {
+            rod(
+                [x, r, z],
+                [x, r, z + side * w * 0.43],
+                r * 0.54,
+                alloy,
+                gear,
+                r * 0.54,
+                20
+            );
+            rod(
+                [x, r, z + side * w * 0.43],
+                [x, r, z + side * w * 0.45],
+                r * 0.399,
+                slate,
+                gear,
+                r * 0.399,
+                16
+            );
+            rod(
+                [x, r, z + side * w * 0.45],
+                [x, r, z + side * w * 0.49],
+                r * 0.21,
+                alloy,
+                gear
+            );
+        }
+        solid(
+            new T.BoxGeometry(z ? 0.49 : 0.54, z ? 0.71 : 0.48, 0.034)
+                .rotateZ(0.125)
+                .translate(x - 0.058, 1.055, leg - s * 0.105),
+            white,
+            gear
+        );
+        for (const y of [0.84, 1.18])
+            rod(
+                [x - 0.174, y, leg],
+                [x + 0.105, y, leg - s * 0.095],
+                0.023,
+                slate,
+                gear
+            );
+    }
+    return gear;
+}
+
+/** Golden Crown leader. The display shares materials and geometry across
+ * the team and gives each aircraft its own hinges and bilingual decals. */
+export function createGoldenCrown() {
+    const airplane = new T.Group();
+    airplane.name = 'F-5E Tiger II · Golden Crown';
+    airplane.pivot = new T.Vector3(0, 1.64, 0);
+    const paint = goldenCrownPaint(airplane);
+    const parts = tigerParts(airplane);
+    const { details, add, solid, rod } = parts;
+    const metal = new T.MeshStandardMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+        roughness: 0.43,
+        metalness: 0.54
+    });
+    const lamps = new T.MeshBasicMaterial({ vertexColors: true });
+    const gear = createTigerGear(parts);
+    airplane.add(gear);
     /** @param {number[][]} points @param {number} r @param {number} color */
     function frame(points, r, color) {
         const curve = new T.CatmullRomCurve3(
@@ -621,78 +707,6 @@ export function createGoldenCrown() {
         metal
     );
 
-    for (const [x, z] of [
-        [3.46, 0],
-        [-1.696, -1.905],
-        [-1.696, 1.905]
-    ]) {
-        const r = z ? 0.313 : 0.218,
-            w = z ? 0.19 : 0.132,
-            s = Math.sign(z) || 1;
-        const leg = z - s * (w * 0.5 + 0.035);
-        rod([x + 0.15, 1.4, leg], [x + 0.035, 0.67, leg], 0.062, alloy, gear);
-        rod([x + 0.035, 0.69, leg], [x, r, leg], 0.04, slate, gear);
-        rod(
-            [x - 0.47, 1.36, z - s * 0.26],
-            [x + 0.035, 0.61, leg],
-            0.029,
-            alloy,
-            gear
-        );
-        rod([x + 0.13, 1.24, leg], [x - 0.23, 1.02, leg], 0.029, slate, gear);
-        rod([x, r, leg], [x, r, z], 0.05, ink, gear);
-        solid(
-            new T.TorusGeometry(r - w * 0.51, w * 0.51, 10, 24).translate(
-                x,
-                r,
-                z
-            ),
-            0x1e2224,
-            gear
-        );
-        for (const side of [-1, 1]) {
-            rod(
-                [x, r, z],
-                [x, r, z + side * w * 0.43],
-                r * 0.54,
-                alloy,
-                gear,
-                r * 0.54,
-                20
-            );
-            rod(
-                [x, r, z + side * w * 0.43],
-                [x, r, z + side * w * 0.45],
-                r * 0.399,
-                slate,
-                gear,
-                r * 0.399,
-                16
-            );
-            rod(
-                [x, r, z + side * w * 0.45],
-                [x, r, z + side * w * 0.49],
-                r * 0.21,
-                alloy,
-                gear
-            );
-        }
-        solid(
-            new T.BoxGeometry(z ? 0.49 : 0.54, z ? 0.71 : 0.48, 0.034)
-                .rotateZ(0.125)
-                .translate(x - 0.058, 1.055, leg - s * 0.105),
-            white,
-            gear
-        );
-        for (const y of [0.84, 1.18])
-            rod(
-                [x - 0.174, y, leg],
-                [x + 0.105, y, leg - s * 0.095],
-                0.023,
-                slate,
-                gear
-            );
-    }
     // Collapse solid detail by material once, including all three legs.
     for (const parent of [
         gear,

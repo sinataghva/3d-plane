@@ -1,3 +1,4 @@
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
 import { controlRafale, rafaleStallSpeed } from './rafale.js';
 import * as THREE from 'three';
 const q = new THREE.Quaternion();
@@ -31,7 +32,7 @@ export function updateJetAttitude(
     loadAttitude(s);
     const speed = s.speed * 60;
     const authority = clamp(speed / 80, 0, 1);
-    const rafale = s.aircraft === 'rafale';
+    const rafale = aircraftCapabilities(s.aircraft).handling === 'rafale';
     if (!s.isAirborne) {
         const controls = rafale ? controlRafale(s, pitch, roll, 1, dt) : null;
         const rotation = controls

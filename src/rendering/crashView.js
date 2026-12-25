@@ -1,10 +1,19 @@
 import * as THREE from 'three';
 import { createWreckage } from '../effects/wreckage.js';
+import { aircraftCapabilities } from '../aircraft/capabilities.js';
 
 /** @param {THREE.Scene} scene @param {import('../scenery/geography.js').Geography} world
  * @param {THREE.PerspectiveCamera} camera @param {import('three/addons/controls/OrbitControls.js').OrbitControls} controls
- * @param {HTMLElement} overlay */
-export function createCrashView(scene, world, camera, controls, overlay) {
+ * @param {HTMLElement} overlay
+ * @param {()=>{cycle:()=>void, crashDestination:(id:string)=>string}|null} [getHandoff] */
+export function createCrashView(
+    scene,
+    world,
+    camera,
+    controls,
+    overlay,
+    getHandoff
+) {
     /** @type {ReturnType<typeof createWreckage>|null} */
     let wreck = null;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,9 +26,8 @@ export function createCrashView(scene, world, camera, controls, overlay) {
     const change = document.getElementById('crash-switch');
     const title = document.getElementById('crash-title');
     const reason = document.getElementById('crash-reason');
-    change?.addEventListener('click', () =>
-        document.getElementById('golden-crown-return')?.click()
-    );
+    const switchAircraft = () => getHandoff?.()?.cycle();
+    change?.addEventListener('click', switchAircraft);
     let manual = false;
     const takeOver = () => {
         if (wreck) manual = true;
@@ -74,14 +82,7 @@ export function createCrashView(scene, world, camera, controls, overlay) {
             controls.maxPolarAngle = Math.PI * 0.489;
             controls.minDistance = 5 * wreck.event.scale;
             const key = state.aircraft;
-            const next =
-                key === 'golden-crown'
-                    ? 'Return to F-4'
-                    : key === 'alpha-jet'
-                      ? 'Fly A400M Atlas'
-                      : key === 'atlas'
-                        ? 'Return to Rafale'
-                        : '';
+            const next = getHandoff?.()?.crashDestination(key ?? '') ?? '';
             if (retry) retry.hidden = !!next;
             if (change) {
                 change.hidden = !next;
@@ -98,7 +99,7 @@ export function createCrashView(scene, world, camera, controls, overlay) {
                             : 'Crash landing';
             if (reason)
                 reason.textContent =
-                    key === 'atlas'
+                    aircraftCapabilities(key).role === 'transport'
                         ? 'Returning to flight…'
                         : next
                           ? 'Formation lead down.'
@@ -168,6 +169,7 @@ export function createCrashView(scene, world, camera, controls, overlay) {
         },
         dispose() {
             clear();
+            change?.removeEventListener('click', switchAircraft);
             controls.removeEventListener('start', takeOver);
         }
     };

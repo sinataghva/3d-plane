@@ -2,9 +2,8 @@ import * as T from 'three';
 import {
     getAltitude,
     getVerticalSpeed,
-    INTERNAL_SPEED_TO_KMH,
-    INTERNAL_VERTICAL_SPEED_TO_MS,
-    usesMetricSpeed
+    getSpeedKmh,
+    INTERNAL_VERTICAL_SPEED_TO_MS
 } from '../flight/flightMetrics.js';
 import { MACH_REFERENCE_SPEED } from '../flight/jetAerodynamics.js';
 import { formatHeading } from '../ui/hud.js';
@@ -87,11 +86,7 @@ function horizon(c, s, digital) {
 function instrument(c, kind, s, picture, altitude) {
     const { line, ring, text, fill } = art(c);
     const imperial = s.aircraft === 'phantom';
-    const speed =
-        (s.speed *
-            INTERNAL_SPEED_TO_KMH *
-            (usesMetricSpeed(s.aircraft) ? 2.4 : 1)) /
-        (imperial ? 1.852 : 1);
+    const speed = getSpeedKmh(s.speed, s.aircraft) / (imperial ? 1.852 : 1);
     const alt = altitude / (imperial ? 0.3048 : 1),
         heading = formatHeading(s.yawAngle);
     const power = Math.round(100 * (s.enginePower ?? s.thrust));

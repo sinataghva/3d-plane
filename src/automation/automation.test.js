@@ -22,6 +22,17 @@ function setup() {
 }
 
 describe('flight automation', () => {
+    it('uses the Atlas speed scale for telemetry despite its propellers', () => {
+        const planeState = createPlaneState('atlas');
+        planeState.speed = 1.5;
+        const api = createFlightAutomation({
+            planeState,
+            advance: vi.fn(),
+            render: vi.fn(),
+            reset: vi.fn()
+        });
+        expect(api.getState().speedKmh).toBe(324);
+    });
     it('resumes only the remaining ticks across an unloaded contact page', async () => {
         const planeState = createPlaneState();
         const advance = vi.fn();

@@ -1,7 +1,7 @@
 import {
     getAltitude,
     getVerticalSpeed,
-    INTERNAL_SPEED_TO_KMH,
+    getSpeedKmh,
     INTERNAL_VERTICAL_SPEED_TO_MS
 } from '../flight/flightMetrics.js';
 import { MACH_REFERENCE_SPEED } from '../flight/jetAerodynamics.js';
@@ -627,13 +627,7 @@ function needle(c, x, y, r, value) {
 function flightInstruments(c, s) {
     const { box, path, label, disk, shade } = tools(c);
     const alt = getAltitude(s) / 0.3048;
-    needle(
-        c,
-        -121,
-        294,
-        53,
-        (s.speed * INTERNAL_SPEED_TO_KMH * 2.4) / 1.852 / 800
-    );
+    needle(c, -121, 294, 53, getSpeedKmh(s.speed, s.aircraft) / 1.852 / 800);
     needle(c, -238, 290, 52, (s.speed * 60) / MACH_REFERENCE_SPEED / 2.5);
     needle(c, 121, 294, 53, (alt % 1000) / 1000);
     box(99, 271, 44, 14, dark, 2);

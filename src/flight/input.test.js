@@ -70,3 +70,48 @@ it('does not let a second finger steal or release the flight stick', () => {
     expect(input.releaseStick(1)).toBe(true);
     expect(input.state.stickRoll).toBe(0);
 });
+
+it('keeps gun hold independent of tap queues and ignores stale key repeats after a reset', () => {
+    const input = createInputController('mirage');
+    input.key(' ', true);
+    input.key(' ', true, true);
+    expect(input.state).toMatchObject({
+        space: true,
+        bombPresses: 0,
+        maneuverPresses: 0,
+        dropPresses: 0
+    });
+    input.key(' ', false);
+    expect(input.state.space).toBe(false);
+    input.key('w', true);
+    input.beginStick(1);
+    input.reset('atlas');
+    input.key('w', true, true);
+    input.key(' ', true, true);
+    expect(input.state.w).toBe(false);
+    expect(input.state.dropPresses).toBe(0);
+    expect(input.moveStick(1, 1, 1)).toBe(false);
+    input.beginStick(2);
+    input.moveStick(2, 1, 1);
+    expect(input.state.stickRoll).toBe(1);
+    expect(input.state.stickPitch).toBe(1);
+});
+
+it('queues only the active action once per press, retaining the pilot on ordinary clears', () => {
+    const input = createInputController('rafale');
+    input.key(' ', true);
+    expect(input.state.maneuverPresses).toBe(0);
+    input.reset('alpha-jet');
+    input.key(' ', true);
+    input.pressPointer(2, 'space');
+    input.key(' ', false);
+    expect(input.state.maneuverPresses).toBe(1);
+    input.releasePointer(2);
+    input.key(' ', true);
+    expect(input.state.maneuverPresses).toBe(2);
+    input.reset();
+    input.key(' ', true);
+    expect(input.state.maneuverPresses).toBe(1);
+    expect(input.state.bombPresses).toBe(0);
+    expect(input.state.dropPresses).toBe(0);
+});

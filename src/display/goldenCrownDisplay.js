@@ -1,4 +1,4 @@
-import { samplePatrouille, PATROUILLE_COUNT } from './patrouilleFlight.js';
+import { formationTeam } from './formationTeams.js';
 import { createParisJet, athosNumber } from '../aircraft/parisJets.js';
 import * as THREE from 'three';
 import { createGoldenCrownPilot } from './goldenCrownPilot.js';
@@ -15,18 +15,13 @@ import {
     createGoldenCrown,
     goldenCrownControls
 } from '../aircraft/goldenCrown.js';
-import {
-    sampleDisplay as sampleGoldenCrown,
-    DISPLAY_DURATION,
-    wrapTime
-} from './goldenCrownFlight.js';
+import { DISPLAY_DURATION, wrapTime } from './goldenCrownFlight.js';
 
 /** @param {{runway: {points: number[][]}, height: (x:number,z:number)=>number, obstacle?:(x:number,z:number,y:number)=>string|null}} world
  * @param {boolean} [patrouille] */
 export function createGoldenCrownDisplay(world, patrouille = false) {
-    const sampleDisplay = patrouille ? samplePatrouille : sampleGoldenCrown;
-    const aircraftCount = patrouille ? PATROUILLE_COUNT : 6;
-    const title = patrouille ? 'Patrouille de France' : 'Golden Crown';
+    const team = formationTeam(patrouille);
+    const { sampleDisplay, aircraftCount, title } = team;
     const root = new THREE.Group();
     root.name = title + ' display';
     const ends = world.runway.points;
@@ -36,7 +31,7 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     root.rotation.y = -heading;
     root.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
     // Offset the display to the south of the runway, outside the departure line.
-    root.position.z += patrouille ? 0 : 1300;
+    root.position.z += team.offsetZ;
     let terrainCeiling = -Infinity;
     const transform = new THREE.Matrix4().makeRotationY(-heading);
     for (let x = -3800; x <= 3800; x += 150) {
@@ -245,6 +240,7 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     const clock = createSimulationClock();
     const idleInput = createInputController().state;
     let live = false;
+    let scriptedOffset = 0;
     let smokeTime = 8;
     /** @type {{time:number, states:ReturnType<typeof sampleDisplay>[]}[]} */
     let trail = [];
@@ -265,15 +261,10 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     }
     function enableLive() {
         if (live) return;
-        // Seed actual pre-handoff history; never rebuild it from a new route.
-        trail = [];
-        for (let t = smokeTime - history; t < smokeTime; t += 1 / 60)
-            trail.push({
-                time: t,
-                states: jets.map((_, i) =>
-                    sampleDisplay(time + t - smokeTime, i)
-                )
-            });
+        // The ribbon already holds the last 20 seconds. Record live ticks
+        // from here, preserving the scripted time at takeover for older
+        // samples if the ribbon is rebuilt (e.g. a quality change).
+        scriptedOffset = time - smokeTime;
         live = true;
         remember();
     }
@@ -281,6 +272,8 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     function smokeSample(age, i) {
         if (!live) return sampleDisplay(time - age * history, i);
         const desired = smokeTime - age * history;
+        if (desired < trail[0].time)
+            return sampleDisplay(desired + scriptedOffset, i);
         let lo = 0,
             hi = trail.length - 1;
         while (lo < hi) {
@@ -409,6 +402,7 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
     }
     render();
     return {
+        team,
         root,
         jets,
         pilot,
