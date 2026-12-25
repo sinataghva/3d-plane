@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest';
 import * as T from 'three';
 import { streamParking } from './parkedDetail.js';
 
-function setup(gpu) {
+function setup(gpu, prepare) {
     const geometry = new T.BoxGeometry(),
         material = new T.MeshLambertMaterial();
     const rows = new T.InstancedMesh(geometry, material, 3);
@@ -20,7 +20,8 @@ function setup(gpu) {
         { type: 'robin', group, geometry, material, spots },
         { acquire },
         undefined,
-        gpu
+        gpu,
+        prepare
     );
     const camera = new T.PerspectiveCamera(60, 1, 0.1, 10000);
     function update(t, z = 0) {
@@ -75,5 +76,24 @@ it('keeps a single visible mesh per stand on WebGL', async () => {
     await layer.settle();
     update(0.1);
     expect(group.children.reduce((sum, o) => sum + o.count, 0)).toBe(3);
+    layer.dispose();
+});
+
+it('keeps the proxy visible while preparing the final instanced shader and cancels on eviction', async () => {
+    const cancel = vi.fn();
+    const prepare = vi.fn(() => ({ ready: () => false, cancel }));
+    const { group, update, release, layer } = setup(true, prepare);
+    update(0);
+    await new Promise((resolve) => globalThis.setImmediate(resolve));
+    update(1);
+    const [far, near] = group.children;
+    expect(prepare).toHaveBeenCalledWith([near]);
+    expect(near.instanceColor).toBeTruthy();
+    expect(near.visible).toBe(false);
+    expect(far.count).toBe(3);
+    update(2, -800);
+    update(6, -800);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
     layer.dispose();
 });

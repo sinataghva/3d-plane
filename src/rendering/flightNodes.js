@@ -1,3 +1,4 @@
+import { aircraftWarmup } from './aircraftWarmup.js';
 import { FACADE } from '../scenery/facadeFamily.js';
 import { buildingContacts } from './buildingContacts.js';
 import { ROAD_BLEND_START } from '../scenery/roadSurface.js';
@@ -972,6 +973,9 @@ function aircraftMasks(amount) {
 /** @param {any} renderer */
 export function installFlightNodes(renderer) {
     releaseEvictedDraws(renderer);
+    const aircraft = aircraftWarmup(renderer);
+    /** @type {import('three').Camera | undefined} */
+    let mainCamera;
     const flyingMasks = aircraftMasks(
         N.materialReference('userData.aircraftFade.change.value', 'float')
     );
@@ -1005,12 +1009,34 @@ export function installFlightNodes(renderer) {
         /** @type {any} */ clipping,
         /** @type {any} */ pass
     ) => {
+        if (
+            aircraft.armed &&
+            camera === mainCamera &&
+            !scene.overrideMaterial
+        ) {
+            aircraft.run((mesh) =>
+                draw(
+                    mesh,
+                    scene,
+                    camera,
+                    mesh.geometry,
+                    mesh.material,
+                    null,
+                    lights,
+                    clipping,
+                    null
+                )
+            );
+        }
         const warmup = camera.userData.shoreWarmup;
         if (warmup && warmup.remaining <= 0) {
             warmup.deferred = true;
             return;
         }
-        const start = warmup ? performance.now() : 0;
+        // Include sub-millisecond setup, which adds up across scenery batches.
+        // Charge each object only once so repeated draws cannot block progress.
+        const firstDraw = warmup && !warmup.charged.has(object);
+        const start = firstDraw ? performance.now() : 0;
         if (!prepared.has(geometry)) {
             prepared.add(geometry);
             // WebGPU requires four-byte vertex strides. Widen compact RGB and XYZ data once.
@@ -1216,21 +1242,18 @@ export function installFlightNodes(renderer) {
             clipping,
             pass
         );
-        // Charge a slow draw only once so a consistently expensive object
-        // cannot prevent later objects from ever reaching the mirror.
-        if (warmup) {
-            const elapsed = performance.now() - start;
-            if (elapsed > 1 && !warmup.charged.has(object)) {
-                warmup.charged.add(object);
-                warmup.remaining -= elapsed;
-            }
+        if (firstDraw) {
+            warmup.charged.add(object);
+            warmup.remaining -= performance.now() - start;
         }
     };
     renderer.setRenderObjectFunction(draw);
     return {
         contacts,
+        aircraft,
         /** @param {any} light @param {import('three').Camera} camera */
         attach(light, camera) {
+            mainCamera = camera;
             eye.value = camera.position;
             light.shadow.filterNode = (/** @type {any} */ input) => {
                 // Fade the last PCF samples inside the light frustum on all six faces.

@@ -180,8 +180,9 @@ function bake(body, type, capacity) {
 }
 
 /** @param {ParkedBatch} batch @param {import('./fleet.js').AircraftLibrary} library
- * @param {T.Group|undefined} gear @param {boolean} gpu */
-export function streamParking(batch, library, gear, gpu) {
+ * @param {T.Group|undefined} gear @param {boolean} gpu
+ * @param {import('./aircraftDetail.js').PrepareAircraft} [prepare] */
+export function streamParking(batch, library, gear, gpu, prepare) {
     const { type, group, geometry, material, spots } = batch;
     const capacity = spots.length;
     const length = { robin: 8, mirage: 14, f5: 14, airliner: 37 }[type];
@@ -245,12 +246,18 @@ export function streamParking(batch, library, gear, gpu) {
         }
         try {
             high = bake(body, type, capacity);
+            // The instance color changes the shader layout. Allocate it
+            // before preparing the zero-coverage panels.
+            if (prepare && stands.length)
+                for (const mesh of high.draws)
+                    mesh.setColorAt(0, stands[0].tint);
             group.add(...high.draws);
         } catch (e) {
             cleanup();
             throw e;
         }
         return {
+            preparation: prepare?.(high.draws),
             release() {
                 for (const mesh of high?.draws ?? []) {
                     mesh.removeFromParent();

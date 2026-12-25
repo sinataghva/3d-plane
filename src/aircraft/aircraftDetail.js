@@ -1,19 +1,23 @@
 import * as T from 'three';
 
+/** @typedef {ReturnType<typeof import('../rendering/aircraftWarmup.js').aircraftWarmup>['enqueue']} PrepareAircraft */
+/** @typedef {{release:()=>void, preparation?:ReturnType<PrepareAircraft>}} DetailLease */
+
 /** Prefetch before detail resolves. Keep one shared asset through brief
  * camera cuts and give every aircraft its own projected-size transition.
- * @param {()=>Promise<{release:()=>void}>} acquire */
+ * @param {()=>Promise<DetailLease>} acquire */
 export function detailLifetime(acquire) {
     let dead = false,
         wanted = false,
         away = Infinity,
         retry = 0,
         arrival = Infinity;
-    /** @type {{release:()=>void}|undefined} */
+    /** @type {DetailLease|undefined} */
     let asset;
     /** @type {Promise<void>|undefined} */
     let pending;
     function drop() {
+        asset?.preparation?.cancel();
         asset?.release();
         asset = undefined;
         arrival = Infinity;
@@ -29,8 +33,10 @@ export function detailLifetime(acquire) {
             if (pixels >= 24 && !asset && !pending && now >= retry) {
                 pending = acquire()
                     .then((handle) => {
-                        if (dead || !wanted) handle.release();
-                        else asset = handle;
+                        if (dead || !wanted) {
+                            handle.preparation?.cancel();
+                            handle.release();
+                        } else asset = handle;
                     })
                     .catch((error) => {
                         retry = performance.now() / 1000 + 12;
@@ -40,13 +46,15 @@ export function detailLifetime(acquire) {
                         pending = undefined;
                     });
             }
-            if (!asset) return 0;
+            if (!asset || (asset.preparation && !asset.preparation.ready()))
+                return 0;
             arrival = Math.min(arrival, now);
             return T.MathUtils.smoothstep(now - arrival, 0, 0.26);
         },
         // Static captures have no subsequent animation frames to finish a fade.
         async settle() {
             await pending;
+            asset?.preparation?.cancel();
             if (asset) arrival = -Infinity;
         },
         dispose() {
@@ -94,6 +102,7 @@ function prepareRig(root, far, key) {
     }
     return {
         root,
+        panels,
         px: 0,
         clear,
         /** @param {T.Group} model */
@@ -148,8 +157,8 @@ function prepareRig(root, far, key) {
 }
 
 /** @param {string} key @param {T.Object3D[]} roots @param {T.Group} far
- * @param {import('./fleet.js').AircraftLibrary} library @param {boolean} gpu */
-export function streamAircraft(key, roots, far, library, gpu) {
+ * @param {import('./fleet.js').AircraftLibrary} library @param {boolean} gpu @param {PrepareAircraft} [prepare] */
+export function streamAircraft(key, roots, far, library, gpu, prepare) {
     const rigs = roots.map((r) => prepareRig(r, far, key));
     const radius = key === 'atlas' ? 21 : 7;
     const eye = new T.Vector3(),
@@ -162,7 +171,10 @@ export function streamAircraft(key, roots, far, library, gpu) {
         }
         try {
             for (const rig of rigs) rig.install(handle.model);
-            return { release };
+            return {
+                release,
+                preparation: prepare?.(rigs.flatMap((rig) => rig.panels))
+            };
         } catch (e) {
             release();
             throw e;

@@ -1,6 +1,7 @@
 import { expect, it, vi, afterEach } from 'vitest';
 import * as T from 'three';
 import { visibleWater, shoreReflection } from './shoreReflection.js';
+import { installFlightNodes } from '../rendering/flightNodes.js';
 
 afterEach(() => vi.restoreAllMocks());
 const surface = () => ({ height: () => 0, obstacle: vi.fn(() => 'water') });
@@ -115,5 +116,60 @@ it('avoids faint reflections and waits for a complete first mirror frame', () =>
     expect(
         renderer.render.mock.lastCall?.[1].userData.shoreWarmup
     ).toBeUndefined();
+    effect.dispose();
+});
+
+it('spreads even small first draws across frames and finishes after a brief glimpse', () => {
+    let time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const world = surface();
+    const scene = new T.Scene();
+    const meshes = Array.from({ length: 10 }, () => new T.Mesh());
+    scene.add(...meshes);
+    const renderer = {
+        domElement: { width: 1440 },
+        getRenderTarget: () => null,
+        setRenderTarget: vi.fn(),
+        setRenderObjectFunction: vi.fn(),
+        renderObject: vi.fn(() => {
+            time += 0.75;
+        }),
+        render: vi.fn((_, eye) => {
+            const draw = renderer.setRenderObjectFunction.mock.calls[0][0];
+            for (const mesh of meshes)
+                draw(mesh, scene, eye, mesh.geometry, mesh.material);
+        })
+    };
+    vi.stubGlobal('document', {
+        createElement: () => ({ getContext: () => ({}) })
+    });
+    try {
+        installFlightNodes(renderer).contacts.map.dispose();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+    const effect = shoreReflection(
+        scene,
+        /** @type {any} */ (renderer),
+        view(),
+        new T.Group(),
+        /** @type {any} */ (world)
+    );
+    effect.update();
+    expect(renderer.renderObject).toHaveBeenCalledTimes(4);
+    expect(effect.uniforms.gain.value).toBe(0);
+    world.obstacle.mockReturnValue('land');
+    time += 150;
+    effect.update();
+    expect(renderer.render).toHaveBeenCalledOnce();
+    world.obstacle.mockReturnValue('water');
+    time += 150;
+    effect.update();
+    expect(renderer.renderObject).toHaveBeenCalledTimes(4 + 8);
+    expect(effect.uniforms.gain.value).toBe(0);
+    time += 16;
+    effect.update();
+    expect(renderer.renderObject).toHaveBeenCalledTimes(4 + 8 + 10);
+    expect(effect.uniforms.gain.value).toBeGreaterThan(0);
     effect.dispose();
 });

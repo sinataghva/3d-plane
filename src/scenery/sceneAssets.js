@@ -208,6 +208,7 @@ export async function loadScenery(
         }
         if (!busy && pick && !disposed) void promote(pick);
     });
+    const warmup = scene.userData.shadows?.aircraft;
     if (aircraft) {
         const { library, parking, gear } = aircraft;
         for (const [key, roots] of fleet.slice(1)) {
@@ -222,7 +223,8 @@ export async function loadScenery(
                                 roots,
                                 fallback,
                                 library,
-                                scene.userData.gpu
+                                scene.userData.gpu,
+                                warmup?.enqueue
                             )
                         );
                 })()
@@ -234,7 +236,8 @@ export async function loadScenery(
                     batch,
                     library,
                     gear[batch.type],
-                    scene.userData.gpu
+                    scene.userData.gpu,
+                    warmup?.enqueue
                 )
             );
         }
@@ -253,6 +256,7 @@ export async function loadScenery(
         const now = performance.now() / 1000;
         for (const team of teams) team.update(camera, frustum, pixels, now);
         for (const update of changes) update(pixels);
+        warmup?.beginFrame();
     };
     scene.userData.settleAircraft = async () => {
         scene.userData.prepareDetails();

@@ -107,3 +107,25 @@ it('fades each wingman separately and preserves moving joints across reloads', a
     team.dispose();
     expect(release).toHaveBeenCalledTimes(2);
 });
+
+it('waits for the detailed pipelines before starting the fade and cancels work on eviction', async () => {
+    let ready = false;
+    const cancel = vi.fn(),
+        release = vi.fn();
+    const life = detailLifetime(async () => ({
+        preparation: { ready: () => ready, cancel },
+        release
+    }));
+    life.update(80, 0);
+    await flush();
+    expect(life.update(80, 1)).toBe(0);
+    expect(life.update(80, 1.4)).toBe(0);
+    ready = true;
+    expect(life.update(80, 1.5)).toBe(0);
+    expect(life.update(80, 1.63)).toBeCloseTo(0.5);
+    expect(life.update(80, 1.8)).toBe(1);
+    life.update(0, 2);
+    life.update(0, 5);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+});

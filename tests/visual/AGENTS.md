@@ -32,9 +32,10 @@ event, including the first appearance of a streamed model or effect.
   Keep screenshots and profiling overhead outside the timed interval.
   Distinguish an emulated mobile profile from measurements on a real phone.
 
-The Paris example checks a Rafale left turn and the detailed A400M. Add a
-replay for other affected routes or events as needed.
+The departure tests replay both turns in all four regions. They check the
+detailed Paris A400M, Tehran parked airliners on desktop and Luxeuil shore
+reflections. Each run attaches frame timings and event times.
 
 ```sh
-npm run test:visual -- tests/visual/parisFrameTime.spec.js --workers=1
+npm run test:visual -- tests/visual/departureFrameTime.spec.js --workers=1
 ```

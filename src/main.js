@@ -1501,6 +1501,17 @@ export async function startApp(mission, sceneryLoading, startup) {
                   }
               })
             : null;
+    if (import.meta.env.DEV && automation)
+        Object.assign(window, {
+            departureTest: {
+                camera,
+                scene,
+                shore: reflection?.uniforms.shore,
+                apron: parkedAircraft.batches.find(
+                    (batch) => batch.type === 'airliner'
+                )?.group
+            }
+        });
     if (automation) {
         Object.assign(window, { planeAutomation: automation });
         const status = document.createElement('div');

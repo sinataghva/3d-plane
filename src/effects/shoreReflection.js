@@ -3,6 +3,9 @@ import * as T from 'three';
 // Do not start a second scene render for a glancing sample where the
 // altitude and water footprint leave only a few percent of reflection.
 const MIN_WEIGHT = 0.08;
+// Leave room for the main view and an indivisible shader build that can
+// overrun the budget. The mirror only spends this on newly visible draws.
+const WARMUP_MS = 3;
 
 /** Sample the visible water footprint in screen space, independent of the
  * source region. Favor the closest surface when lakes differ in elevation.
@@ -80,7 +83,7 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
     function render(level = 0) {
         eye.copy(camera, false);
         if (!ready) {
-            warmup.remaining = 8;
+            warmup.remaining = WARMUP_MS;
             warmup.deferred = false;
             eye.userData.shoreWarmup = warmup;
         }
