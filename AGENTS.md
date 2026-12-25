@@ -14,26 +14,45 @@ This file contains shared project guidance and is intended to be tracked.
 
 ## Project structure
 
-Open Skies is a Three.js/Vite browser flight simulator with four experiences:
-Saint-Cyr/Versailles with a light aircraft, Luxeuil with a Mirage 2000, and
-Tehran/Mehrabad with an IIAF F-4 and Golden Crown F-5s, and Paris/Le Bourget
-with a Rafale C and Patrouille de France Alpha Jets.
-Read `README.md` for current controls, setup, map sources, and automation APIs.
+Open Skies is a Three.js/Vite browser flight simulator. Saint-Cyr, Luxeuil,
+Tehran and Paris showcase a shared engine for flying over real-world regions.
+Aim for realistic visuals, gradual detail transitions and smooth flight on
+Mac and mobile. Keep memory bounded as the mapped area grows.
+
+Read [README.md](README.md) for controls, setup and map sources. See the
+[flight automation API](docs/full-reference.md#machine--agent-controls) for
+scripted flights. Run commands from the repository root. In directory guides,
+resolve bare filenames locally and paths starting with a directory from the
+repository root.
+
+Read the relevant directory guides before editing their code. For work
+spanning several areas, apply each guide to its part of the change.
+
+| Area | Local guidance |
+| --- | --- |
+| [Rendering](src/rendering/AGENTS.md) | WebGPU, shaders, quality and recovery |
+| [Scenery](src/scenery/AGENTS.md) | Regional data, streaming and level of detail |
+| [Aircraft](src/aircraft/AGENTS.md) | Reference sheets, models, rigs and parked aircraft |
+| [Flight](src/flight/AGENTS.md) | Simulation timing, handling and ground contact |
+| [Effects](src/effects/AGENTS.md) | Weather, reflections, particles and impacts |
+| [Visual tests](tests/visual/AGENTS.md) | Playwright, comparisons and frame stalls |
+
+### Entry points
 
 - `src/main.js`: application setup and simulation/render loop.
-- `src/ui/missions.js`: scenario selection and mission definitions.
-- `src/flight/physics.js`, `src/aircraft/airplane.js`: light aircraft and shared state.
-- `src/flight/jetPhysics.js`, `src/flight/jetAttitude.js`, `src/aircraft/mirage.js`: jet handling/model.
-- `src/scenery/geography.js`, `src/scenery/terrain.js`, `src/scenery/groundDetail.js`: scenery and surfaces.
-- `src/aircraft/phantom.js`, `src/scenery/mehrabad.js`, `src/scenery/tehranLandmarks.js`: Tehran aircraft, airfield and landmarks.
-- `src/map/detailMap.js`, `src/scenery/groundTextureDetail.js`: Tehran-only local map/ground texture refinement.
+- `data/*/region.json`, `src/regions.js`, `src/ui/missions.js`: flight definitions, catalog and selection.
+- `src/display/`: formation flights, aircraft handoff and Atlas controls.
 - `src/flight/input.js`, `src/ui/experience.js`, `src/flight/jetControls.js`: flight controls/UI.
-- `src/map/worldMap.js`, `src/map/mapViewport.js`, `src/map/destination.js`: map/navigation.
+- `src/map/worldMap.js`, `src/map/mapViewport.js`, `src/map/destination.js`: map and navigation.
 - `data/`: processed scenery and preserved source caches.
 
 Reuse cached geographic data; do not repeatedly download existing source layers.
 Gameplay should load local map assets without third-party map API calls.
 Respect the Vite `/3d-plane/` base path when referencing assets.
+
+Before modeling a new aircraft, get user approval of a multi-view reference
+sheet. Follow the [aircraft workflow](src/aircraft/AGENTS.md) for new models
+and refreshes, including work in `scripts/aircraft/` and `public/aircraft/`.
 
 ## Parallel subagents
 
@@ -54,15 +73,6 @@ improve development speed or quality.
 - The primary agent is responsible for coordination,
   integration, resolving conflicts and final validation
   against project requirements.
-
-## Aircraft reference sheets
-
-Before modeling a new aircraft, research the variant from several photographic
-angles and use ImageGen to make a multi-view reference sheet for the user to
-review. Use the approved sheet to build the model and verify its silhouette
-from the same angles in the game. For a refresh, capture matching in-game
-before-and-after pictures. The local workflow and saved sheets live in
-`note/aircraft-reference-sheets/`; start with its README when available.
 
 ## Changes and validation
 
@@ -93,26 +103,7 @@ Keep generated test output and build artifacts out of commits. Run checks locall
 GitHub Actions is intentionally limited to building and deploying, without added
 lint/test jobs. Check staged contents again before an authorized commit.
 
-### Detecting flight stutters
-
-For changes that can cause frame stalls, replay the affected maneuver in real
-time from a fresh page. Include the first appearance of streamed assets and
-effects. Assert that the flight reached the intended scene and triggered the
-event under test. Fast-forwarding with `step()` can skip the expensive frame.
-
-- Measure wall-clock time between consecutive `requestAnimationFrame` callbacks.
-  Record the median and the longest intervals with their flight times. Average
-  FPS and even p99 can hide a single freeze.
-- Test separately for one long pause and for repeated slow frames. Use both
-  millisecond thresholds and the local frame cadence. For a reported regression,
-  verify the test fails on the original code and passes with the fix.
-- Run timing tests in isolation on desktop and mobile profiles. Verify that
-  WebGPU is active and report skipped cases. Keep input, weather, camera and
-  quality settings consistent between builds.
-
-Use the Paris departure as a reference and add coverage for other affected
-routes or events as needed.
-
-```sh
-npm run test:visual -- tests/visual/parisFrameTime.spec.js --workers=1
-```
+For changes that can cause frame stalls, follow the
+[real-time replay checks](tests/visual/AGENTS.md#detecting-flight-stutters)
+on desktop and mobile WebGPU profiles. Check single pauses and repeated slow
+frames, including the first time an asset or effect appears.
