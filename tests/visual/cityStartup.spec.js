@@ -62,10 +62,18 @@ for (const mission of ['tehran', 'paris']) {
             expect(
                 paths.filter((path) => /\/(?:life|map)\.json$/.test(path))
             ).toEqual([]);
+            const renderer = await page
+                .locator('canvas[data-backend]')
+                .getAttribute('data-backend');
+            expect(paths.some((path) => path.endsWith('/collision.gz'))).toBe(
+                false
+            );
+            expect(
+                paths.some((path) => /\/contact--?\d+,-?\d+\.gz$/.test(path))
+            ).toBe(true);
             for (const asset of [
                 'region.gz',
-                'collision.gz',
-                '3072.webp',
+                renderer === 'webgpu' ? 'ground-meta.gz' : '3072.webp',
                 '2048.webp'
             ]) {
                 expect(
@@ -236,8 +244,11 @@ for (const mission of ['saint-cyr', 'luxeuil']) {
         });
         const canvas = page.locator('canvas[data-backend]');
         await expect(canvas).toBeVisible();
-        for (const name of ['region.gz', 'collision.gz'])
-            expect(files.filter((file) => file === name)).toHaveLength(1);
+        expect(files.filter((file) => file === 'region.gz')).toHaveLength(1);
+        expect(files).not.toContain('collision.gz');
+        expect(
+            files.some((name) => /^contact--?\d+,-?\d+\.gz$/.test(name))
+        ).toBe(true);
         expect(files).not.toContain('map.json');
         await expect
             .poll(() => files.some((file) => /^b-?\d+,-?\d+\.gz$/.test(file)))

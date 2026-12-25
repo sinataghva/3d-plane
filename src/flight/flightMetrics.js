@@ -10,6 +10,14 @@ export const INTERNAL_SPEED_TO_KMH = 90;
 export const INTERNAL_VERTICAL_SPEED_TO_MS = 60;
 // Robin speed is stored in arcade units. World positions are in metres.
 export const ROBIN_METERS_PER_TICK = INTERNAL_SPEED_TO_KMH / 3.6 / 60;
+/** Horizontal lead distances must use metres per second for every airframe.
+ * @param {Pick<import('./physics.js').PlaneState,'aircraft'|'speed'>} state */
+export function scenerySpeed(state) {
+    return (
+        state.speed *
+        (usesMetricSpeed(state.aircraft) ? 60 : INTERNAL_SPEED_TO_KMH / 3.6)
+    );
+}
 export const STALL_SPEED = 100 / INTERNAL_SPEED_TO_KMH;
 export const FLAP_STALL_REDUCTION = 10 / INTERNAL_SPEED_TO_KMH;
 /** The nose wheel stays loaded at taxi speed. Allow rotation progressively

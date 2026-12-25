@@ -1,3 +1,4 @@
+import { elevationAt } from '../scenery/heightPages.js';
 import {
     DRY_ROAD_PAINT,
     roadWidth,
@@ -259,9 +260,9 @@ export function createReliefCanvas(world) {
     if (!shading) return relief;
     for (let j = 0; j < n - 1; j++)
         for (let i = 0; i < n - 1; i++) {
-            const h = world.dem.values[j * n + i],
-                east = world.dem.values[j * n + i + 1],
-                south = world.dem.values[(j + 1) * n + i];
+            const h = elevationAt(world.dem, j * n + i),
+                east = elevationAt(world.dem, j * n + i + 1),
+                south = elevationAt(world.dem, (j + 1) * n + i);
             const shade = Math.max(
                 -0.16,
                 Math.min(0.16, (east - h + south - h) * 0.014)

@@ -1,3 +1,4 @@
+import { renderedSurface } from './heightPages.js';
 import { createRunwayLights } from '../rendering/runwayLights.js';
 import {
     ROAD_BLEND_START,
@@ -46,42 +47,7 @@ const CACHE_LIMIT = 80;
 /** Interpolate the same triangles as the rendered terrain mesh. */
 /** @param {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number,height:(x:number,z:number)=>number,terrainHeight?:(x:number,z:number)=>number}} world */
 export function createRenderedHeight(world) {
-    const segments = world.terrainSegments ?? 256,
-        stride = segments + 1;
-    const stepX = world.width / segments,
-        stepZ = world.depth / segments;
-    const heights = new Float32Array(stride * stride);
-    for (let z = 0; z <= segments; z++)
-        for (let x = 0; x <= segments; x++)
-            heights[z * stride + x] = (world.terrainHeight ?? world.height)(
-                world.minX + x * stepX,
-                world.minZ + z * stepZ
-            );
-    /** @param {number} x @param {number} z */
-    return (x, z) => {
-        const gx = THREE.MathUtils.clamp(
-                (x - world.minX) / stepX,
-                0,
-                segments - 1e-6
-            ),
-            gz = THREE.MathUtils.clamp(
-                (z - world.minZ) / stepZ,
-                0,
-                segments - 1e-6
-            );
-        const ix = Math.floor(gx),
-            iz = Math.floor(gz),
-            fx = gx - ix,
-            fz = gz - iz,
-            i = iz * stride + ix;
-        return fx + fz <= 1
-            ? heights[i] +
-                  fx * (heights[i + 1] - heights[i]) +
-                  fz * (heights[i + stride] - heights[i])
-            : heights[i + stride + 1] +
-                  (1 - fx) * (heights[i + stride] - heights[i + stride + 1]) +
-                  (1 - fz) * (heights[i + 1] - heights[i + stride + 1]);
-    };
+    return renderedSurface(world);
 }
 /** @param {number} distance @param {number} radius */
 export function detailOpacity(distance, radius) {

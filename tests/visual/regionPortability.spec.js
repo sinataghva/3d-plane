@@ -18,7 +18,8 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                     const path = new URL(request.url()).pathname;
                     if (
                         path.endsWith('/region.gz') ||
-                        path.endsWith('/collision.gz')
+                        path.endsWith('/collision.gz') ||
+                        /\/contact--?\d+,-?\d+.gz$/.test(path)
                     )
                         packages.push(path.split('/').slice(-2).join('/'));
                     if (path.includes('/data/' + region.id + '/'))
@@ -43,10 +44,12 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                     renderer === 'webgl' ? 'webgl2' : 'webgpu'
                 );
                 await expect(page).toHaveTitle(region.title + ' · Open Skies');
-                expect(packages.sort()).toEqual([
-                    region.id + '/collision.gz',
-                    region.id + '/region.gz'
-                ]);
+                expect(packages).toContain(region.id + '/region.gz');
+                expect(packages).not.toContain(region.id + '/collision.gz');
+                // A verified empty departure sector has no contact body.
+                expect(
+                    packages.every((name) => name.startsWith(region.id + '/'))
+                ).toBe(true);
                 expect(files).toContain(region.sources.elevation);
                 expect(files).not.toContain(region.sources.map);
                 if (region.sources.life)

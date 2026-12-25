@@ -2,14 +2,14 @@ import { test, expect } from '@playwright/test';
 async function airborne(page) {
     await page.goto('/3d-plane/?mission=luxeuil&automation=1');
     await page.waitForFunction(() => Boolean(window.planeAutomation));
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
         const a = window.planeAutomation;
         a.setControls({ throttle: 1, boost: true });
-        a.step({ seconds: 10 });
+        await a.stepAsync({ seconds: 10 });
         a.setControls({ pitch: 0.12 });
-        a.step({ seconds: 3 });
+        await a.stepAsync({ seconds: 3 });
         a.setControls({ pitch: 0, gearDown: false });
-        a.step({ seconds: 10 });
+        await a.stepAsync({ seconds: 10 });
     });
 }
 test('desktop controls roll fully and gear changes through visible intermediate positions', async ({
@@ -67,7 +67,7 @@ test('bank and elevator produce high-G turning with coherent camera and telemetr
     page
 }, testInfo) => {
     await airborne(page);
-    const result = await page.evaluate(() => {
+    const result = await page.evaluate(async () => {
         const a = window.planeAutomation;
         let peakG = 0;
         const before = a.getState().plane.yawAngle;
@@ -79,7 +79,7 @@ test('bank and elevator produce high-G turning with coherent camera and telemetr
                 fire: true,
                 pitch: 0.85
             });
-            a.step({ seconds: 1 / 60 });
+            await a.stepAsync({ seconds: 1 / 60 });
             peakG = Math.max(peakG, a.getState().plane.gForce);
         }
         return {

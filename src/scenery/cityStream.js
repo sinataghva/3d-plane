@@ -1,3 +1,6 @@
+import { openDirectory } from './featureDirectory.js';
+import { openCollisionPages } from './collisionPages.js';
+import { loadGroundPages } from './groundPages.js';
 import { skylineBlocks } from './buildingLod.js';
 import { PACK, COLLISION, HORIZON } from './spatial.js';
 /** @typedef {{x:number,z:number,y?:number}} Position */
@@ -71,7 +74,7 @@ export function cityCollision(buffer) {
 }
 
 /** @param {string} url @param {boolean} compact @param {import("./sceneryBudget.js").Budget} budget */
-export async function loadCity(url, compact, budget) {
+export async function loadCity(url, compact, budget, gpu = false) {
     async function image(size = 2048) {
         const img = new Image();
         img.src = url + size + '.webp';
@@ -98,35 +101,57 @@ export async function loadCity(url, compact, budget) {
             bitmap.close();
         }
     }
+    const payload = unpack(url + 'region').then((r) => r.json());
     const [
-        { region, life, manifest, counts, land, packBytes, collisionBytes },
-        collision,
+        { region, life, manifest, counts, land, packBytes, directory },
+        { safety, collision },
         surface,
         overview
     ] = await Promise.all([
-        unpack(url + 'region').then((r) => r.json()),
-        unpack(url + 'collision').then((r) => r.arrayBuffer()),
-        ground(),
+        payload,
+        payload.then(async ({ collisionIndex, collisionBytes }) => {
+            if (collisionIndex) {
+                const safety = await openCollisionPages(
+                    url,
+                    collisionIndex,
+                    cityCollision,
+                    budget
+                );
+                return { safety, collision: safety.collision };
+            }
+            const raw = await (await unpack(url + 'collision')).arrayBuffer();
+            if (raw.byteLength !== collisionBytes)
+                throw Error('Incorrect collision index length');
+            return { safety: undefined, collision: cityCollision(raw) };
+        }),
+        gpu ? loadGroundPages(url, budget) : ground(),
         image()
     ]);
-    if (collision.byteLength !== collisionBytes)
-        throw Error('Incorrect collision index length');
     let tint;
     if (land) {
         tint = new Image();
         tint.src = land;
         await tint.decode();
     }
+    const available = new Set(/** @type {string[]} */ (manifest));
+    const index = openDirectory(
+        directory,
+        available,
+        packBytes,
+        (name, signal) => unpack(url + name, signal).then((r) => r.json())
+    );
     const stream = createCityStream(
         url,
-        new Set(manifest),
-        cityCollision(collision),
+        available,
+        collision,
         surface,
         overview,
         counts,
         tint,
         budget,
-        packBytes
+        packBytes,
+        safety,
+        index
     );
     region.buildingStream = stream;
     region.city = stream;
@@ -134,10 +159,10 @@ export async function loadCity(url, compact, budget) {
 }
 
 /** @param {string} url @param {Set<string>} available
- * @param {ReturnType<typeof cityCollision>} collision
+ * @param {(x:number,z:number,y:number)=>boolean|undefined} collision
  * @param {HTMLImageElement | HTMLCanvasElement} surface @param {HTMLImageElement} overview
  * @param {{trees:number,buildings:number}} counts
- * @param {HTMLImageElement} [tint] @param {import('./sceneryBudget.js').Budget} [budget] @param {Record<string,number>} [packBytes] */
+ * @param {HTMLImageElement} [tint] @param {import('./sceneryBudget.js').Budget} [budget] @param {Record<string,number>} [packBytes] @param {Awaited<ReturnType<typeof openCollisionPages>>} [safety] @param {ReturnType<typeof openDirectory>} [index] */
 export function createCityStream(
     url,
     available,
@@ -147,7 +172,9 @@ export function createCityStream(
     counts,
     tint,
     budget,
-    packBytes = {}
+    packBytes = {},
+    safety,
+    index
 ) {
     /** @typedef {{apply:(value:any)=>()=>void, lease?:import("./sceneryBudget.js").Lease,drop?:()=>void,until:number,controller?:AbortController,ready?:any}} Task */
     /** @type {Map<string,Task>} */
@@ -168,7 +195,8 @@ export function createCityStream(
         latency = 600,
         requests = 0,
         failures = 0;
-    let lastX = Infinity,
+    let revision = 0,
+        lastX = Infinity,
         lastZ = Infinity,
         lastRange = 0,
         lastTraffic = false,
@@ -196,7 +224,7 @@ export function createCityStream(
     /** @param {Position} p @param {number} radius @param {string} layer @param {number} penalty */
     function include(p, radius, layer, penalty) {
         if (!handlers.has(layer)) return;
-        const span = layer === 'h' ? HORIZON : PACK;
+        const span = layer === 'h' || layer === 'a' ? HORIZON : PACK;
         for (
             let x = Math.floor((p.x - radius) / span);
             x <= Math.floor((p.x + radius) / span);
@@ -208,7 +236,12 @@ export function createCityStream(
                 z++
             ) {
                 const name = layer + x + ',' + z;
-                if (!available.has(name)) continue;
+                if (
+                    index
+                        ? index.packSize(name) === undefined
+                        : !available.has(name)
+                )
+                    continue;
                 const d = Math.hypot(
                     Math.max(0, Math.abs(p.x - x * span - span / 2) - span / 2),
                     Math.max(0, Math.abs(p.z - z * span - span / 2) - span / 2)
@@ -225,11 +258,13 @@ export function createCityStream(
         if (closed) return;
         const now = performance.now();
         if (
+            revision !== (index?.revision ?? 0) ||
             now >= next ||
             Math.hypot(p.x - lastX, p.z - lastZ) > 180 ||
             range !== lastRange ||
             traffic !== lastTraffic
         ) {
+            revision = index?.revision ?? 0;
             next = now + 350;
             lastX = p.x;
             lastZ = p.z;
@@ -244,6 +279,7 @@ export function createCityStream(
                 Math.max(0, (range + 6300) ** 2 - (p.y ?? 0) ** 2)
             );
             if (horizon) include(p, horizon, 'h', 300);
+            include(p, range + 2300, 'a', 150);
             include(p, reach + 1100, 'b', 0);
             include(p, 3100, 's', 0);
             if (traffic) include(p, 2600, 't', 500);
@@ -299,7 +335,7 @@ export function createCityStream(
             if (deferred.has(name)) continue;
             // Decoded numeric arrays plus one transient JSON copy. Retire
             // grace-period pages first when a close request needs room.
-            const size = packBytes[name] ?? 0,
+            const size = index?.packSize(name) ?? packBytes[name] ?? 0,
                 near = (wanted.get(name) ?? Infinity) <= 2200;
             const resident = (name.startsWith('h') ? 2 : 3) * size;
             let lease = budget?.reserve(resident, size, near);
@@ -337,6 +373,7 @@ export function createCityStream(
     return {
         url,
         budget,
+        safety,
         collision,
         surface,
         overview,
@@ -345,6 +382,7 @@ export function createCityStream(
         update,
         read,
         available,
+        index,
         /** @param {string} key */ canRead(key) {
             return !closed && (retry.get(key) ?? 0) <= performance.now();
         },
@@ -368,6 +406,8 @@ export function createCityStream(
         },
         stats() {
             return {
+                ...safety?.stats(),
+                ...index?.stats(),
                 cityRequests: requests,
                 cityPacks: tasks.size,
                 cityFailures: failures,
@@ -378,6 +418,8 @@ export function createCityStream(
         },
         dispose() {
             closed = true;
+            safety?.dispose();
+            index?.dispose();
             for (const [name, task] of tasks) remove(name, task);
             deferred.clear();
             handlers.clear();

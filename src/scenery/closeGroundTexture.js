@@ -286,7 +286,11 @@ export function createCloseGroundTexture(
                         )
                         .map((f) => [f.id, f])
                 ).values()
-            ].sort((a, b) => order.get(a) - order.get(b))
+            ].sort(
+                (a, b) =>
+                    (order.get(a) ?? index.sourceOrder.get(a) ?? Infinity) -
+                    (order.get(b) ?? index.sourceOrder.get(b) ?? Infinity)
+            )
         );
     }
     return {

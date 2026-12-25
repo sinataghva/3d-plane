@@ -71,8 +71,30 @@ The offline import scripts read the same bounds, origin and resolution.
   Numeric entries without feature IDs belong to existing authored sites.
 - Run `npm run build` on Node.js 24 to validate the inputs and compile assets.
   Open `/3d-plane/?mission=<flight-id>` to verify the mapped departure and
-  surfaces. A streamed collision index over 32 MiB fails compilation.
-  Partition an input that exceeds this limit before deployment.
+  surfaces. Building contacts travel separately from visual detail. The 32 MiB
+  decoded limit applies to each contact page. The compiler also preserves the
+  legacy whole index for comparison when it fits that limit.
+
+### Local coverage and streaming
+
+The geographic reference uses east for positive X, south for positive Z and
+metres relative to the chart elevation for Y. A shared departure uses a single
+containing chart for its entire flight. Add `&coverage=shared` to a mission URL
+to select the smallest larger chart enclosing its full extent. If no such chart
+exists, the original chart remains active. Check runway coverage before using
+a new chart as a host. Independent height grids are never spliced in flight.
+
+WebGPU selects ground detail at roughly 1, 3, 9 and 32 metres per pixel.
+Larger grids also have a moving 128 m/pixel parent. Keep the parent available
+while finer pages load. Source elevation sheets remain local to each chart.
+The shared height cache uses 32-cell blocks and preserves the terrain mesh
+diagonals even after eviction.
+
+Flight scenery and map browsing have separate directory caches. Keep the
+versioned catalog, page files, and departure assets together when deploying.
+If a required contact page fails validation, the simulation waits for a retry.
+Visual detail can arrive later. Run `tests/visual/contactCoverage.spec.js`
+to exercise a failed page and recovery on the shared Saint-Cyr route.
 
 ### Verifying a new local region
 

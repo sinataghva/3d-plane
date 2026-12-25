@@ -1,3 +1,4 @@
+import { compactElevation } from './heightPages.js';
 import { packPath } from '../regions.js';
 import { loadCity, unpack } from './cityStream.js';
 import { ruralDetail } from './ruralDetail.js';
@@ -27,7 +28,7 @@ export async function loadRegion(spec, stream, compact, gpu, budget) {
     }
     const [loaded, elevation, fabric, seine, localLife, rural] =
         await Promise.all([
-            packaged ? loadCity(url, compact, budget) : read(sources.map),
+            packaged ? loadCity(url, compact, budget, gpu) : read(sources.map),
             stream && provider === 'overture'
                 ? unpack(url + 'elevation').then((r) => r.json())
                 : read(sources.elevation),
@@ -50,6 +51,10 @@ export async function loadRegion(spec, stream, compact, gpu, budget) {
     return {
         life,
         rural,
-        world: createGeography(data, elevation, spec.departure)
+        world: createGeography(
+            data,
+            compactElevation(elevation),
+            spec.departure
+        )
     };
 }

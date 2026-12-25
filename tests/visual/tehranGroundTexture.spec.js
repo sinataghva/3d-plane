@@ -81,8 +81,12 @@ test('fast low flight and turns keep loading bounded without shader errors', asy
     expect(errors).toEqual([]);
     expect(report.final.simulationSeconds).toBeGreaterThan(80);
     for (const s of report.samples) {
-        expect(s.detail.groundTextureTiles).toBeLessThanOrEqual(9);
-        expect(s.detail.groundCloseTiles).toBeLessThanOrEqual(9);
+        expect(s.detail.groundTextureTiles).toBeLessThanOrEqual(
+            s.detail.groundMetric ? 100 : 9
+        );
+        expect(s.detail.groundCloseTiles).toBeLessThanOrEqual(
+            s.detail.groundMetric ? 49 : 9
+        );
         expect(s.detail.groundTextureStrength).toBeGreaterThanOrEqual(0);
         expect(s.detail.groundTextureStrength).toBeLessThanOrEqual(1);
     }
@@ -127,14 +131,31 @@ for (const mobile of [false, true])
         const preparationMs = Date.now() - start;
         await page.waitForTimeout(600);
         const runway = await stats(page);
-        expect(runway.groundTextureResolution).toBe(8192);
-        expect(runway.groundCloseResolution).toBe(32768);
+        const gpu =
+            (await page
+                .locator('canvas[data-backend]')
+                .first()
+                .getAttribute('data-backend')) === 'webgpu';
+        if (gpu) {
+            expect(runway.groundMetric).toBe(true);
+            expect(runway.groundTextureCapacity).toBe(mobile ? 64 : 100);
+            expect(runway.groundMetersPerPixel).toEqual([9, 3, 1]);
+            expect(runway.groundPageFailures).toBe(0);
+            expect(runway.groundPageMisses).toBe(0);
+            expect(runway.groundCloseResolution).toBe(50641);
+            expect(runway.groundTextureResolution).toBe(16880);
+        } else {
+            expect(runway.groundTextureResolution).toBe(8192);
+            expect(runway.groundCloseResolution).toBe(32768);
+        }
         expect(runway.groundCloseTiles).toBeGreaterThan(0);
-        expect(runway.groundCloseTiles).toBeLessThanOrEqual(9);
+        expect(runway.groundCloseTiles).toBeLessThanOrEqual(gpu ? 49 : 9);
         expect(runway.groundCloseStrength).toBeGreaterThan(0.99);
         expect(runway.groundTextureStrength).toBeGreaterThan(0.99);
         expect(runway.groundTextureStrength).toBeLessThanOrEqual(1);
-        expect(runway.groundTextureTiles).toBeLessThanOrEqual(9);
+        expect(runway.groundTextureTiles).toBeLessThanOrEqual(
+            gpu ? runway.groundTextureCapacity : 9
+        );
         await page.screenshot({ path: info.outputPath('fine-runway.png') });
         const frames = await page.evaluate(
             () =>
@@ -271,7 +292,9 @@ for (const mobile of [false, true])
         await page.waitForFunction(() => window.planeAutomation);
         await page.evaluate(() => window.planeAutomation.reset());
         await ready(page);
-        expect((await stats(page)).groundTextureTiles).toBeLessThanOrEqual(9);
+        expect((await stats(page)).groundTextureTiles).toBeLessThanOrEqual(
+            gpu ? runway.groundTextureCapacity : 9
+        );
         expect(errors).toEqual([]);
         expect(external).toEqual([]);
         await page.close();

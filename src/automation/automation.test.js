@@ -22,6 +22,26 @@ function setup() {
 }
 
 describe('flight automation', () => {
+    it('resumes only the remaining ticks across an unloaded contact page', async () => {
+        const planeState = createPlaneState();
+        const advance = vi.fn();
+        const api = createFlightAutomation({
+            planeState,
+            render: vi.fn(),
+            reset: vi.fn(),
+            advance,
+            ready: vi
+                .fn()
+                .mockReturnValueOnce(true)
+                .mockReturnValueOnce(false)
+                .mockReturnValue(true)
+        });
+        const progress = api.stepAsync({ seconds: 1 });
+        expect(api.getState().simulationSeconds).toBe(1 / 60);
+        expect(() => api.reset()).toThrow();
+        expect((await progress).simulationSeconds).toBe(1);
+        expect(advance).toHaveBeenCalledTimes(60);
+    });
     it('toggles Saint-Cyr smoke on fire press edges, including presses between ticks', () => {
         const { api } = setup();
         api.setControls({ fire: true });

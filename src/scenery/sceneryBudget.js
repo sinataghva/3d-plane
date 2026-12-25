@@ -8,6 +8,8 @@ export function sceneryBudget(
     limit = (mobile ? 128 : 192) * MiB
 ) {
     const pages = pool(limit);
+    // Geometry and map browsing cannot spend the memory needed for contact.
+    const safety = pool((mobile ? 16 : 24) * MiB);
     // Geometry formerly had only a distance limit. Cap its typed arrays
     // independently so a dense district cannot starve the pages needed for
     // its own replacement. GPU mirrors are measured separately.
@@ -15,10 +17,17 @@ export function sceneryBudget(
     return {
         reserve: pages.reserve,
         geometry,
+        safety,
         stats() {
-            const mesh = geometry.stats();
+            const mesh = geometry.stats(),
+                contact = safety.stats();
             return {
                 ...pages.stats(),
+                contactBytes: contact.streamBytes,
+                contactPeak: contact.streamPeak,
+                contactPendingBytes: contact.streamPendingBytes,
+                contactLimit: contact.streamLimit,
+                contactDeferrals: contact.streamDeferrals,
                 districtBytes: mesh.streamBytes,
                 districtPeak: mesh.streamPeak,
                 districtLimit: mesh.streamLimit,

@@ -1,3 +1,5 @@
+import { groundPages } from './groundPages.js';
+import { metricGround } from './metricGround.js';
 import { addGroundFinish } from './parisMaterials.js';
 import { parisCartography } from '../map/parisCartography.js';
 import { createGroundAtlas } from './groundAtlas.js';
@@ -423,13 +425,30 @@ function createGroundLayer(world, material, baseRelief, renderer) {
  * @param {import('./geography.js').Geography} world
  * @param {THREE.MeshLambertMaterial} material
  * @param {HTMLCanvasElement} [baseRelief]
- * @param {THREE.WebGLRenderer} [renderer] */
+ * @param {THREE.WebGLRenderer} [renderer]
+ * @param {THREE.Camera} [camera] @param {THREE.Scene} [scene] */
 export function createGroundTextureDetail(
     world,
     material,
     baseRelief,
-    renderer
+    renderer,
+    camera,
+    scene
 ) {
+    function finish() {
+        const airport = world.data.airfield;
+        if (airport?.includes('LFPB')) addGroundFinish(material, 'paris');
+        else if (airport?.includes('LFPZ'))
+            addGroundFinish(material, 'saint-cyr');
+        else if (airport?.includes('LFSX'))
+            addGroundFinish(material, 'luxeuil');
+        else if (airport?.includes('OIII')) addGroundFinish(material, 'tehran');
+    }
+    const pages = material.map && groundPages(material.map);
+    if (pages && camera && renderer && scene) {
+        finish();
+        return metricGround(world, material, renderer, camera, scene, pages);
+    }
     // Standalone detail renderers also share the dense DEM shading across
     // both levels, just as they do when the main terrain supplies it.
     if (!baseRelief && world.terrainSegments > 256 && detailRegion(world))
@@ -448,11 +467,7 @@ export function createGroundTextureDetail(
         baseRelief,
         renderer
     );
-    const airport = world.data.airfield;
-    if (airport?.includes('LFPB')) addGroundFinish(material, 'paris');
-    else if (airport?.includes('LFPZ')) addGroundFinish(material, 'saint-cyr');
-    else if (airport?.includes('LFSX')) addGroundFinish(material, 'luxeuil');
-    else if (airport?.includes('OIII')) addGroundFinish(material, 'tehran');
+    finish();
     let maxWork = 0;
     return {
         /** @param {number[][]} [bounds] */

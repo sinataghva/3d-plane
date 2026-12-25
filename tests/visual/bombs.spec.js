@@ -125,11 +125,14 @@ test('flight release, hold, full reload, pause and reset', async ({
     );
     expect(paused.reloadSeconds).toBe(result.empty.reloadSeconds);
     await page.screenshot({ path: info.outputPath('airborne-reloading.png') });
-    const reloaded = await page.evaluate(() => {
+    const reloaded = await page.evaluate(async () => {
         const api = window.planeAutomation;
-        for (let i = 0; i < 3; i++) api.step({ seconds: 10 });
-        return api.getState();
+        const start = api.getState().simulationSeconds;
+        for (let i = 0; i < 3; i++) await api.stepAsync({ seconds: 10 });
+        const state = api.getState();
+        return { ...state, elapsed: state.simulationSeconds - start };
     });
+    expect(reloaded.elapsed).toBeCloseTo(30);
     expect(reloaded.plane.isCrashed).toBe(false);
     expect(reloaded.plane.bombs.remaining).toBe(24);
     await page.evaluate(() => window.planeAutomation.reset());

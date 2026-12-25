@@ -1,3 +1,4 @@
+import { bindGroundPages } from './groundPages.js';
 import { facadeStyle } from './facadeFamily.js';
 import { DISTRICT } from './spatial.js';
 import { unpackBuilding } from './compactBuilding.js';
@@ -91,9 +92,10 @@ export function createTerrain(
         world.data.airfieldLabel ||
         world.data.airfield ||
         'Saint-Cyr – Versailles';
-    const groundRelief = detailRegion(world)
-        ? createReliefCanvas(world)
-        : undefined;
+    const groundRelief =
+        (!gpu || !world.data.city) && detailRegion(world)
+            ? createReliefCanvas(world)
+            : undefined;
     const city = world.data.buildingStream ?? world.data.city;
     const surface =
         world.data.city?.surface ??
@@ -106,6 +108,7 @@ export function createTerrain(
     const texture = new THREE.CanvasTexture(surface);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
+    bindGroundPages(texture);
     const ground = new THREE.PlaneGeometry(
         world.width,
         world.depth,
@@ -767,6 +770,30 @@ export function createTerrain(
             horizon.group.name = 'Regional skyline';
             group.add(horizon.group);
         }
+        // Sparse skyline anchors use the same material and range as permanent
+        // airport silhouettes, with separate ownership from ordinary districts.
+        /** @type {Map<string,Features>} */
+        const anchors = new Map();
+        const anchorStream = city
+            ? createParisBuildingStream(anchors, builder(material))
+            : null;
+        if (anchorStream) {
+            anchorStream.group.name = 'Regional skyline pages';
+            group.add(anchorStream.group);
+            city?.register(
+                'a',
+                (/** @type {import('./cityStream.js').Blocks} */ blocks) => {
+                    for (const [key, features] of Object.entries(blocks))
+                        anchors.set(key, features);
+                    anchorStream.invalidate();
+                    return () => {
+                        for (const key of Object.keys(blocks))
+                            anchors.delete(key);
+                        anchorStream.invalidate();
+                    };
+                }
+            );
+        }
         city?.register(
             'b',
             (/** @type {import('./cityStream.js').Blocks} */ blocks) => {
@@ -802,6 +829,7 @@ export function createTerrain(
                 const reach = REGIONAL_BUILDING_RANGES[tier];
                 material.userData.regionDetailRange.value = reach;
                 horizon.update(position, quality, reach);
+                anchorStream?.update(position, quality, reach);
             }
             stream.update(position, quality, range);
         };

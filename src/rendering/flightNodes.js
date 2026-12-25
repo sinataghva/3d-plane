@@ -1,3 +1,4 @@
+import { groundPages } from '../scenery/groundPages.js';
 import { aircraftWarmup } from './aircraftWarmup.js';
 import { FACADE } from '../scenery/facadeFamily.js';
 import { buildingContacts } from './buildingContacts.js';
@@ -300,6 +301,31 @@ function roadFade(range) {
     );
 }
 
+// The same window transform must be used under elevated spans and over
+// terrain. Uniform rects change atomically with the corresponding image.
+/** @param {any} map @param {any} fallback */
+function coarseColor(map, fallback) {
+    const p = groundPages(map);
+    if (!p?.parent) return fallback;
+    const xy = positionWorld.xz;
+    /** @param {typeof p.near} w */
+    const get = (w) => {
+        const rect = uniform(w.rect),
+            coord = xy.sub(rect.xy).div(rect.zw);
+        return texture(w.texture, vec2(coord.x, oneMinus(coord.y))).rgb;
+    };
+    const box = uniform(p.near.rect),
+        inner = xy.sub(box.xy);
+    const edge = N.min(inner, box.zw.sub(inner));
+    const safe = smoothstep(80, 1150, N.min(edge.x, edge.y));
+    // Keep the entire blend inside the smallest possible window overlap.
+    const byRange = oneMinus(
+        smoothstep(9000, 11000, positionWorld.xz.distance(cameraPosition.xz))
+    );
+    const projected = oneMinus(smoothstep(70, 170, N.length(N.fwidth(xy))));
+    return mix(get(p.parent), get(p.near), safe.mul(byRange).mul(projected));
+}
+
 /** @param {any} mat @param {any} blend */
 function roadDetail(mat, blend) {
     const detail = roadFade(live(blend.range));
@@ -307,7 +333,10 @@ function roadDetail(mat, blend) {
     // coordinates instead of exposing the empty space behind the tunnel floor.
     const bounds = uniform(blend.bounds);
     const local = positionWorld.xz.sub(bounds.xy).div(bounds.zw);
-    const ground = texture(blend.ground, vec2(local.x, oneMinus(local.y))).rgb;
+    const ground = coarseColor(
+        blend.ground,
+        texture(blend.ground, vec2(local.x, oneMinus(local.y))).rgb
+    );
     mat.vertexColors = false;
     mat.colorNode = mix(ground, attribute('color', 'vec3'), detail);
 }
@@ -336,7 +365,58 @@ function terrain(mat, data) {
     const u = data.fine,
         v = data.close,
         xz = positionWorld.xz;
-    let color = N.materialColor.rgb;
+    let color = coarseColor(mat.map, N.materialColor.rgb);
+    if (data.metric) {
+        const {
+            map,
+            table,
+            origins,
+            view,
+            columns,
+            count,
+            samples,
+            tileSize,
+            meters
+        } = data.metric;
+        const cameraMetric = uniform(view);
+        const dist = positionWorld.distance(cameraPosition);
+        const fogStrength = oneMinus(
+            smoothstep(0.86, 1.76, dist.mul(cameraMetric.y))
+        );
+        const span = N.length(N.fwidth(xz));
+        for (let l = 0; l < meters.length; l++) {
+            const unit = meters[l],
+                s = unit * 256;
+            const grid = xz.div(s).sub(uniform(origins[l]));
+            const f = N.fract(grid);
+            const inside = N.min(grid, vec2(count).sub(grid));
+            const boundary = smoothstep(0, 0.15, N.min(inside.x, inside.y));
+            const uvIndex = N.floor(grid)
+                .mul(samples)
+                .add(f.mul(samples - 1))
+                .add(0.5)
+                .add(vec2(0, l * count * samples))
+                .div(vec2(count * samples, count * samples * meters.length));
+            const meta = texture(table, uvIndex).level(0);
+            const coord = meta.xy
+                .mul(255 / 24)
+                .mul(tileSize)
+                .add(f.mul(256))
+                .add(2)
+                .div(columns * tileSize);
+            const sample = texture(map, coord).level(0).rgb;
+            const limit = N.min(cameraMetric.x.mul(unit * 1.95), s * 2.68);
+            const sizeFade = oneMinus(smoothstep(limit.mul(0.52), limit, dist));
+            const angle = oneMinus(smoothstep(unit * 2.4, unit * 6.8, span));
+            const mixWeight = meta.z
+                .mul(boundary)
+                .mul(angle)
+                .mul(fogStrength)
+                .mul(sizeFade);
+            color = mix(color, sample, mixWeight);
+        }
+    }
+
     if (u?.fineGroundAtlas.value) {
         const flight = live(u.fineGroundFlight),
             blend = flight.z.mul(
@@ -1088,6 +1168,7 @@ export function installFlightNodes(renderer) {
                 data.cloudAge ||
                 data.patrouilleBadge ||
                 data.rafaleBelly ||
+                data.metric ||
                 data.fine ||
                 data.ground ||
                 data.townNightIntensity ||
@@ -1136,7 +1217,7 @@ export function installFlightNodes(renderer) {
                         )
                     );
                 }
-                if (data.fine || data.ground || data.rural) {
+                if (data.metric || data.fine || data.ground || data.rural) {
                     terrain(m, data);
                     const coord = positionWorld.xz
                         .sub(origin)

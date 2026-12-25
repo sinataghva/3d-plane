@@ -2,6 +2,7 @@ import { log } from 'node:console';
 import { resolveCrossings, lanePacks } from './roads.mjs';
 import {
     PACK,
+    HORIZON,
     DISTRICT,
     COLLISION,
     MAX_COLLISION_BYTES
@@ -10,6 +11,13 @@ import { partitionBuildings, skylinePages } from './buildings.mjs';
 import { assembleTehran, layers, tehranSurface } from './tehranLayers.mjs';
 import { Buffer } from 'node:buffer';
 import process from 'node:process';
+import {
+    mapColumns,
+    groundColumns
+} from '../../src/scenery/featureDirectory.js';
+import { writeDirectory } from './featureDirectory.mjs';
+import { bakeCollisionPages } from './collisionPages.mjs';
+import { bakeGroundPages } from './groundPages.mjs';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { runnerImport } from 'vite';
@@ -53,8 +61,14 @@ function collisionCells(world, buildings) {
         const xs = f.points.map((p) => p[0]),
             zs = f.points.map((p) => p[1]);
         const top = new Int16Array(
-            new Float64Array([api.buildingBase(f, world) + (f.height || 8)])
-                .buffer
+            new Float64Array([
+                api.isBoat(f, world.quays)
+                    ? api.boatLevel(
+                          f.points,
+                          world.quays?.water ?? world.height
+                      ) + api.BOAT_HEIGHT
+                    : api.buildingBase(f, world) + (f.height || 8)
+            ]).buffer
         );
         for (
             let x = Math.floor(Math.min(...xs) / COLLISION);
@@ -198,6 +212,7 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
             tint
         );
         writeFileSync(root + size + '.webp', sheet.toBuffer('image/webp', 95));
+        if (size === 4096) bakeGroundPages(root, world, sheet, api, tint);
         sheet.width = sheet.height = 1;
     }
     {
@@ -223,11 +238,19 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
     }
     const packs = new Map();
     function pack(layer, x, z) {
-        const id = layer + Math.floor(x / PACK) + ',' + Math.floor(z / PACK);
+        const span = layer === 'a' ? HORIZON : PACK;
+        const id = layer + Math.floor(x / span) + ',' + Math.floor(z / span);
         if (!packs.has(id)) packs.set(id, {});
         return packs.get(id);
     }
-    const buildings = partitionBuildings(api, world, persistent, pack, paris);
+    const buildings = partitionBuildings(
+        api,
+        world,
+        persistent,
+        pack,
+        paris,
+        true
+    );
     const remote = [...buildings];
     {
         for (const f of features) {
@@ -319,14 +342,9 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
     const write = (name, bytes) =>
         writeFileSync(root + name + '.gz', gzipSync(bytes, { level: 4 }));
     const collision = collisionCells(world, buildings);
-    if (collision.length > MAX_COLLISION_BYTES)
-        throw Error(
-            city +
-                ': collision index requires ' +
-                collision.length +
-                ' bytes, partition before deploying'
-        );
-    write('collision', collision);
+    // Preserve compact legacy readers for comparison. Oversized worlds
+    // are distributed as individually validated contact pages only.
+    if (collision.length <= MAX_COLLISION_BYTES) write('collision', collision);
 
     const packBytes = {};
     for (const [name, value] of packs) {
@@ -342,7 +360,15 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
     // The map uses the original geographic grid, not the flight grid.
     // Include paint gutters, so each canvas can be published independently.
     const manifest = Object.keys(packBytes);
-    for (const columns of [8, 16, 32]) {
+    const largest = mapColumns(world.width);
+    for (const columns of new Set([
+        largest / 4,
+        largest / 2,
+        largest,
+        16,
+        32,
+        groundColumns(world.width)
+    ])) {
         const grid = api.createDetailIndex(world, columns * 512);
         for (const f of remote) if (!paris || f.kind === 'road') grid.add(f);
         grid.buckets.forEach((layers, id) => {
@@ -369,7 +395,10 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
                           )
                 )
             );
-            if (!paris && columns >= 16) {
+            if (
+                !paris &&
+                (columns >= 16 || columns === groundColumns(world.width))
+            ) {
                 const roads = local.filter((f) => f.kind === 'road');
                 if (roads.length) {
                     const ground = 'r' + columns + '-' + id;
@@ -395,6 +424,14 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
         manifest,
         packBytes,
         collisionBytes: collision.length,
+        collisionIndex: bakeCollisionPages(
+            root,
+            collision,
+            world,
+            paris,
+            api,
+            collisionCells
+        ),
         terrainSegments: world.terrainSegments,
         life: {
             routes: life.routes,
@@ -407,6 +444,7 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
             trees: landscape.count
         }
     };
+    writeDirectory(payload, world, write);
     const json = JSON.stringify(payload);
     write('region', json);
     process.stdout.write(

@@ -745,7 +745,15 @@ impact. Prediction is prepared incrementally on rendered frames, not on every
 headless physics substep.
 
 `step` advances the existing physics at 60 Hz for 1/60–10 simulated seconds,
-rounded to the nearest tick, and stops early on a crash. Telemetry includes
+rounded to the nearest tick. It stops early on a crash or when required
+collision data is still loading. For fast scripted travel, use
+`await flight.stepAsync({ seconds: 10 })`. It waits for the remaining ticks
+and rejects after 20 seconds of unavailable coverage. The machine step
+tool uses the same behavior. For synchronous `step`, check the change in
+`simulationSeconds`.
+If the plane is intact and a step was short, yield to the browser and retry
+only the remaining ticks. Bound the wait in unattended scripts in case the
+scenery is unavailable. Telemetry includes
 simulation time, a detached copy of plane state and controls, altitude in
 meters and the HUD speed in km/h. No simulation time passes between calls.
 Reset explicitly after a crash. Release preserves throttle but clears machine

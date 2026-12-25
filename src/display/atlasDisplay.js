@@ -26,8 +26,14 @@ export function createAtlasDisplay(world) {
     };
     /** @param {number} delta @param {import('../flight/input.js').KeyboardState} [input] */
     function update(delta, input) {
+        // Respawn moves the aircraft to a remote circuit. Let the next
+        // coverage check verify that destination before another substep.
+        let relocated = false;
         clock.update(delta, (step) => {
+            if (relocated) return;
+            const crashed = pilot.flight.isCrashed;
             pilot.update(step, input);
+            relocated = crashed && !pilot.flight.isCrashed;
             jumpers.update(step);
         });
         proxy.userData.chaseDistance = jumpers.chaseDistance;

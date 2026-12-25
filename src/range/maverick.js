@@ -436,6 +436,9 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             count = left;
             reload = timer;
         },
+        get positions() {
+            return flights.filter((f) => f.target).map((f) => f.mesh.position);
+        },
         get count() {
             return count;
         },

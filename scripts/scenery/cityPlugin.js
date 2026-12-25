@@ -20,7 +20,7 @@ function digest(patterns, settings = '') {
 
 export function cityPlugin() {
     const common = digest([
-        'scripts/scenery/{rural.mjs,roads.mjs,buildings.mjs,citySources.js,regions.mjs,prepare-cities.mjs}',
+        'scripts/scenery/{rural.mjs,roads.mjs,buildings.mjs,citySources.js,regions.mjs,prepare-cities.mjs,collisionPages.mjs,featureDirectory.mjs,groundPages.mjs}',
         'src/{map,scenery}/*.js'
     ]);
     const shared = digest([
@@ -32,6 +32,8 @@ export function cityPlugin() {
             (name) => 'data/' + region.id + '/' + name
         );
         const layers = region.provider === 'overture';
+        if (region.provider === 'seine')
+            inputs.push('public/paris-detail/{buildings.json,b-*.gz}');
         if (layers)
             inputs.push(
                 'scripts/scenery/tehranLayers.mjs',

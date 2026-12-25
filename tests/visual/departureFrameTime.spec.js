@@ -100,7 +100,14 @@ async function fly({ mission, inputs }) {
         }
     }
     const { plane } = api.pause();
-    return { samples, events, turn, rightBank, airborne: plane.isAirborne };
+    return {
+        samples,
+        events,
+        turn,
+        rightBank,
+        airborne: plane.isAirborne,
+        coverage: window.departureTest.world.data.city.safety.stats()
+    };
 }
 
 function summarize(samples) {
@@ -195,6 +202,12 @@ for (const [mission, inputs] of Object.entries(departures)) {
                 await expect(canvas).toHaveAttribute('data-backend', 'webgpu');
                 await expect(canvas).toHaveAttribute('data-quality', quality);
                 expect(errors).toEqual([]);
+                // A responsive renderer can hide a paused simulation.
+                // Normal departures must never wait for required scenery.
+                expect(flight.coverage).toMatchObject({
+                    contactFailures: 0,
+                    contactHolds: 0
+                });
                 expect(samples.at(-1).t).toBeGreaterThanOrEqual(20);
                 expect(airborne).toBe(true);
                 expect(turn).toBeGreaterThan(mission === 'paris' ? 1.3 : 0.45);

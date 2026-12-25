@@ -236,6 +236,11 @@ export function createAtlasJumpers(world) {
         release,
         blocked,
         update,
+        get falling() {
+            return pool
+                .filter((j) => j.root.visible && j.landed < 0)
+                .map((j) => j.root.position);
+        },
         get remaining() {
             return remaining;
         },

@@ -1,5 +1,5 @@
 /** @typedef {{id:string,aircraft:string,name:string,order?:number,image?:string,preview?:string,portraitPreview?:string,badge?:string,playLabel?:string,description?:string,traits?:string[]}} Flight */
-/** @typedef {{id:string,version:string,title:string,icao:string,airfield:string,provider:string,streamed:boolean,compact:boolean,near?:number,far?:number,landmarks:Record<string,number>,mapped?:Record<string,string>,landmarkBytes:Record<string,number>,sources:{map:string,elevation:string,life?:string,credits:string},departure?:{icao:string,runwayRef:string,reverse?:boolean},flights:Flight[]}} Region */
+/** @typedef {{id:string,grid:{bounds:number[],origin:number[],size:number,zoom:number},version:string,title:string,icao:string,airfield:string,provider:string,streamed:boolean,compact:boolean,near?:number,far?:number,landmarks:Record<string,number>,mapped?:Record<string,string>,landmarkBytes:Record<string,number>,sources:{map:string,elevation:string,life?:string,credits:string},departure?:{icao:string,runwayRef:string,reverse?:boolean},flights:Flight[]}} Region */
 
 // Build-time metadata only. Selecting a flight never imports other regions' maps.
 /** @type {Region[]} */

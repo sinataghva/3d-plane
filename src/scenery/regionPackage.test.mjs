@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { gunzipSync } from 'node:zlib';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { openCollisionPages } from './collisionPages.js';
 import { cityCollision } from './cityStream.js';
 
 // Entirely synthetic. No known airport, landmark catalog, life file or override.
@@ -106,7 +107,7 @@ function mixedValley(dir) {
     });
 }
 
-it('compiles a new mixed region with roads, trees and collision independent of detail pages', () => {
+it('compiles a new mixed region with roads, trees and collision independent of detail pages', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'open-skies-pack-'));
     try {
         const input = join(cwd, 'data/mixed-valley');
@@ -134,7 +135,7 @@ it('compiles a new mixed region with roads, trees and collision independent of d
         const bytes = (name) =>
             gunzipSync(readFileSync(join(root, name + '.gz')));
         const json = (name) => JSON.parse(bytes(name).toString());
-        const { region, manifest, counts } = json('region');
+        const { region, manifest, counts, collisionIndex } = json('region');
         expect(region.crossings.map((row) => row.slice(0, 3))).toEqual([
             ['west', 'deck', 'east']
         ]);
@@ -148,7 +149,30 @@ it('compiles a new mixed region with roads, trees and collision independent of d
         );
         expect(collision(2280, 480, 3)).toBe(true);
         expect(collision(2280, 480, 100)).toBe(false);
+        const requests = [];
+        vi.stubGlobal('fetch', async (name) => {
+            requests.push(name);
+            return new globalThis.Response(readFileSync(join(root, name)));
+        });
+        const paged = await openCollisionPages(
+            '',
+            collisionIndex,
+            cityCollision
+        );
+        expect(paged.update([collisionIndex.spawn])).toBe(true);
+        const target = { x: 2280, z: 480 };
+        await paged.prepare([target]);
+        expect(paged.update([target])).toBe(true);
+        expect(requests).toEqual(['contact-1,0.gz']);
+        for (const x of [2269.99, 2270, 2280, 2294.99, 2295]) {
+            for (const altitude of [3, 9.999, 10, 100])
+                expect(paged.collision(x, 480, altitude)).toBe(
+                    collision(x, 480, altitude)
+                );
+        }
+        paged.dispose();
     } finally {
+        vi.unstubAllGlobals();
         rmSync(cwd, { recursive: true, force: true });
     }
 }, 20000);

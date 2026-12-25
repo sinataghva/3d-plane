@@ -51,16 +51,16 @@ test('extended F-4 departures toward the city and southeastern desert', async ({
             const api = window.planeAutomation;
             api.reset();
             api.setControls({ throttle: 1, boost: true });
-            api.step({ seconds: 10 });
+            await api.stepAsync({ seconds: 10 });
             api.setControls({ pitch: 0.3 });
-            api.step({ seconds: 3 });
+            await api.stepAsync({ seconds: 3 });
             api.setControls({
                 pitch: 0,
                 gearDown: false,
                 boost: false,
                 throttle: 0.5
             });
-            api.step({ seconds: 8 });
+            await api.stepAsync({ seconds: 8 });
             const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
             const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
             const targetYaw = destination === 'city' ? 0.2 : -1.0;
@@ -90,7 +90,7 @@ test('extended F-4 departures toward the city and southeastern desert', async ({
                         0.5
                     )
                 });
-                api.step({ seconds: 0.25 });
+                await api.stepAsync({ seconds: 0.25 });
                 const next = api.getState();
                 if (step % 80 === 0 || next.plane.isCrashed) samples.push(next);
                 if (next.plane.isCrashed) break;

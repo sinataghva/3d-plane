@@ -188,7 +188,9 @@ export function createParisLocalBuildings(
                 );
                 batch.mesh.castShadow = false;
                 group.add(batch.mesh);
-                batch.remove = world.addLocalBuildings(batch.features);
+                // Streamed contacts are owned by the active flight paths.
+                if (!world.data.city?.safety?.hasSupplemental)
+                    batch.remove = world.addLocalBuildings(batch.features);
                 if (performance.now() >= deadline) break;
             }
         }

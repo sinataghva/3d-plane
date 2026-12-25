@@ -87,6 +87,7 @@ const LUXEUIL = {
     balanced: [900, 1200],
     high: [1250, 1500]
 };
+export const TEMPERATE_PALETTE = LUXEUIL;
 /** @param {{data?:{airfield?:string}}} world */
 export function detailRegion(world) {
     const airport = world.data?.airfield;
@@ -115,12 +116,18 @@ export function createDetailIndex(
     const span = world.width / (resolution / TILE_SIZE);
     const columns = resolution / TILE_SIZE,
         rows = Math.ceil(world.depth / span);
+    // Never allocate country-sized arrays of empty geometry and label lists.
     /** @type {Feature[][][]} */
-    const buckets = Array.from({ length: columns * rows }, () =>
-        ORDER.map(() => [])
-    );
+    const buckets = [];
     /** @type {DetailLabel[][]} */
-    const streets = Array.from({ length: columns * rows }, () => []);
+    const streets = [];
+    /** @param {number} id */
+    function cellLayers(id) {
+        streets[id] ??= [];
+        return (buckets[id] ??= ORDER.map(() => []));
+    }
+    const sparse = columns * rows > 2048;
+    if (!sparse) for (let i = 0; i < columns * rows; i++) cellLayers(i);
     /** @param {number} x @param {number} z */
     const cell = (x, z) => [
         Math.floor((x - world.minX) / span),
@@ -129,29 +136,53 @@ export function createDetailIndex(
     // Local geometry is held only while painting. Keep the much cheaper
     // finished canvas and street labels in the existing map cache.
     const city = world.data?.buildingStream ?? world.data?.city;
-    /** @type {Map<number,{lengths:number[]}>} */
+    /** @type {Map<number,{lengths:number[],cost:number}>} */
     const loaded = new Map();
+    // Three ground scales often share the same roads. Keep recent inputs
+    // under both a count limit and a conservative decoded size estimate.
+    // Always allow the 4 × 4 neighborhood needed by one coarse tile.
+    let roadBytes = 0;
     /** @type {Map<number,number>} */
     const permanentLabels = new Map();
     /** @type {Map<number,AbortController>} */
     const loading = new Map();
+    const failed = new Set();
+    /** @param {number} id */
+    function evict(id) {
+        const entry = loaded.get(id);
+        if (!entry) return;
+        buckets[id].forEach((list, k) => (list.length = entry.lengths[k]));
+        if (sparse && entry.lengths.every((n) => n === 0)) delete buckets[id];
+        roadBytes -= entry.cost;
+        if (ground && sparse) delete streets[id];
+        loaded.delete(id);
+    }
     function releaseLocal() {
         for (const controller of loading.values()) controller.abort();
         loading.clear();
-        for (const [id, entry] of loaded) {
-            buckets[id]?.forEach((list, k) => (list.length = entry.lengths[k]));
-        }
+        for (const id of loaded.keys()) evict(id);
         for (const [id, n] of permanentLabels)
-            if (streets[id]) streets[id].length = n;
+            if (streets[id]) {
+                streets[id].length = n;
+                if (sparse && !n) delete streets[id];
+            }
         permanentLabels.clear();
-        loaded.clear();
+        failed.clear();
     }
     return {
         releaseLocal,
+        sourceOrder: city?.index?.sourceOrder ?? new WeakMap(),
+        /** @param {number} id */
+        failed(id) {
+            return failed.has(id);
+        },
         /** @param {number} id */
         ensure(id) {
+            if (!city) {
+                cellLayers(id);
+                return true;
+            }
             const name = (ground ? 'r' : 'm') + columns + '-' + id;
-            if (!city?.available.has(name)) return true;
             const cached = loaded.get(id);
             if (cached) {
                 loaded.delete(id);
@@ -160,30 +191,73 @@ export function createDetailIndex(
             }
             if (loading.has(id) || loading.size >= 2 || !city.canRead(name))
                 return false;
+            const x = world.minX + (id % columns) * span;
+            const z = world.minZ + Math.floor(id / columns) * span;
+            const local = city.index?.tile(
+                name,
+                [x, z, x + span, z + span],
+                ground
+            );
+            const fail = () => {
+                if (failed.size >= 64)
+                    failed.delete(failed.keys().next().value);
+                failed.add(id);
+                cellLayers(id);
+            };
+            if (local && !local.ready) {
+                if (local.failed) fail();
+                return false;
+            }
+            const apply = (/** @type {Feature[]} */ features) => {
+                failed.delete(id);
+                const lengths = cellLayers(id).map((list) => list.length);
+                if (!ground) {
+                    const labels =
+                        permanentLabels.get(id) ?? streets[id].length;
+                    permanentLabels.delete(id);
+                    permanentLabels.set(id, labels);
+                    streets[id].length = labels;
+                    if (local?.labels.length) streets[id].push(...local.labels);
+                }
+                for (const f of local?.land ?? []) this.add(f, id);
+                let cost = 0;
+                for (const f of features) {
+                    this.add(f, id);
+                    if (ground) cost += 256 + 64 * f.points.length;
+                }
+                roadBytes += cost;
+                loaded.set(id, { lengths, cost });
+                while (
+                    loaded.size > (ground ? 64 : 6) ||
+                    (loaded.size > 16 && roadBytes > 16 * 1024 * 1024)
+                ) {
+                    const next = loaded.keys().next();
+                    if (next.done) break;
+                    evict(next.value);
+                }
+                // Labels may outlive their feature page but never a long pan.
+                while (permanentLabels.size > 2 * CACHE_LIMIT) {
+                    const oldest = permanentLabels.entries().next();
+                    if (oldest.done) break;
+                    const [key, n] = oldest.value;
+                    if (loaded.has(key)) evict(key);
+                    if (sparse && !n) delete streets[key];
+                    else streets[key].length = n;
+                    permanentLabels.delete(key);
+                }
+            };
+            if (!(local?.present ?? city.available.has(name))) {
+                apply([]);
+                return true;
+            }
             const controller = new AbortController();
             loading.set(id, controller);
             city.read(name, controller.signal).then(
                 (/** @type {Feature[]|null} */ features) => {
                     if (controller.signal.aborted) return;
                     loading.delete(id);
-                    if (!features || !buckets[id]) return;
-                    const lengths = buckets[id].map((list) => list.length);
-                    const labels =
-                        permanentLabels.get(id) ?? streets[id].length;
-                    permanentLabels.set(id, labels);
-                    streets[id].length = labels;
-                    for (const f of features) this.add(f, id);
-                    loaded.set(id, { lengths });
-                    while (loaded.size > (ground ? 12 : 6)) {
-                        const oldest = loaded.entries().next();
-                        if (oldest.done) break;
-                        const [old, entry] = oldest.value;
-                        buckets[old].forEach(
-                            (list, k) => (list.length = entry.lengths[k])
-                        );
-
-                        loaded.delete(old);
-                    }
+                    if (features) apply(features);
+                    else fail();
                 }
             );
             return false;
@@ -219,7 +293,8 @@ export function createDetailIndex(
             for (let y = Math.max(0, b); y <= Math.min(rows - 1, d); y++)
                 for (let x = Math.max(0, a); x <= Math.min(columns - 1, c); x++)
                     if (target === undefined || target === y * columns + x)
-                        buckets[y * columns + x][order].push(f);
+                        cellLayers(y * columns + x)[order].push(f);
+            if (ground) return;
             const rank = ROAD_RANK.indexOf(f.class || '');
             if (
                 f.kind !== 'road' ||
@@ -267,12 +342,23 @@ export function createDetailIndex(
                 });
         },
         /** @param {number[]} box */
-        tiles(box) {
+        tiles(box, limit = Infinity) {
             const [a, b] = cell(box[0], box[1]),
                 [c, d] = cell(box[2], box[3]);
             const ids = [];
-            for (let y = Math.max(0, b); y <= Math.min(rows - 1, d); y++)
-                for (let x = Math.max(0, a); x <= Math.min(columns - 1, c); x++)
+            const [mx, mz] = cell((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+            const cx = Math.max(0, Math.min(columns - 1, mx));
+            const cz = Math.max(0, Math.min(rows - 1, mz));
+            for (
+                let y = Math.max(0, b, cz - limit);
+                y <= Math.min(rows - 1, d, cz + limit);
+                y++
+            )
+                for (
+                    let x = Math.max(0, a, cx - limit);
+                    x <= Math.min(columns - 1, c, cx + limit);
+                    x++
+                )
                     ids.push(y * columns + x);
             return ids;
         }
@@ -420,7 +506,9 @@ export function createDetailMap(world, style = 'classic') {
     const region = detailRegion(world);
     const paris = parisCartography(world);
     // Lazily build each level's index on first use; all share source geometry.
-    const resolutions = [DETAIL_WIDTH, FINE_DETAIL_WIDTH, CLOSE_DETAIL_WIDTH];
+    const directory = (world.data.buildingStream ?? world.data.city)?.index;
+    const finest = Math.max(CLOSE_DETAIL_WIDTH, directory?.mapWidth ?? 0);
+    const resolutions = [finest / 4, finest / 2, finest];
     /** @type {(ReturnType<typeof createDetailIndex>|undefined)[]} */
     const indexes = [];
     const cursors = [0, 0, 0];
@@ -433,7 +521,7 @@ export function createDetailMap(world, style = 'classic') {
               ]
             : [{ layer, pass: 'surface' }]
     );
-    const KEY_STRIDE = 10000;
+    const KEY_STRIDE = 2 ** 40;
     /** @type {Map<number,HTMLCanvasElement>} */ const cache = new Map();
     let revision = 0,
         lastWork = -Infinity;
@@ -456,6 +544,7 @@ export function createDetailMap(world, style = 'classic') {
     };
     function release() {
         for (const grid of indexes) grid?.releaseLocal();
+        directory?.releaseMap();
         for (const tile of cache.values()) tile.width = tile.height = 0;
         cache.clear();
         if (pending) pending.canvas.width = pending.canvas.height = 0;
@@ -472,6 +561,7 @@ export function createDetailMap(world, style = 'classic') {
         release,
         /** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {{left:number,top:number,scale:number}} projection @param {number} zoom */
         draw(ctx, width, height, projection, zoom) {
+            zoom /= finest / CLOSE_DETAIL_WIDTH;
             const level = Math.max(1, detailLevel(zoom));
             const rich = level === 3 && style === 'rich';
             const resolution = resolutions[level - 1];
@@ -510,7 +600,7 @@ export function createDetailMap(world, style = 'classic') {
             // Hard memory bound even for extreme aspect ratios. Peripheral
             // cells retain the overview if more than 24 tiles are visible.
             const ids = index
-                .tiles(box)
+                .tiles(box, CACHE_LIMIT)
                 .map((id) => id + base)
                 .sort((a, b) => distance(a) - distance(b))
                 .slice(0, CACHE_LIMIT);
@@ -662,7 +752,7 @@ export function createDetailMap(world, style = 'classic') {
                 ...indexes.slice(0, level - 1).flatMap((grid, i) =>
                     grid
                         ? grid
-                              .tiles(box)
+                              .tiles(box, CACHE_LIMIT)
                               .map((id) => id + i * KEY_STRIDE)
                               .filter((id) => cache.has(id))
                         : []
@@ -705,7 +795,7 @@ export function createDetailMap(world, style = 'classic') {
                 const names = new Set();
                 const streets = metrics.ready
                     ? ids
-                          .flatMap((id) => index.streets[id - base])
+                          .flatMap((id) => index.streets[id - base] ?? [])
                           .filter(
                               (s) =>
                                   s.point[0] >= box[0] &&

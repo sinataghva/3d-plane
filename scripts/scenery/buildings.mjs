@@ -12,15 +12,68 @@ import {
     unpackBuilding
 } from '../../src/scenery/compactBuilding.js';
 
+// A page has a single priority relative to water. If moving an anchor
+// could reverse the source ordering at a shoreline, keep it in that order.
+function shorePriority(world) {
+    const cells = new Map();
+    function visit(f, callback) {
+        const pad = f.width || 2;
+        let x = Infinity,
+            z = Infinity,
+            u = -Infinity,
+            v = -Infinity;
+        for (const [a, b] of f.points) {
+            x = Math.min(x, a - pad);
+            z = Math.min(z, b - pad);
+            u = Math.max(u, a + pad);
+            v = Math.max(v, b + pad);
+        }
+        const rect = { x, z, u, v };
+        for (let i = Math.floor(x / PACK); i <= Math.floor(u / PACK); i++)
+            for (let j = Math.floor(z / PACK); j <= Math.floor(v / PACK); j++)
+                if (callback(i + ',' + j, rect)) return true;
+        return false;
+    }
+    world.data.features.forEach((f, index) => {
+        if (f.kind !== 'water' && f.kind !== 'waterway') return;
+        visit(f, (key, box) => {
+            if (!cells.has(key)) cells.set(key, []);
+            cells.get(key).push({ ...box, index });
+        });
+    });
+    const first = Boolean(world.parisSites?.length);
+    return (feature, index) =>
+        visit(feature, (key, b) =>
+            cells
+                .get(key)
+                ?.some(
+                    (w) =>
+                        first === w.index < index &&
+                        w.x <= b.u &&
+                        w.u >= b.x &&
+                        w.z <= b.v &&
+                        w.v >= b.z
+                )
+        );
+}
+
 // Airport structures, authored replacements and large silhouettes never
 // acquire an ordinary district owner. Keep one skyline anchor per occupied
-// neighbourhood in the base map and defer its mesh until it is in range.
-export function partitionBuildings(api, world, persistent, pack, localWorker) {
+// neighbourhood and stream its full silhouette separately from the district fade.
+export function partitionBuildings(
+    api,
+    world,
+    persistent,
+    pack,
+    localWorker,
+    streamAnchors = false
+) {
     const buildings = [],
         claimed = new Set(),
         anchors = new Set();
     const boundaries = world.data.features.filter((f) => f.kind === 'airfield');
-    for (const f of world.data.features) {
+    const priority = shorePriority(world);
+    for (const [index, f] of world.data.features.entries()) {
         if (
             f.kind !== 'building' ||
             f.points.length < 4 ||
@@ -31,8 +84,8 @@ export function partitionBuildings(api, world, persistent, pack, localWorker) {
         claimed.add(f.id);
         const { x, z, area } = footprint(f);
         const key = Math.floor(x / 360) + ',' + Math.floor(z / 360);
+        const id = Math.floor(x / DISTRICT) + ',' + Math.floor(z / DISTRICT);
         if (
-            !anchors.has(key) ||
             f.aeroway ||
             f.palace ||
             f.height >= 52 ||
@@ -45,8 +98,25 @@ export function partitionBuildings(api, world, persistent, pack, localWorker) {
             anchors.add(key);
             continue;
         }
-        const id = Math.floor(x / DISTRICT) + ',' + Math.floor(z / DISTRICT);
-        (pack('b', x, z)[id] ??= []).push(localWorker ? f : packBuilding(f));
+        const anchor = !anchors.has(key);
+        anchors.add(key);
+        if (
+            anchor &&
+            (!streamAnchors ||
+                Math.hypot(x - world.spawn.x, z - world.spawn.z) <= 2200 ||
+                priority(f, index) ||
+                [f.points, ...f.holes].some((r) =>
+                    r.some(
+                        ([u, v]) =>
+                            Math.abs(u * 10 - Math.round(u * 10)) > 1e-5 ||
+                            Math.abs(v * 10 - Math.round(v * 10)) > 1e-5
+                    )
+                ))
+        )
+            continue;
+        (pack(anchor ? 'a' : 'b', x, z)[id] ??= []).push(
+            localWorker ? f : packBuilding(f)
+        );
         buildings.push(f);
     }
     return buildings;

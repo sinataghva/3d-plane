@@ -13,9 +13,15 @@ import {
 
 /**
  * Deterministic, exclusive input ownership for browser agents.
- * @param {{planeState: PlaneState, advance: (delta: number, input: import('../flight/input.js').KeyboardState) => void, reset: () => void, render: () => void}} options
+ * @param {{planeState: PlaneState, ready?:()=>boolean, advance: (delta: number, input: import('../flight/input.js').KeyboardState) => void, reset: () => void, render: () => void}} options
  */
-export function createFlightAutomation({ planeState, advance, reset, render }) {
+export function createFlightAutomation({
+    planeState,
+    advance,
+    reset,
+    render,
+    ready
+}) {
     let active = true;
     let ticks = 0;
     let running = false;
@@ -188,6 +194,9 @@ export function createFlightAutomation({ planeState, advance, reset, render }) {
                 smokeOn
             };
             for (let i = 0; i < count && !planeState.isCrashed; i++) {
+                // Instant steps may outrun asynchronous scenery reads. Do not
+                // report simulated time, consume input or advance without contact.
+                if (ready && !ready()) break;
                 input.bombPresses = bombPresses > 0 ? 1 : 0;
                 if (bombPresses > 0) bombPresses--;
                 planeState.thrust = controls.throttle;
@@ -196,6 +205,30 @@ export function createFlightAutomation({ planeState, advance, reset, render }) {
             }
             render();
             return getState();
+        },
+        /**
+         * Fast-forward even when a step crosses an unloaded contact page.
+         * Yield only at a coverage boundary and retry just the missing ticks.
+         * @param {{seconds:number}} options
+         * @returns {Promise<ReturnType<typeof getState>>}
+         */
+        async stepAsync({ seconds }) {
+            const end = ticks + Math.round(seconds * 60);
+            const start = performance.now();
+            let state = this.step({ seconds });
+            while (active && !planeState.isCrashed && ticks < end) {
+                if (performance.now() - start > 20000)
+                    throw Error('Timed out waiting for flight coverage');
+                running = true;
+                try {
+                    await new Promise((resolve) => setTimeout(resolve, 16));
+                } finally {
+                    running = false;
+                }
+                if (!active) break;
+                state = this.step({ seconds: (end - ticks) / 60 });
+            }
+            return state;
         },
         /**
          * Animate a bounded flight in wall-clock time using the same 60 Hz physics.
@@ -403,7 +436,7 @@ export async function registerFlightTools(api) {
         {
             name: 'step_flight',
             description:
-                'Advance existing flight physics at 60 Hz for 1/60..10 seconds, rounded to the nearest tick. Stops on crash; returns telemetry. No real-time waiting.',
+                'Advance existing flight physics at 60 Hz for 1/60..10 seconds, rounded to the nearest tick. Waits for collision coverage if needed. Stops on crash and returns telemetry.',
             inputSchema: {
                 type: 'object',
                 additionalProperties: false,
@@ -412,7 +445,8 @@ export async function registerFlightTools(api) {
                 },
                 required: ['seconds']
             },
-            execute: (/** @type {{seconds: number}} */ input) => api.step(input)
+            execute: (/** @type {{seconds: number}} */ input) =>
+                api.stepAsync(input)
         },
         {
             name: 'fly_flight',

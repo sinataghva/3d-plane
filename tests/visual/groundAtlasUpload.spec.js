@@ -103,13 +103,28 @@ async function checkPhotoAnchor(page, mission) {
     await expect
         .poll(async () =>
             page.evaluate(
-                () =>
-                    JSON.parse(
+                (legacy) => {
+                    const stats = JSON.parse(
                         document.documentElement.dataset.sceneryStats || '{}'
-                    ).groundCloseResolution
+                    );
+                    const gpu =
+                        document.querySelector('canvas[data-backend]')?.dataset
+                            .backend === 'webgpu';
+                    if (gpu && stats.groundMetric) {
+                        return (
+                            stats.groundMetersPerPixel.join(',') === '9,3,1' &&
+                            Math.abs(
+                                stats.groundTextureResolution * 3 -
+                                    stats.groundCloseResolution
+                            ) <= 2
+                        );
+                    }
+                    return !gpu && stats.groundCloseResolution === legacy;
+                },
+                mission === 'tehran' ? 32768 : 16384
             )
         )
-        .toBe(mission === 'tehran' ? 32768 : 16384);
+        .toBe(true);
     await page.locator('#photo-exit').click();
     await expect
         .poll(() =>

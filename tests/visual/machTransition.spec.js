@@ -44,12 +44,12 @@ test('Mirage takeoff accelerates across Mach 1 exactly once', async ({
     await page.goto('/3d-plane/?mission=luxeuil&automation=1');
     await page.waitForFunction(() => Boolean(window.planeAutomation));
     await page.keyboard.press('Shift');
-    const flight = await page.evaluate(() => {
+    const flight = await page.evaluate(async () => {
         const a = window.planeAutomation;
         a.setControls({ throttle: 1, boost: true });
-        a.step({ seconds: 10 });
+        await a.stepAsync({ seconds: 10 });
         a.setControls({ pitch: 0.18 });
-        a.step({ seconds: 3 });
+        await a.stepAsync({ seconds: 3 });
         a.setControls({ gearDown: false });
         let crossed = false;
         for (let i = 0; i < 650; i++) {
@@ -58,14 +58,14 @@ test('Mirage takeoff accelerates across Mach 1 exactly once', async ({
             a.setControls({
                 pitch: Math.max(-0.2, Math.min(0.3, (0.1 - s.pitchAngle) * 4))
             });
-            a.step({ seconds: 0.1 });
+            await a.stepAsync({ seconds: 0.1 });
             if (a.getState().plane.speed * 60 >= 343) {
                 crossed = true;
                 break;
             }
         }
         // Allow the newly triggered shell to fade in, without advancing out of it.
-        if (crossed) a.step({ seconds: 0.2 });
+        if (crossed) await a.stepAsync({ seconds: 0.2 });
         return { crossed, state: a.getState() };
     });
     expect(flight.crossed).toBe(true);
@@ -78,7 +78,7 @@ test('Mirage takeoff accelerates across Mach 1 exactly once', async ({
     await page.screenshot({
         path: info.outputPath('mach-crossing-flight.png')
     });
-    await page.evaluate(() => window.planeAutomation.step({ seconds: 3 }));
+    await page.evaluate(() => window.planeAutomation.stepAsync({ seconds: 3 }));
     await page.waitForTimeout(1200);
     expect(
         await page.evaluate(
@@ -87,8 +87,8 @@ test('Mirage takeoff accelerates across Mach 1 exactly once', async ({
                     .machTransitions
         )
     ).toBe(1);
-    const fast = await page.evaluate(() => {
-        window.planeAutomation.step({ seconds: 10 });
+    const fast = await page.evaluate(async () => {
+        await window.planeAutomation.stepAsync({ seconds: 10 });
         return window.planeAutomation.getState().plane;
     });
     expect(fast.speed * 60).toBeGreaterThan(390);
@@ -122,8 +122,10 @@ test('sonic boom creates a bounded audible voice and respects pause, mute and re
             }
             return connect.apply(this, args);
         };
-        const { createFlightAudio } = await import('/3d-plane/src/audio/audio.js');
-        const { createPlaneState } = await import('/3d-plane/src/flight/physics.js');
+        const { createFlightAudio } =
+            await import('/3d-plane/src/audio/audio.js');
+        const { createPlaneState } =
+            await import('/3d-plane/src/flight/physics.js');
         window.sound = createFlightAudio();
         window.sound.mount();
         window.state = {

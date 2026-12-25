@@ -8,7 +8,12 @@ import {
 import { getGeography } from '../scenery/geography.js';
 import { drawOverview } from './geographicMap.js';
 import { formatHeading } from '../ui/hud.js';
-import { createDetailMap, detailLevel, detailRegion } from './detailMap.js';
+import {
+    createDetailMap,
+    detailLevel,
+    detailRegion,
+    CLOSE_DETAIL_WIDTH
+} from './detailMap.js';
 
 const WORLD_WIDTH = 4200;
 const WORLD_LENGTH = 5200;
@@ -88,7 +93,12 @@ export function createWorldMap(planeState) {
         depth: WORLD_LENGTH
     };
     const region = geography && detailRegion(geography);
-    const viewport = createMapViewport(800, 600, bounds, region?.maxZoom ?? 4);
+    const metricWidth = geography?.data.city?.index?.mapWidth;
+    const mapScale = Math.max(1, (metricWidth ?? 0) / CLOSE_DETAIL_WIDTH);
+    const maxZoom = metricWidth
+        ? Math.max(4, metricWidth / 1024)
+        : (region?.maxZoom ?? 4);
+    const viewport = createMapViewport(800, 600, bounds, maxZoom);
     /** @type {ReturnType<typeof createDetailMap>|undefined} */
     let detail;
     let detailFrame = 0;
@@ -119,9 +129,17 @@ export function createWorldMap(planeState) {
         draw();
     }
     zoomIn.onclick = () =>
-        zoom((viewport.view.zoom + 0.2) / viewport.view.zoom);
+        zoom(
+            (viewport.view.zoom +
+                Math.min(mapScale, viewport.view.zoom) * 0.2) /
+                viewport.view.zoom
+        );
     zoomOut.onclick = () =>
-        zoom((viewport.view.zoom - 0.2) / viewport.view.zoom);
+        zoom(
+            (viewport.view.zoom -
+                Math.min(mapScale, viewport.view.zoom) * 0.2) /
+                viewport.view.zoom
+        );
     navigation.querySelector('#map-fit')?.addEventListener('click', () => {
         viewport.reset();
         draw();
@@ -405,7 +423,10 @@ export function createWorldMap(planeState) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const world = getGeography();
         if (world) {
-            const level = region ? detailLevel(viewport.view.zoom) : 0;
+            const level =
+                region || metricWidth
+                    ? detailLevel(viewport.view.zoom / mapScale)
+                    : 0;
             const detailed = level > 0;
             if (detailed && !detail) detail = createDetailMap(world, 'rich');
             if (!detailed && detail) detail.release();

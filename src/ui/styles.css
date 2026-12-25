@@ -2171,3 +2171,18 @@ body:has(.has-phantom-panel) .hud-panel {
 #cockpit-overlay[data-interior] > * {
     display: none;
 }
+
+.coverage-status {
+    position: fixed;
+    top: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 12;
+    width: max-content;
+    max-width: 90vw;
+    padding: 0.6em 1em;
+    border-radius: 0.5em;
+    color: white;
+    background: rgb(7 24 37 / 90%);
+    pointer-events: none;
+}

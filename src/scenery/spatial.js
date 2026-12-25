@@ -1,3 +1,4 @@
+import { referenceFrame } from './referenceFrame.js';
 // Local metres. East is +X and south is +Z. Always floor signed cell
 // coordinates so the compiler and both sides of the origin agree.
 export const PACK = 2000,
@@ -21,11 +22,9 @@ export function districtIndex(
 /** @param {{bounds:number[],origin:number[]}} data @param {number} size */
 export function sceneryGrid(data, size) {
     const [south, west, north, east] = data.bounds;
-    const mx = 111320 * Math.cos((data.origin[0] * Math.PI) / 180);
-    const minX = (west - data.origin[1]) * mx,
-        maxX = (east - data.origin[1]) * mx,
-        minZ = (data.origin[0] - north) * 111320,
-        maxZ = (data.origin[0] - south) * 111320;
+    const frame = referenceFrame(data.origin);
+    const { x: minX, z: minZ } = frame.local(north, west);
+    const { x: maxX, z: maxZ } = frame.local(south, east);
     return {
         minX,
         maxX,

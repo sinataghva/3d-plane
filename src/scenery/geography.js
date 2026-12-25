@@ -1,3 +1,5 @@
+import { elevationAt } from './heightPages.js';
+import { referenceFrame } from './referenceFrame.js';
 import { COLLISION, sceneryGrid } from './spatial.js';
 import { sportsLayout } from './sports.js';
 import { regionalCrossings } from './regionalCrossings.js';
@@ -34,7 +36,7 @@ import {
 } from './tehranLandmarks.js';
 /** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofTint?:number,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
 /** @typedef {{crossings?:import('./bridgeApproaches.js').Crossing[],tunnelIds?:string[],supplementalStreets?:string,sports?:import('./sports.js').Venue[],city?:import('./cityStream.js').CityStream,buildingStream?:import('./cityStream.js').CityStream,airfield?:string,airfieldLabel?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
-/** @typedef {{size:number,values:number[]}} ElevationData */
+/** @typedef {import('./heightPages.js').Elevation} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
 let active = null;
@@ -75,6 +77,62 @@ export function segmentDistance(x, z, a, b) {
         : 0;
     return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
 }
+/** @param {GeoData} data @param {GeoFeature[]} runways
+ * @param {{icao:string,runwayRef?:string,reverse?:boolean}} [departure] */
+function departureStrip(data, runways, departure) {
+    const airport = departure
+        ? data.features.find(
+              (f) => f.icao === departure.icao && f.kind === 'airfield'
+          )
+        : undefined;
+    const candidates = departure
+        ? runways.filter(
+              (f) =>
+                  (!departure.runwayRef || f.ref === departure.runwayRef) &&
+                  airport &&
+                  f.points.some((p) => inFeature(p[0], p[1], airport))
+          )
+        : runways;
+    if (!candidates.length)
+        throw new Error(`Missing departure runway: ${departure?.runwayRef}`);
+    const runway = candidates.reduce((a, b) => {
+        const length = (/** @type {GeoFeature} */ f) =>
+            Math.hypot(
+                f.points[f.points.length - 1][0] - f.points[0][0],
+                f.points[f.points.length - 1][1] - f.points[0][1]
+            );
+        return length(a) > length(b) ? a : b;
+    });
+    const ends = [
+        runway.points[0],
+        runway.points[runway.points.length - 1]
+    ].sort((a, b) => a[0] - b[0]);
+    if (departure?.reverse) ends.reverse();
+    const a = ends[0],
+        b = ends[1],
+        length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+    return { airport, runway, a, b, length };
+}
+
+/** @param {Geography} world @param {import('../regions.js').Region} local */
+export function selectDeparture(world, local) {
+    const { a, b, length, runway } = departureStrip(
+        world.data,
+        world.runways,
+        local.departure ?? { icao: local.icao }
+    );
+    const x = a[0] + ((b[0] - a[0]) * 60) / length,
+        z = a[1] + ((b[1] - a[1]) * 60) / length;
+    world.runway = runway;
+    Object.assign(world.spawn, {
+        x,
+        z,
+        y: world.height(x, z) + 0.5,
+        yaw: Math.atan2(a[1] - b[1], b[0] - a[0])
+    });
+}
+
 /** @param {GeoData} data @param {ElevationData} dem
  * @param {{icao:string,runwayRef:string,reverse?:boolean}} [departure] */
 export function createGeography(data, dem, departure) {
@@ -114,45 +172,20 @@ export function createGeography(data, dem, departure) {
             b = v - j,
             k = j * dem.size + i;
         return (
-            (dem.values[k] * (1 - a) + dem.values[k + 1] * a) * (1 - b) +
-            (dem.values[k + dem.size] * (1 - a) +
-                dem.values[k + dem.size + 1] * a) *
+            (elevationAt(dem, k) * (1 - a) + elevationAt(dem, k + 1) * a) *
+                (1 - b) +
+            (elevationAt(dem, k + dem.size) * (1 - a) +
+                elevationAt(dem, k + dem.size + 1) * a) *
                 b
         );
     };
     const runways = data.features.filter((f) => f.kind === 'runway' && f.line);
     if (!runways.length) throw new Error('World data has no mapped runway');
-    const airport = departure
-        ? data.features.find(
-              (f) => f.icao === departure.icao && f.kind === 'airfield'
-          )
-        : undefined;
-    const candidates = departure
-        ? runways.filter(
-              (f) =>
-                  f.ref === departure.runwayRef &&
-                  airport &&
-                  f.points.some((p) => inFeature(p[0], p[1], airport))
-          )
-        : runways;
-    if (!candidates.length)
-        throw new Error(`Missing departure runway: ${departure?.runwayRef}`);
-    const runway = candidates.reduce((a, b) => {
-        const length = (/** @type {GeoFeature} */ f) =>
-            Math.hypot(
-                f.points[f.points.length - 1][0] - f.points[0][0],
-                f.points[f.points.length - 1][1] - f.points[0][1]
-            );
-        return length(a) > length(b) ? a : b;
-    });
-    const ends = [
-        runway.points[0],
-        runway.points[runway.points.length - 1]
-    ].sort((a, b) => a[0] - b[0]);
-    if (departure?.reverse) ends.reverse();
-    const a = ends[0],
-        b = ends[1],
-        length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const { airport, runway, a, b, length } = departureStrip(
+        data,
+        runways,
+        departure
+    );
     const baseElevation = sample((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     // Other Tehran-region airports retain their own elevation instead of being
     // pulled to Mehrabad's altitude. French worlds retain their existing profile.
@@ -524,6 +557,14 @@ export function createGeography(data, dem, departure) {
             }
         }
         if (
+            (data.buildingStream ?? data.city)?.safety?.supplemental(
+                x,
+                z,
+                y - clearance
+            )
+        )
+            return 'building';
+        if (
             !parisSites.length &&
             (data.buildingStream ?? data.city)?.collision(x, z, y - clearance)
         )
@@ -555,10 +596,12 @@ export function createGeography(data, dem, departure) {
         parisSites,
         parisGates,
         baseElevation,
+        frame: referenceFrame(data.origin, baseElevation),
         /** Register collision geometry for the lifetime of the visible local batch.
          * @param {GeoFeature[]} features */
         addLocalBuildings(features) {
-            /** @type {[GeoFeature[],GeoFeature][]} */ const entries = [];
+            /** @type {[GeoFeature[],GeoFeature,string][]} */ const entries =
+                [];
             for (const f of features) {
                 const xs = f.points.map((p) => p[0]),
                     zs = f.points.map((p) => p[1]);
@@ -576,13 +619,15 @@ export function createGeography(data, dem, departure) {
                             list = cells.get(key) || [];
                         if (!cells.has(key)) cells.set(key, list);
                         list.push(f);
-                        entries.push([list, f]);
+                        entries.push([list, f, key]);
                     }
             }
             return () => {
-                for (const [list, f] of entries) {
+                for (const [list, f, key] of entries) {
                     const i = list.indexOf(f);
                     if (i >= 0) list.splice(i, 1);
+                    if (!list.length && cells.get(key) === list)
+                        cells.delete(key);
                 }
             };
         },
