@@ -1,9 +1,5 @@
 import { elevationAt } from '../scenery/heightPages.js';
-import {
-    DRY_ROAD_PAINT,
-    roadWidth,
-    roadPaint
-} from '../scenery/roadSurface.js';
+import { roadWidth, roadPaint } from '../scenery/roadSurface.js';
 import { parcelColor } from '../scenery/regionalLife.js';
 import {
     TEHRAN_SOIL,
@@ -12,7 +8,8 @@ import {
 } from './tehranGroundStyle.js';
 import {
     isSurfaceFeature,
-    pavedAirfieldSurface,
+    runwayStripe,
+    airfieldMaterial,
     pavedAirfieldDefault
 } from '../scenery/surfaceFeatures.js';
 import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
@@ -29,6 +26,15 @@ export const LAND_COLORS = {
     taxiway: '#a2ac79',
     building: '#ddd1b5'
 };
+/** @param {import('../scenery/geography.js').GeoFeature} f
+ * @param {boolean} paved @param {boolean} dry */
+export function airfieldPaint(f, paved, dry) {
+    const material = airfieldMaterial(f, paved, dry);
+    if (material === 'asphalt') return '#647078';
+    if (material === 'soil') return LAND_COLORS.dry;
+    if (f.kind === 'runway') return '#bfd098';
+    return f.kind === 'taxiway' ? LAND_COLORS.taxiway : LAND_COLORS.airfield;
+}
 // Reuse the same parcel colour at every terrain resolution. Keep navigation
 // map strokes separate so the map remains legible at small scales.
 const fields = [
@@ -66,13 +72,14 @@ export function createGeographicCanvas(
     if (!ctx) throw new Error('Map drawing unavailable');
     const sx = canvas.width / world.width,
         sy = canvas.height / world.depth;
-    const frenchGround =
-        !map && !world.data.fabric && world.data.landscape !== 'arid';
+    const dry = world.data.landscape === 'arid';
+    const paved = pavedAirfieldDefault(world.data);
+    const frenchGround = !map && !world.data.fabric && !dry;
     const tehranGround = !map && world.data.airfield?.includes('OIII');
     ctx.fillStyle = tehranGround
         ? TEHRAN_SOIL
-        : world.data.landscape === 'arid'
-          ? '#b6a482'
+        : dry
+          ? LAND_COLORS.dry
           : TEMPERATE_SOIL;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     /** @param {number[][]} points */
@@ -131,32 +138,15 @@ export function createGeographicCanvas(
                     (kind === 'road' ? roadWidth(f) : f.width || 4) * sx
                 );
                 ctx.strokeStyle =
-                    kind === 'runway'
-                        ? pavedAirfieldSurface(
-                              f,
-                              pavedAirfieldDefault(world.data)
-                          )
-                            ? '#647078'
-                            : '#bfd098'
+                    kind === 'runway' || kind === 'taxiway'
+                        ? airfieldPaint(f, paved, dry)
                         : kind === 'waterway'
-                          ? '#4b8d9b'
-                          : kind === 'taxiway'
-                            ? pavedAirfieldDefault(world.data) &&
-                              pavedAirfieldSurface(
-                                  f,
-                                  pavedAirfieldDefault(world.data)
-                              )
-                                ? '#647078'
-                                : '#a2ac79'
-                            : kind === 'rail'
-                              ? '#756e63'
-                              : kind === 'road' &&
-                                  !map &&
-                                  world.data.airfield?.includes('OIII')
-                                ? DRY_ROAD_PAINT
-                                : '#c3baa4';
-                if (frenchGround && kind === 'road')
-                    ctx.strokeStyle = frenchRoadColor(f);
+                          ? LAND_COLORS.water
+                          : kind === 'rail'
+                            ? '#756e63'
+                            : '#c3baa4';
+                if (kind === 'road' && (frenchGround || (dry && !map)))
+                    ctx.strokeStyle = roadPaint(f, dry);
                 if (frenchGround && kind === 'road' && (f.width || 0) >= 4) {
                     ctx.save();
                     ctx.lineWidth += 1.8 * sx;
@@ -181,7 +171,7 @@ export function createGeographicCanvas(
                     );
                     ctx.restore();
                 }
-                if (kind === 'runway' && f.aeroway !== 'helipad') {
+                if (runwayStripe(f, sx, map, paved)) {
                     ctx.strokeStyle = '#f4f3d5';
                     ctx.lineWidth = Math.max(0.8, sx * 1.5);
                     ctx.setLineDash([15 * sx, 15 * sx]);
@@ -194,12 +184,18 @@ export function createGeographicCanvas(
                     LAND_COLORS[
                         /** @type {keyof typeof LAND_COLORS} */ (kind)
                     ] || '#879469';
+                if (
+                    kind === 'airfield' ||
+                    kind === 'runway' ||
+                    kind === 'taxiway'
+                )
+                    ctx.fillStyle = airfieldPaint(f, paved, dry);
                 if (tehranGround)
                     ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
                 if (frenchGround && kind === 'field')
                     ctx.fillStyle = fieldColor(f.id);
                 if (f.palace) ctx.fillStyle = '#edc979';
-                ctx.fillStyle = parcelColor(f, !!tehranGround, ctx.fillStyle);
+                ctx.fillStyle = parcelColor(f, dry, ctx.fillStyle);
                 ctx.fill('evenodd');
             }
         }

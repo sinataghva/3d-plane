@@ -4,10 +4,10 @@ import { waterCharacter } from '../effects/waterEffects.js';
 import {
     isSurfaceFeature,
     bridgeProfile,
-    pavedAirfieldSurface,
+    airfieldMaterial,
     pavedAirfieldDefault
 } from './surfaceFeatures.js';
-/** @typedef {{points:number[][],kind:'road'|'ballast'|'rail'|'water'|'bank'|'asphalt'|'grass',origin?:number[],direction?:number[],offset?:number,bridge?:number[],waterCharacter?:number}} SurfacePatch */
+/** @typedef {{points:number[][],kind:'road'|'ballast'|'rail'|'water'|'bank'|'asphalt'|'soil'|'grass',origin?:number[],direction?:number[],offset?:number,bridge?:number[],waterCharacter?:number}} SurfacePatch */
 /** Clip a convex polygon to a rectangle, retaining triangle/quad winding.
  * @param {number[][]} polygon @param {number} minX @param {number} minZ @param {number} maxX @param {number} maxZ */
 export function clipRectangle(polygon, minX, minZ, maxX, maxZ) {
@@ -233,12 +233,11 @@ export function indexScenerySurfaces(world, tileSize, emit) {
                             kind:
                                 f.kind === 'water'
                                     ? 'water'
-                                    : pavedAirfieldSurface(
-                                            f,
-                                            pavedAirfieldDefault(world.data)
-                                        )
-                                      ? 'asphalt'
-                                      : 'grass',
+                                    : airfieldMaterial(
+                                          f,
+                                          pavedAirfieldDefault(world.data),
+                                          world.data.landscape === 'arid'
+                                      ),
                             offset: f.kind === 'water' ? 0.035 : 0.04,
                             waterCharacter:
                                 f.kind === 'water'

@@ -1,0 +1,14 @@
+{
+    "schema": 1,
+    "id": "sample-local",
+    "airport": "Saint-Cyr",
+    "icao": "LFPZ",
+    "bounds": [48.775, 2.015, 48.845, 2.155],
+    "landscape": "temperate",
+    "spacingM": 90,
+    "zoom": 12,
+    "tileCache": "../../../../data/saint-cyr/cache",
+    "osm": { "manifest": "../../../../data/saint-cyr/cache/manifest.json" },
+    "airfieldId": "w479144412-0",
+    "departure": "longest"
+}

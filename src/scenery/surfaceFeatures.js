@@ -1,16 +1,58 @@
 /** @param {{airfield?:string}} data */
 export function pavedAirfieldDefault(data) {
-    return /LFSX|OIII|LFPB/.test(data.airfield || '');
+    return /\b(LFSX|OIII|LFPB)\b/.test(data.airfield || '');
 }
 
-/** Preserve explicit surface tags; use mission defaults only when unmapped.
- * @param {import('./geography.js').GeoFeature} f @param {boolean} defaultPaved */
+// Never let an overview's minimum pixel width turn into a broad band on
+// distant ground. At subpixel width the 3D paint takes over on approach.
+/** @param {import('./geography.js').GeoFeature} f
+ * @param {number} scale @param {boolean} map @param {boolean} defaultPaved */
+export const runwayStripe = (f, scale, map, defaultPaved) =>
+    f.kind === 'runway' &&
+    f.aeroway !== 'helipad' &&
+    (map || (scale * 1.5 >= 0.5 && pavedAirfieldSurface(f, defaultPaved)));
+
+/** Match whole OSM values, including composite and qualified surfaces such as
+ * asfalt;beton and concrete:plates. "unpaved" must never match "paved".
+ * @param {string|undefined} surface */
+export function surfaceTag(surface) {
+    if (!surface) return;
+    for (const value of surface.toLowerCase().split(';')) {
+        const tag = value.trim().split(':')[0];
+        if (
+            /^(asphalt|asfalt|beton|concrete|paved|paving_stones|sett|cobblestone)$/.test(
+                tag
+            )
+        )
+            return 'asphalt';
+        if (/^(grass|turf|grass_paver|artificial_turf)$/.test(tag))
+            return 'grass';
+        if (
+            /^(unpaved|compacted|fine_gravel|gravel|sand|dirt|earth|ground|mud|rock|clay)$/.test(
+                tag
+            )
+        )
+            return 'soil';
+    }
+}
+
+/** A mapped apron defaults to pavement. An unknown strip inherits local
+ * cover, then the landscape. The airfield boundary alone implies no paving.
+ * @param {import('./geography.js').GeoFeature} f
+ * @param {boolean} defaultPaved @param {boolean} dry */
+export function airfieldMaterial(f, defaultPaved, dry) {
+    const tag = surfaceTag(f.surface);
+    if (tag) return tag;
+    if (f.landUse === 'grass' || f.landUse === 'meadow') return 'grass';
+    if (f.landUse === 'bare_rock' || f.landUse === 'sand') return 'soil';
+    if (f.aeroway === 'apron' || (f.kind !== 'airfield' && defaultPaved))
+        return 'asphalt';
+    return dry ? 'soil' : 'grass';
+}
+
+/** @param {import('./geography.js').GeoFeature} f @param {boolean} defaultPaved */
 export function pavedAirfieldSurface(f, defaultPaved) {
-    if (f.surface)
-        return /asphalt|asfalt|beton|concrete|paved|paving_stones/.test(
-            f.surface
-        );
-    return defaultPaved || f.aeroway === 'apron';
+    return airfieldMaterial(f, defaultPaved, false) === 'asphalt';
 }
 
 /** @param {import('./geography.js').GeoFeature} feature */

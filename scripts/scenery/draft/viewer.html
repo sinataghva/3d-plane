@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Open Skies · Region preview</title>
+    <style>
+        body {
+            margin: 0;
+            background: #0f2028;
+            color: #f4faf3;
+            font: 14px system-ui;
+        }
+        main {
+            position: fixed;
+            inset: 0;
+            display: grid;
+            place-items: center;
+        }
+        canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        header,
+        footer {
+            position: fixed;
+            left: 3%;
+            padding: 10px 16px;
+            background: #081a24e0;
+            border-radius: 12px;
+        }
+        header {
+            top: 3%;
+            max-width: 87%;
+        }
+        footer {
+            bottom: 4%;
+            width: min(680px, 85vw);
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        button,
+        select {
+            color: inherit;
+            font: inherit;
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid #67828c;
+            background: #132f3d;
+            cursor: pointer;
+        }
+        input {
+            flex: auto;
+            accent-color: #87edcf;
+            cursor: pointer;
+        }
+        small {
+            flex-basis: 100%;
+            overflow-wrap: anywhere;
+            color: #b6cfd1;
+        }
+        [hidden] {
+            display: none;
+        }
+    </style>
+    <main></main>
+    <header role="status">Opening the local draft…</header>
+    <footer hidden>
+        <button>Play</button>
+        <input
+            aria-label="Camera path"
+            type="range"
+            min="0"
+            max="1"
+            step="0.001"
+            value="0"
+        />
+        <select aria-label="Lighting">
+            <option value="day">Day</option>
+            <option value="sunset">Sunset</option>
+            <option value="overcast">Overcast</option>
+        </select>
+        <output></output>
+        <small></small>
+    </footer>
+    <script type="module" src="./viewer.js"></script>
+</html>

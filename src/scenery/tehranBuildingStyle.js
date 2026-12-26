@@ -3,10 +3,17 @@ import styles from '../../data/tehran/building-style.json';
 /** Cached tags apply only to existing footprints; untagged colours are stylistic.
  * @param {import('./geography.js').GeoFeature} feature */
 export function tehranBuildingStyle(feature) {
-    const tags =
-        /** @type {Record<string, Record<string,string>>} */ (styles)[
-            feature.id.split('-')[0]
-        ] || {};
+    return dryBuildingStyle(feature, true);
+}
+
+/** Shared dry-region finishes. Keep surveyed overrides scoped to their source.
+ * @param {import('./geography.js').GeoFeature} feature @param {boolean} tehran */
+export function dryBuildingStyle(feature, tehran) {
+    const tags = !tehran
+        ? {}
+        : /** @type {Record<string, Record<string,string>>} */ (styles)[
+              feature.id.split('-')[0]
+          ] || {};
     let seed = 2166136261;
     for (const c of feature.id)
         seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);

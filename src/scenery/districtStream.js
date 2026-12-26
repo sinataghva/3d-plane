@@ -26,6 +26,7 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
     addRegionDistanceFade(proxy, true);
 
     const dry = world.data?.landscape === 'arid';
+    const tehran = !!world.data?.airfield?.includes('OIII');
     const layer = edgeLayer(
         root,
         meshes,
@@ -58,7 +59,15 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
         while (job.i < list.length) {
             const f = unpackBuilding(list[job.i++]),
                 { x, z, area } = footprint(f),
-                style = districtStyle(f, x, z, area, dry, !!world.versailles);
+                style = districtStyle(
+                    f,
+                    x,
+                    z,
+                    area,
+                    dry,
+                    !!world.versailles,
+                    tehran
+                );
             const base = buildingBase(f, world),
                 height = f.height || 8,
                 top = base + height;

@@ -179,7 +179,8 @@ export function* skylinePages(
                         cz,
                         area,
                         world.data.landscape === 'arid',
-                        !!world.versailles
+                        !!world.versailles,
+                        !!world.data.airfield?.includes('OIII')
                     );
                     tints.push(
                         rgb565(color.setHex(style.roof), style.district),

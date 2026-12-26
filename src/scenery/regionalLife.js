@@ -12,17 +12,31 @@ const busPlatforms = new Set(platformSources);
 export function prepareRegion(data, life) {
     const buried = new Set(life.buried),
         fixed = new Set(life.fixed);
-    const arid = data.airfield?.includes('OIII'),
+    const tehran = data.airfield?.includes('OIII'),
         rural = data.airfield?.includes('LFSX');
     data.features = data.features.filter(
         (f) =>
             !buried.has(f.id) &&
             !(
-                arid &&
+                tehran &&
                 f.kind === 'building' &&
                 busPlatforms.has(f.id.split('-')[0])
             )
     );
+    // Imported maps use nearby footprints as evidence, never a particular
+    // corner of the local coordinate frame. Bucket before streaming splits.
+    const generic = !tehran && !!data.landscape;
+    /** @type {Map<string,number>} */
+    const density = new Map();
+    const cell = (/** @type {number} */ x, /** @type {number} */ z) =>
+        Math.floor(x / 200) + ',' + Math.floor(z / 200);
+    if (generic)
+        for (const f of data.features)
+            if (f.kind === 'building' && f.points.length && !f.aeroway) {
+                const [x, z] = f.points[0];
+                const key = cell(x, z);
+                density.set(key, (density.get(key) || 0) + 1);
+            }
     for (const f of data.features) {
         const key = f.id.split('-')[0];
         if (life.land[key]) f.landUse = life.land[key];
@@ -30,6 +44,8 @@ export function prepareRegion(data, life) {
         if (life.uses[key]) f.buildingType = life.uses[key];
         if (
             f.height !== 8 ||
+            f.heightEstimated === false ||
+            f.levels ||
             f.aeroway ||
             f.palace ||
             fixed.has(key) ||
@@ -38,7 +54,7 @@ export function prepareRegion(data, life) {
         )
             continue;
         const type =
-            (arid ? tehranBuildingStyle(f).type : f.buildingType) || 'yes';
+            (tehran ? tehranBuildingStyle(f).type : f.buildingType) || 'yes';
         const [x, z] = f.points[0];
         const area =
             Math.abs(
@@ -50,7 +66,12 @@ export function prepareRegion(data, life) {
                         0
                     )
             ) / 2;
-        const seed = (Math.imul(parseInt(key.slice(1)), 2654435761) >>> 8) % 97;
+        const seed = generic
+            ? ((Math.imul(Math.round(x), 73856093) ^
+                  Math.imul(Math.round(z), 19349663)) >>>
+                  0) %
+              97
+            : (Math.imul(parseInt(key.slice(1)), 2654435761) >>> 8) % 97;
         if (/^(shed|garage|garages|hut|carport)$/.test(type))
             f.height = 3.2 + (seed % 3) * 0.35;
         else if (/^(farm_auxiliary|barn|warehouse|industrial)$/.test(type))
@@ -60,7 +81,11 @@ export function prepareRegion(data, life) {
                 type
             )
         ) {
-            const urban = arid ? z < 2000 : !rural && x > 2540 && z < 2100;
+            const urban = generic
+                ? (density.get(cell(x, z)) ?? 0) >= 24
+                : tehran
+                  ? z < 2000
+                  : !rural && x > 2540 && z < 2100;
             const flats =
                 type === 'apartments' ||
                 (urban && area > 160 && !/house|detached|villa/.test(type));
@@ -68,7 +93,7 @@ export function prepareRegion(data, life) {
                 area < 36
                     ? 3.5
                     : flats
-                      ? 10 + 3 * (seed % (arid ? 5 : 3))
+                      ? 10 + 3 * (seed % (tehran ? 5 : 3))
                       : area < 90
                         ? 5 + (seed % 3)
                         : 7 + (seed % 4);

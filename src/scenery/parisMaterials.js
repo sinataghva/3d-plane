@@ -171,7 +171,7 @@ export function addParisBuildingDetail(material) {
 // Both ground atlases have already blended at color_fragment. Use metres
 // rather than tile UVs, keeping the variation fixed as the atlas scrolls.
 /** @param {import('three').MeshLambertMaterial} material
- * @param {'paris'|'luxeuil'|'saint-cyr'|'tehran'} region */
+ * @param {'paris'|'luxeuil'|'saint-cyr'|'tehran'|'generic'} region */
 export function addGroundFinish(material, region) {
     material.userData.ground = true;
     if (region === 'tehran') material.userData.ridgeLight = { value: 1 };

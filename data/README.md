@@ -8,6 +8,12 @@ in the production build. Players load these bundled files from the game's own
 website. This is not a guarantee of browser caching or offline play: the app
 does not include an offline cache.
 
+## Preparing a new region
+
+Start with the [isolated region importer](../scripts/scenery/draft/README.md).
+It can build and inspect a geographic draft from cached sources without adding a flight.
+Only put a region definition in this directory when it is intended to ship.
+
 ## Regional data
 
 | Region | Cached map source | Reproduction |

@@ -1,3 +1,4 @@
+import { surfaceTag } from './surfaceFeatures.js';
 // Paint, near ribbons and lanes must agree even when the source omits width.
 export const ROAD_BLEND_START = 0.69;
 // Ground images already contain the local lighting. Lambert road ribbons
@@ -7,8 +8,13 @@ export const LOCAL_ROAD_ALBEDO = 0x777872;
 export const CITY_ROAD_ALBEDO = 0x929798;
 /** @param {{width?:number}} f */
 export const roadWidth = (f) => f.width || 5;
-/** @param {{width?:number}} f */
-export const roadPaint = (f) => (roadWidth(f) >= 5 ? '#767773' : '#a69f8e');
+/** @param {{width?:number,surface?:string}} f @param {boolean} [dry] */
+export function roadPaint(f, dry = false) {
+    const material = surfaceTag(f.surface);
+    if (material === 'soil') return '#b6a482';
+    if (material === 'grass') return '#a2ac79';
+    return dry ? DRY_ROAD_PAINT : roadWidth(f) >= 5 ? '#767773' : '#a69f8e';
+}
 /** @param {import('./geography.js').GeoFeature} f
  * @param {import('./geography.js').Geography} world */
 export function roadKind(f, world) {
@@ -27,5 +33,6 @@ export function roadKind(f, world) {
             return;
         return 'path';
     }
-    return 'road';
+    const material = surfaceTag(f.surface);
+    return material === 'soil' || material === 'grass' ? material : 'road';
 }

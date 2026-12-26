@@ -28,7 +28,19 @@ import { bakeLand, bakeGrain } from './rural.mjs';
 import { readRegions, readGeography, validateLandmarks } from './regions.mjs';
 const version = process.argv[2];
 if (!/^[a-f0-9]{16}$/.test(version)) throw Error('Invalid scenery version');
-const path = 'node_modules/.cache/open-skies/' + version + '/';
+// The draft compiler never discovers a flight or populates the game's cache.
+const target = process.argv[3];
+const stage = process.argv[4];
+if (
+    stage !== undefined &&
+    (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(target) ||
+        !/^build-[a-z0-9_]+$/.test(stage))
+)
+    throw Error('Invalid draft');
+const draft = stage && 'note/region-drafts/' + target + '/' + stage + '/';
+const path = draft
+    ? draft + 'pack/'
+    : 'node_modules/.cache/open-skies/' + version + '/';
 if (
     existsSync(path + 'version') &&
     readFileSync(path + 'version', 'utf8') === version
@@ -39,8 +51,23 @@ const { module: api } = await runnerImport('./scripts/scenery/citySources.js', {
     configFile: false
 });
 globalThis.document = { createElement: () => createCanvas(1, 1) };
-const target = process.argv[3];
-if (target === '@shared') {
+if (draft) {
+    const { grid, icao, departure } = JSON.parse(
+        readFileSync(draft + 'input.json', 'utf8')
+    );
+    const region = {
+        id: target,
+        grid,
+        icao,
+        provider: 'local',
+        compact: true,
+        sources: { map: 'map.json', elevation: 'elevation.json' },
+        departure: { ...departure, icao },
+        landmarks: {},
+        landmarkBytes: {}
+    };
+    await generate(region, readGeography(region, draft));
+} else if (target === '@shared') {
     bakeGrain(path);
     await mobileAircraft(path);
 } else {

@@ -15,7 +15,7 @@ export { roadRibbon } from './groundRibbons.js';
 import { isStructuredBridge } from './roadStructures.js';
 import {
     distanceToLine,
-    pavedAirfieldSurface,
+    airfieldMaterial,
     pavedAirfieldDefault
 } from './surfaceFeatures.js';
 import {
@@ -41,7 +41,7 @@ export const GROUND_DETAIL_PRESETS = {
 export const TEHRAN_LOW_ROADS = { radius: 1100, tiles: 12, fine: false };
 const TILE = 500;
 const CACHE_LIMIT = 80;
-/** @typedef {'road'|'path'|'asphalt'|'grass'|'taxiPaint'|'paint'|'wear'|`number${string}`|'ballast'|'rail'|'water'|'bank'} SurfaceKind */
+/** @typedef {'road'|'path'|'asphalt'|'soil'|'grass'|'taxiPaint'|'paint'|'wear'|`number${string}`|'ballast'|'rail'|'water'|'bank'} SurfaceKind */
 /** @typedef {{ax:number,az:number,bx:number,bz:number,width:number,kind:SurfaceKind,bridge?:number[],corners?:number[][],wear?:number[]}} Strip */
 /** @typedef {{x:number,z:number,y:number,strips:Strip[],junctions?:{x:number,z:number,radius:number}[],ribbons?:import('./groundRibbons.js').RibbonTile[],patches?:import('./scenerySurfaces.js').SurfacePatch[],priority:number}} Tile */
 /** Interpolate the same triangles as the rendered terrain mesh. */
@@ -371,9 +371,11 @@ export function createGroundDetail(world) {
         const kind =
             f.kind === 'road'
                 ? roadKind(f, world)
-                : pavedAirfieldSurface(f, defaultPaved)
-                  ? 'asphalt'
-                  : 'grass';
+                : airfieldMaterial(
+                      f,
+                      defaultPaved,
+                      world.data.landscape === 'arid'
+                  );
         if (!kind) continue;
         const width = f.kind === 'road' ? roadWidth(f) : f.width || 20;
         const bridge = bridgeProfile(f, height);
@@ -531,7 +533,11 @@ export function createGroundDetail(world) {
             };
             index.set(key, tile);
         }
-        if (patch.kind === 'asphalt' || patch.kind === 'grass')
+        if (
+            patch.kind === 'asphalt' ||
+            patch.kind === 'grass' ||
+            patch.kind === 'soil'
+        )
             tile.priority = 0;
         (tile.patches ??= []).push(patch);
     };
@@ -853,13 +859,15 @@ export function createGroundDetail(world) {
                                     ? 0xf0edce
                                     : wear
                                       ? 0x16171b
-                                      : kind === 'grass'
-                                        ? 0x94ab70
-                                        : kind === 'road'
-                                          ? regional
-                                              ? LOCAL_ROAD_ALBEDO
-                                              : CITY_ROAD_ALBEDO
-                                          : 0x939ca3,
+                                      : kind === 'soil'
+                                        ? 0xb6a482
+                                        : kind === 'grass'
+                                          ? 0x94ab70
+                                          : kind === 'road'
+                                            ? regional
+                                                ? LOCAL_ROAD_ALBEDO
+                                                : CITY_ROAD_ALBEDO
+                                            : 0x939ca3,
                 roughness: kind === 'rail' ? 0.45 : 1,
                 metalness: kind === 'rail' ? 0.35 : 0,
                 transparent: true,

@@ -28,7 +28,7 @@ import { detailRegion } from '../map/detailMap.js';
 import { cutStadiumTerrain, cutTerrain } from './stadiumTerrain.js';
 import { STADIUM_BOUNDARIES } from './azadiStadium.js';
 import { buildingBase } from './buildingFoundation.js';
-import { tehranBuildingStyle } from './tehranBuildingStyle.js';
+import { dryBuildingStyle } from './tehranBuildingStyle.js';
 import { woodlandSchedule, vegetationClearance } from './vegetationLayout.js';
 import {
     CLOSE_BUILDING_RANGES,
@@ -251,11 +251,11 @@ export function createTerrain(
     const paris =
         !!world.data.centralSeine ||
         Boolean(world.data.airfield?.includes('LFPB'));
-    const closeBuildings =
-        world.data.landscape === 'arid' || isMehrabad(world.data);
+    const mehrabad = isMehrabad(world.data);
+    const closeBuildings = world.data.landscape === 'arid' || mehrabad;
     const regional = !paris && !closeBuildings;
 
-    const militaryAprons = isMehrabad(world.data)
+    const militaryAprons = mehrabad
         ? world.data.features.filter((f) =>
               MEHRABAD_MILITARY_APRONS.includes(f.id)
           )
@@ -294,7 +294,7 @@ export function createTerrain(
             world.stadium && STADIUM_BOUNDARIES.includes(f.id);
         const style =
             !stadiumBoundary && closeBuildings && !f.palace
-                ? tehranBuildingStyle(f)
+                ? dryBuildingStyle(f, mehrabad)
                 : null;
         const lightSeed =
             stadiumBoundary ||
@@ -962,7 +962,7 @@ export function createTerrain(
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return seed / 4294967296;
     };
-    const tehranVegetation = isMehrabad(world.data);
+    const tehranVegetation = mehrabad;
     // Spend the hidden trunk caps on rounded crowns in the two woodland regions.
     const canopy = regional
         ? new THREE.SphereGeometry(0.4, 7, 4)
@@ -1032,9 +1032,12 @@ export function createTerrain(
         group.add(tree);
         trees.push(tree);
     }
-    if (!treeCells && (tehranVegetation || luxeuil)) {
+    if (!treeCells && (tehranVegetation || luxeuil || world.data.landscape)) {
         const cells = woodlandSchedule(world);
-        const clear = vegetationClearance(world.data.features, luxeuil);
+        const clear = vegetationClearance(
+            world.data.features,
+            !tehranVegetation
+        );
         // Spread each polygon's area-weighted candidate budget across all passes.
         // Stable phases give small polygons a chance before the global cap too.
         for (let pass = 0; pass < 900 && trees.length < 9000; pass++)

@@ -45,9 +45,15 @@ export function vegetationClearance(features, protectFootprints = false) {
     for (const f of features) {
         const protect =
             protectFootprints &&
-            ['building', 'taxiway', 'runway', 'water', 'waterway'].includes(
-                f.kind
-            ) &&
+            [
+                'building',
+                'taxiway',
+                'runway',
+                'road',
+                'airfield',
+                'water',
+                'waterway'
+            ].includes(f.kind) &&
             isSurfaceFeature(f);
         if (protect && !f.line) {
             const xs = f.points.map((p) => p[0]),
@@ -69,7 +75,7 @@ export function vegetationClearance(features, protectFootprints = false) {
                 !['road', 'rail', 'taxiway', 'runway'].includes(f.kind))
         )
             continue;
-        if (f.tunnel === 'yes') continue;
+        if (!isSurfaceFeature(f)) continue;
         const radius = (f.width || 6) / 2 + canopy;
         for (let i = 1; i < f.points.length; i++) {
             const a = f.points[i - 1],

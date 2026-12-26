@@ -1,4 +1,4 @@
-import { DRY_ROAD_PAINT, roadWidth } from '../scenery/roadSurface.js';
+import { roadPaint, roadWidth } from '../scenery/roadSurface.js';
 import { parcelColor } from '../scenery/regionalLife.js';
 import { parisCartography } from './parisCartography.js';
 import {
@@ -13,12 +13,9 @@ import {
     LAND_COLORS,
     TEMPERATE_SOIL,
     fieldColor,
-    frenchRoadColor
+    airfieldPaint
 } from './cartography.js';
-import {
-    isSurfaceFeature,
-    pavedAirfieldSurface
-} from '../scenery/surfaceFeatures.js';
+import { isSurfaceFeature, runwayStripe } from '../scenery/surfaceFeatures.js';
 import poiData from '../../data/tehran/map-pois.json';
 
 /** @typedef {import('../scenery/geography.js').GeoFeature} Feature */
@@ -87,13 +84,16 @@ const LUXEUIL = {
     balanced: [900, 1200],
     high: [1250, 1500]
 };
-export const TEMPERATE_PALETTE = LUXEUIL;
-/** @param {{data?:{airfield?:string}}} world */
+export const TEMPERATE_PALETTE = { ...LUXEUIL };
+const ARID_PALETTE = { ...TEMPERATE_PALETTE, soil: LAND_COLORS.dry };
+/** @param {{data?:{airfield?:string,landscape?:string}}} world */
 export function detailRegion(world) {
     const airport = world.data?.airfield;
     if (airport?.includes('LFPB')) return PARIS;
     if (airport?.includes('OIII')) return TEHRAN;
     if (airport?.includes('LFSX')) return LUXEUIL;
+    if (world.data?.landscape === 'arid') return ARID_PALETTE;
+    if (world.data?.landscape === 'temperate') return TEMPERATE_PALETTE;
     return undefined;
 }
 /** @param {number} zoom */
@@ -366,8 +366,21 @@ export function createDetailIndex(
 }
 
 /** Label-free surface painter. Ground style matches the existing terrain palette.
- * @param {CanvasRenderingContext2D} ctx @param {Feature} f @param {number} scale @param {number} minX @param {number} minZ @param {ReturnType<typeof detailRegion>} [ground] */
-export function paintFeature(ctx, f, scale, minX, minZ, ground) {
+ * @param {CanvasRenderingContext2D} ctx @param {Feature} f @param {number} scale @param {number} minX @param {number} minZ @param {ReturnType<typeof detailRegion>} [ground]
+ * @param {ReturnType<typeof detailRegion>} [palette] The navigation map shares material decisions but keeps its labels and road symbols. */
+export function paintFeature(
+    ctx,
+    f,
+    scale,
+    minX,
+    minZ,
+    ground,
+    palette = ground
+) {
+    const dry = palette === TEHRAN || palette === ARID_PALETTE;
+    const paved =
+        palette === TEHRAN || palette === LUXEUIL || palette === PARIS;
+    const strip = f.kind === 'runway' || f.kind === 'taxiway';
     if (ground && (f.kind === 'building' || !isSurfaceFeature(f))) return;
     ctx.beginPath();
     for (const ring of [f.points, ...f.holes]) {
@@ -414,11 +427,16 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
         ctx.fillStyle =
             LAND_COLORS[/** @type {keyof typeof LAND_COLORS} */ (f.kind)] ||
             '#899e67';
-        if (ground === LUXEUIL && f.kind === 'field')
+        if (strip || f.kind === 'airfield')
+            ctx.fillStyle = airfieldPaint(f, paved, dry);
+        if (
+            (ground === LUXEUIL || ground === TEMPERATE_PALETTE) &&
+            f.kind === 'field'
+        )
             ctx.fillStyle = fieldColor(f.id);
         if (ground === TEHRAN)
             ctx.fillStyle = tehranGroundColor(f, ctx.fillStyle);
-        ctx.fillStyle = parcelColor(f, ground === TEHRAN, ctx.fillStyle);
+        ctx.fillStyle = parcelColor(f, dry, ctx.fillStyle);
         ctx.fill('evenodd');
         return;
     }
@@ -433,41 +451,19 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
         f.kind === 'road' ? (major ? 1.25 : 0.55) : 0.7,
         (f.kind === 'road' ? roadWidth(f) : f.width || 4) * scale
     );
-    ctx.strokeStyle =
-        f.kind === 'runway'
-            ? '#647078'
-            : f.kind === 'waterway'
-              ? '#4b8d9b'
-              : f.kind === 'rail'
-                ? '#756e63'
-                : f.kind === 'taxiway'
-                  ? '#b8bd91'
-                  : major
-                    ? '#f0d9a5'
-                    : '#e5ddc9';
     if (ground) {
         ctx.lineWidth = Math.max(
             0.6,
             (f.kind === 'road' ? roadWidth(f) : f.width || 4) * scale
         );
-        ctx.strokeStyle =
-            f.kind === 'runway' || f.kind === 'taxiway'
-                ? (ground === TEHRAN || f.kind === 'runway') &&
-                  pavedAirfieldSurface(f, true)
-                    ? '#647078'
-                    : f.kind === 'runway'
-                      ? '#bfd098'
-                      : '#a2ac79'
-                : f.kind === 'waterway'
-                  ? '#4b8d9b'
-                  : f.kind === 'rail'
-                    ? '#756e63'
-                    : f.kind === 'road' && ground === TEHRAN
-                      ? DRY_ROAD_PAINT
-                      : '#c3baa4';
     }
-    if (ground === LUXEUIL && f.kind === 'road')
-        ctx.strokeStyle = frenchRoadColor(f);
+    if (strip) ctx.strokeStyle = airfieldPaint(f, paved, dry);
+    else if (f.kind === 'waterway') ctx.strokeStyle = LAND_COLORS.water;
+    else if (f.kind === 'rail') ctx.strokeStyle = '#756e63';
+    else if (!ground) ctx.strokeStyle = major ? '#f0d9a5' : '#e5ddc9';
+    else if (f.kind === 'road' && ground !== PARIS)
+        ctx.strokeStyle = roadPaint(f, dry);
+    else ctx.strokeStyle = '#c3baa4';
     if (f.tunnel === 'yes') {
         ctx.setLineDash([4, 3]);
         ctx.strokeStyle = '#8b8981';
@@ -490,7 +486,7 @@ export function paintFeature(ctx, f, scale, minX, minZ, ground) {
         );
         ctx.restore();
     }
-    if (f.kind === 'runway' && f.aeroway !== 'helipad') {
+    if (runwayStripe(f, scale, !ground, paved)) {
         ctx.strokeStyle = '#f4f3d5';
         ctx.lineWidth = ground ? Math.max(0.8, scale * 1.5) : 0.6;
         ctx.setLineDash([15 * scale, 15 * scale]);
@@ -704,7 +700,9 @@ export function createDetailMap(world, style = 'classic') {
                                     f,
                                     resolution / world.width,
                                     minX,
-                                    minZ
+                                    minZ,
+                                    undefined,
+                                    region
                                 );
                             if (rich)
                                 paintCloseFeature(

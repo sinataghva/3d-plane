@@ -443,6 +443,7 @@ export function createGroundTextureDetail(
         else if (airport?.includes('LFSX'))
             addGroundFinish(material, 'luxeuil');
         else if (airport?.includes('OIII')) addGroundFinish(material, 'tehran');
+        else if (world.data.landscape) addGroundFinish(material, 'generic');
     }
     const pages = material.map && groundPages(material.map);
     if (pages && camera && renderer && scene) {
