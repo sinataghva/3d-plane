@@ -94,7 +94,9 @@ Always check rendered scenery for z-fighting, including during motion, at low
 viewing angles and from a distance. Inspect overlapping surfaces and decals.
 
 For rendering, layout, or input changes, run the affected Playwright tests in
-`tests/visual/` and inspect screenshots. Install Chromium with
+`tests/visual/` and inspect screenshots. For rendering or mobile changes, run
+[`npm run test:quality`](tests/visual/AGENTS.md#visual-quality) and report
+unresolved findings before handing off for review. Install Chromium with
 `npx playwright install chromium` if needed. Update screenshot baselines only
 for intentional visual changes, after reviewing the results. Documentation-only
 changes do not require the full test suite.

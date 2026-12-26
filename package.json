@@ -15,6 +15,7 @@
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "test:visual": "playwright test",
+        "test:quality": "OPEN_SKIES_REQUIRE_QUALITY=1 playwright test --grep @quality --workers=1",
         "test:visual:update": "playwright test --update-snapshots"
     },
     "dependencies": {

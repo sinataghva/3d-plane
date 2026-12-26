@@ -16,3 +16,23 @@ export function getRenderQuality(quality, devicePixelRatio) {
         )
     };
 }
+
+/** Keep mobile WebGPU Auto sharp without increasing shadows or scenery detail.
+ * Explicit presets retain their own scales, including Standard for lower memory.
+ * @param {string} tier
+ * @param {number} presetRatio
+ * @param {number} deviceRatio
+ * @param {number} area Viewport area in CSS pixels
+ * @param {boolean} mobileAuto */
+export function flightPixelRatio(
+    tier,
+    presetRatio,
+    deviceRatio,
+    area,
+    mobileAuto
+) {
+    const budget =
+        tier === 'ultra' ? 8300000 : tier === 'high' ? 4200000 : 2200000;
+    const target = mobileAuto ? Math.min(2, deviceRatio || 1) : presetRatio;
+    return Math.min(target, Math.sqrt(budget / area));
+}

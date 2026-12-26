@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enableTouch } from './quality.js';
 
 // Inputs persist. Lift off, turn left, recover, bank right and climb out.
 // Schedule by simulation time so a delayed frame doesn't shorten the flight.
@@ -156,7 +157,7 @@ for (const [mission, inputs] of Object.entries(departures)) {
                     : { width: 1440, height: 840 },
                 isMobile: mobile,
                 hasTouch: mobile,
-                deviceScaleFactor: 1
+                deviceScaleFactor: mobile ? 3 : 1
             });
             const errors = [];
             page.on('pageerror', (e) => errors.push(e.message));
@@ -168,8 +169,9 @@ for (const [mission, inputs] of Object.entries(departures)) {
                     errors.push(m.text());
             });
             try {
+                if (mobile) await enableTouch(page);
                 await page.goto(
-                    `/3d-plane/?mission=${mission}&renderer=webgpu&quality=${quality}&time=day&weather=scattered&automation=1`
+                    `/3d-plane/?mission=${mission}&renderer=webgpu&quality=${mobile ? 'auto' : quality}&time=day&weather=scattered&automation=1`
                 );
                 await page.waitForFunction(
                     () =>
@@ -183,6 +185,8 @@ for (const [mission, inputs] of Object.entries(departures)) {
                     (await canvas.getAttribute('data-backend')) !== 'webgpu',
                     'Requires WebGPU'
                 );
+                if (mobile)
+                    await expect(canvas).toHaveJSProperty('width', 844 * 2);
                 // Give the Atlas a head start on its circuit.
                 await page.waitForTimeout(1000);
                 const flight = await page.evaluate(fly, { mission, inputs });

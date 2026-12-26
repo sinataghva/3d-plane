@@ -17,8 +17,11 @@ export function cloudVolume(scene, renderer, camera, compact) {
     noise.wrapS = noise.wrapT = noise.wrapR = T.RepeatWrapping;
     noise.minFilter = noise.magFilter = T.LinearFilter;
     noise.needsUpdate = true;
+    // Spend the mobile budget along the ray. Sparse intersections cause
+    // bands to race across the cloud base as the camera climbs. At 2x,
+    // 340² × 30 costs fewer sample points than 600² × 10 at the same aspect.
     const high = !compact,
-        samples = high ? 28 : 10;
+        samples = high ? 28 : 30;
     const target = new T.RenderTarget(4, 4, {
         depthBuffer: false,
         type: T.HalfFloatType
@@ -158,7 +161,7 @@ export function cloudVolume(scene, renderer, camera, compact) {
         const { width: W, height: H } = renderer.domElement;
         const scale = Math.min(
             high ? 0.54 : 0.39,
-            (high ? 896 : 600) / Math.max(W, H)
+            (high ? 896 : 340) / Math.max(W, H)
         );
         const width = Math.max(2, Math.round(W * scale)),
             height = Math.max(2, Math.round(H * scale));

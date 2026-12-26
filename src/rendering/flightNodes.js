@@ -1067,6 +1067,7 @@ export function installFlightNodes(renderer) {
     const roadOpacity = N.materialOpacity.mul(
         roadFade(N.materialReference('userData.roadBlend.range.value', 'float'))
     );
+    const skyline = skylineLighting();
     const contacts = buildingContacts();
     const origin = uniform(contacts.origin);
     const offset = uniform(new GPU.Vector3()),
@@ -1199,7 +1200,7 @@ export function installFlightNodes(renderer) {
                 if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
                 if (data.roadBlend?.ground) roadDetail(m, data.roadBlend);
                 else if (data.roadBlend) m.opacityNode = roadOpacity;
-                if (data.edgeCells) farCity(m, data);
+                if (data.edgeCells) farCity(m, data, skyline);
                 if (data.water) river(m, data.water);
                 if (data.foliage) {
                     const dist = positionWorld.distance(cameraPosition);
@@ -1347,6 +1348,7 @@ export function installFlightNodes(renderer) {
                 );
             };
         },
+        updateSkyline: skyline.update,
         /** @param {import('three').Vector3} sun @param {number} texel @param {number} radius */
         update(sun, texel, radius) {
             ramp.value =
@@ -1399,8 +1401,45 @@ function districtUV(xz, data) {
         .div(MASK_SIZE);
 }
 
-/** @param {any} m @param {any} data */
-function farCity(m, data) {
+// Match the Lambert districts without adding lights or shadow sampling to
+// every skyline fragment. Only the sun bearing varies relative to the viewer.
+function skylineLighting() {
+    const roof = uniform(new GPU.Color()),
+        fill = uniform(new GPU.Color()),
+        direct = uniform(new GPU.Color()),
+        bearing = uniform(new GPU.Vector2());
+    return {
+        roof,
+        fill,
+        direct,
+        bearing,
+        /** @param {import('three').Vector3} offset
+         * @param {import('three').DirectionalLight} sun
+         * @param {import('three').HemisphereLight} sky */
+        update(offset, sun, sky) {
+            const power = sun.intensity / (Math.PI * offset.length());
+            const ambient = sky.intensity / Math.PI;
+            const horizontal = bearing.value.set(offset.x, offset.z).length();
+            bearing.value.normalize();
+            fill.value
+                .copy(sky.color)
+                .add(sky.groundColor)
+                .multiplyScalar(ambient * 0.5);
+            roof.value
+                .copy(sky.color)
+                .multiplyScalar(ambient)
+                .add(
+                    direct.value
+                        .copy(sun.color)
+                        .multiplyScalar(power * Math.max(0, offset.y))
+                );
+            direct.value.copy(sun.color).multiplyScalar(power * horizontal);
+        }
+    };
+}
+
+/** @param {any} m @param {any} data @param {ReturnType<typeof skylineLighting>} light */
+function farCity(m, data, light) {
     const code = N.round(attribute('edgeCode', 'vec4').mul(65535));
     const offset = N.modelWorldMatrix.element(3).xyz;
     const localXZ = code.xy.div(HORIZONTAL_SCALE);
@@ -1426,11 +1465,6 @@ function farCity(m, data) {
         available.r
     );
     const reach = oneMinus(smoothstep(range.mul(0.9), range.add(5800), dist));
-    const brightness = mix(
-        vec3(1),
-        vec3(0.11, 0.14, 0.21),
-        smoothstep(0, 1.4, live(data.edgeNight))
-    );
     // Two RGB565 colours, sampled from the same material as the full mesh.
     const tint = N.round(attribute('edgeTint', 'vec2').mul(65535));
     /** @param {any} v */
@@ -1443,8 +1477,21 @@ function farCity(m, data) {
             v.sub(rg.mul(32)).div(31)
         );
     }
-    const roof = N.varying(unpack(tint.x).mul(0.78)),
-        wall = N.varying(unpack(tint.y).mul(0.18));
+    // One camera-facing quad stands in for several differently oriented
+    // walls. Approximate their projected-area-weighted diffuse response at
+    // opposite, side and frontal light (0, 1/4 and pi/4 respectively).
+    const t = dir.dot(light.bearing);
+    const diffuse = t
+        .mul(t.mul(Math.PI / 8 - 0.25).add(Math.PI / 8))
+        .add(0.25)
+        .max(0);
+    const wallLight = light.fill.add(light.direct.mul(diffuse));
+    const roof = N.varying(unpack(tint.x).mul(light.roof)),
+        wall = N.varying(
+            unpack(tint.y)
+                .mul(wallLight)
+                .mul(mix(float(data.edgeShade), 1, local.y))
+        );
     const stipple = N.fract(
         N.screenCoordinate.xy
             .dot(vec2(0.06711056, 0.00583715))
@@ -1452,9 +1499,7 @@ function farCity(m, data) {
             .mul(52.9829)
     );
     m.positionNode = vec3(p.x, y, p.y);
-    m.colorNode = mix(wall, roof, smoothstep(0.98, 1, positionGeometry.y)).mul(
-        brightness
-    );
+    m.colorNode = mix(wall, roof, smoothstep(0.98, 1, positionGeometry.y));
     m.maskNode = stipple
         .greaterThanEqual(N.varying(handoff))
         .and(stipple.lessThan(N.varying(reach.mul(available.g))));

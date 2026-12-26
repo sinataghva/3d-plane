@@ -90,7 +90,9 @@ WebGPU uses detailed volumetric clouds on desktop and a lighter pass on touch de
 
 ## Flight graphics
 
-Open **Flight deck → Systems → Graphics**. Auto starts conservatively on touch devices and WebGL 2, then uses measured frame times on the current display. The menu shows which preset is active. Pick a preset to lock it, or choose Auto again to recalibrate.
+Open **Flight deck → Systems → Graphics**. The menu shows the active graphics tier. Choose Auto to let the game adjust the tier using measured frame times, or select a manual preset below.
+
+On touch devices with WebGPU, Auto starts with Standard scenery and shadows and renders the 3D view at up to 2×, within the display density and tier pixel budget. Choose Standard manually for 1× rendering if the device runs low on memory or flight feels choppy. WebGL 2 starts at Standard with 1× rendering.
 
 | Preset | Resolution cap | Local shadows | Ground detail | WebGPU effects |
 | --- | --- | --- | --- | --- |
@@ -164,7 +166,9 @@ npm test
 npm run build
 ```
 
-Run `npm run test:visual` for affected rendering, layout, or input changes. See the [full reference](docs/full-reference.md#testing) for Playwright setup, project structure, automation, and implementation notes. GitHub Actions builds and deploys the site to GitHub Pages from `main`.
+Run `npm run test:visual` for affected rendering, layout, or input changes. For a strict WebGPU check of skyline lighting, mobile rotation, 3D scene sharpness and cloud motion, run `npm run test:quality`. This command requires WebGPU. Mobile tests use Chromium emulation.
+
+See the [full reference](docs/full-reference.md#testing) for Playwright setup, project structure, automation, and implementation notes. GitHub Actions builds and deploys the site to GitHub Pages from `main`.
 
 ## Further reading
 

@@ -87,7 +87,7 @@ it.each([true, false])(
         expect(renderer.render).not.toHaveBeenCalled();
         clouds.update(0.1, camera, weather);
         const target = renderer.setRenderTarget.mock.calls[0][0];
-        expect(target.width).toBe(compact ? 600 : 896);
+        expect(target.width).toBe(compact ? 340 : 896);
         expect(target.height).toBe(target.width / 2);
         expect(target.depthBuffer).toBe(false);
         expect(camera.layers.test(scene.children[0].layers)).toBe(true);

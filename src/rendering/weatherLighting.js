@@ -264,11 +264,10 @@ export function createWeatherLighting({
             if (!(object instanceof Mesh) || Array.isArray(object.material))
                 return;
             const material = object.material;
-            const { townNightIntensity, edgeNight } = material.userData;
+            const { townNightIntensity } = material.userData;
             if (material.userData.ridgeLight)
                 ridgeLight = material.userData.ridgeLight;
             if (townNightIntensity) windows.add(townNightIntensity);
-            if (edgeNight) windows.add(edgeNight);
             if (
                 object.name === 'Alborz with snow-capped Damavand' &&
                 material instanceof MeshBasicMaterial

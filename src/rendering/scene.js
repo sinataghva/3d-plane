@@ -6,7 +6,7 @@ import {
 import { timeOfDay } from './timeOfDay.js';
 import { createWeatherLighting } from './weatherLighting.js';
 import * as THREE from 'three';
-import { getRenderQuality } from './renderQuality.js';
+import { getRenderQuality, flightPixelRatio } from './renderQuality.js';
 import { flightQuality } from './flightQuality.js';
 import { flightBackend } from './backend.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -163,6 +163,7 @@ export async function createScene({ container, region, groundHeight }) {
         const anchor = directionalLight.target.position.copy(position);
         const texel = (2 * radius) / shadow.mapSize.width;
         shadow.radius = shadowSoftness(altitude, texel);
+        shadows?.updateSkyline(sunOffset, directionalLight, hemisphereLight);
         shadows?.update(sunOffset, texel, shadow.radius);
         shadow.intensity =
             1 - 0.26 * THREE.MathUtils.smoothstep(altitude, 4, 180);
@@ -222,6 +223,7 @@ export async function createScene({ container, region, groundHeight }) {
     }
 
     const qualitySelect = document.getElementById('graphics-quality');
+    const touch = matchMedia('(pointer: coarse)').matches;
     const automatic = flightQuality(gpu);
     const applyQuality = () => {
         const tier = automatic.current();
@@ -249,16 +251,12 @@ export async function createScene({ container, region, groundHeight }) {
         scene.userData.tier = tier;
         renderer.domElement.dataset.quality = tier;
         renderer.setPixelRatio(
-            Math.min(
+            flightPixelRatio(
+                tier,
                 settings.pixelRatio,
-                Math.sqrt(
-                    (tier === 'ultra'
-                        ? 8300000
-                        : tier === 'high'
-                          ? 4200000
-                          : 2200000) /
-                        (window.innerWidth * window.innerHeight)
-                )
+                window.devicePixelRatio,
+                window.innerWidth * window.innerHeight,
+                gpu && touch && automatic.choice() === 'auto'
             )
         );
         if (qualitySelect instanceof HTMLSelectElement) {
@@ -313,19 +311,41 @@ export async function createScene({ container, region, groundHeight }) {
         }
     };
     qualitySelect?.addEventListener('change', change);
-    const resize = () => {
-        applyQuality();
-        const rect = renderer.domElement.parentElement?.getBoundingClientRect();
-        const width = rect?.width || window.innerWidth;
-        const height = rect?.height || window.innerHeight;
+    const size = new THREE.Vector2();
+    const fitCanvas = () => {
+        const rect = container.getBoundingClientRect();
+        let width = rect.width || window.innerWidth;
+        let height = rect.height || window.innerHeight;
+        if (touch) {
+            // During rotation 100dvh can still report the portrait height.
+            // Keep the chase view inside the same viewport as the fixed HUD.
+            width = Math.min(width, window.innerWidth);
+            height = Math.min(height, window.innerHeight);
+            if (!width || !height) return;
+            renderer.getSize(size);
+            if (
+                size.x === width &&
+                size.y === height &&
+                camera.aspect === width / height
+            )
+                return;
+        }
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
     };
+    const resize = () => {
+        applyQuality();
+        fitCanvas();
+    };
+    // The container can finish resizing after the last viewport event.
+    const layout = touch ? new ResizeObserver(fitCanvas) : null;
+    layout?.observe(container);
     window.addEventListener('resize', resize);
     window.visualViewport?.addEventListener('resize', resize);
     window.addEventListener('pageshow', resize);
     scene.userData.detach = () => {
+        layout?.disconnect();
         fx?.dispose();
         timeSelect?.removeEventListener('change', changeTime);
         qualitySelect?.removeEventListener('change', change);

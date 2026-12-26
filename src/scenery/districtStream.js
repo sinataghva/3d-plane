@@ -2,7 +2,7 @@ import { PACK, DISTRICT, MASK_SIZE, districtIndex } from './spatial.js';
 import * as THREE from 'three';
 import { unpackBuilding } from './compactBuilding.js';
 import { buildingBase } from './buildingFoundation.js';
-import { districtStyle } from './districtStyle.js';
+import { districtBaseShade, districtStyle } from './districtStyle.js';
 import { needsFacades, footprint } from './buildingLod.js';
 import { addRegionDistanceFade } from './regionDetail.js';
 
@@ -25,10 +25,12 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
     });
     addRegionDistanceFade(proxy, true);
 
+    const dry = world.data?.landscape === 'arid';
     const layer = edgeLayer(
         root,
         meshes,
         skin.userData,
+        districtBaseShade(dry),
         world.data?.buildingStream ?? world.data?.city
     );
     const px = { value: 560 };
@@ -56,14 +58,7 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
         while (job.i < list.length) {
             const f = unpackBuilding(list[job.i++]),
                 { x, z, area } = footprint(f),
-                style = districtStyle(
-                    f,
-                    x,
-                    z,
-                    area,
-                    world.data?.landscape === 'arid',
-                    !!world.versailles
-                );
+                style = districtStyle(f, x, z, area, dry, !!world.versailles);
             const base = buildingBase(f, world),
                 height = f.height || 8,
                 top = base + height;
@@ -281,8 +276,8 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
 // Four triangles per building fill distant and still-loading cells. The
 // readiness mask uses the same cell coordinates and arrival clock as the
 // detailed batches, so they exchange coverage instead of growing in height.
-/** @param {THREE.Group} root @param {Map<string,THREE.Mesh>} meshes @param {THREE.Material["userData"]} skin @param {import('./cityStream.js').CityStream} [stream] */
-function edgeLayer(root, meshes, skin, stream) {
+/** @param {THREE.Group} root @param {Map<string,THREE.Mesh>} meshes @param {THREE.Material["userData"]} skin @param {number} shade @param {import('./cityStream.js').CityStream} [stream] */
+function edgeLayer(root, meshes, skin, shade, stream) {
     const flag = { value: 0 },
         origin = { value: new THREE.Vector2(-MASK_SIZE / 2, -MASK_SIZE / 2) };
 
@@ -300,7 +295,7 @@ function edgeLayer(root, meshes, skin, stream) {
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     material.userData.edgeCells = cells;
     material.userData.districtOrigin = origin;
-    material.userData.edgeNight = skin.townNightIntensity;
+    material.userData.edgeShade = shade;
     material.userData.edgeReach = skin.regionDetailRange;
     material.userData.edgeFlag = flag;
     const corner = new THREE.Float32BufferAttribute(

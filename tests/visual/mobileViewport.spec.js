@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { enableTouch, requireWebGPU } from './quality.js';
 
 test('mobile viewport, hit targets, compact HUD and home screen assets', async ({
     browser
@@ -181,3 +182,107 @@ test('mobile page-wide double taps are cancelled outside the joystick', async ({
     );
     await context.close();
 });
+
+test(
+    'mobile chase camera recovers when the canvas layout settles after rotation',
+    { tag: '@quality' },
+    async ({ browser }, info) => {
+        test.setTimeout(60000);
+        const landscape = { width: 852, height: 393 };
+        const portrait = { width: 393, height: 852 };
+        const page = await browser.newPage({
+            viewport: landscape,
+            isMobile: true,
+            hasTouch: true,
+            deviceScaleFactor: 3
+        });
+        try {
+            await enableTouch(page);
+            await page.goto(
+                '/3d-plane/?mission=tehran&automation=1&renderer=webgpu&quality=auto&time=day&weather=clear'
+            );
+            expect(
+                await page.evaluate(
+                    () => matchMedia('(pointer: coarse)').matches
+                )
+            ).toBe(true);
+            await page.waitForFunction(
+                () =>
+                    window.planeAutomation &&
+                    window.departureTest &&
+                    !document.querySelector('#scenery-loading')
+            );
+            const canvas = page.locator('canvas[data-backend]');
+            const gpu = await page.evaluate(
+                async () => !!(await navigator.gpu?.requestAdapter())
+            );
+            requireWebGPU(gpu);
+            await expect(canvas).toHaveAttribute('data-backend', 'webgpu');
+            await page.evaluate(async () => {
+                const api = window.planeAutomation;
+                api.setControls({ throttle: 1, boost: true });
+                await api.stepAsync({ seconds: 10 });
+                api.setControls({ pitch: 0.3 });
+                await api.stepAsync({ seconds: 3 });
+                api.setControls({ pitch: 0, boost: false, throttle: 0.6 });
+                await api.stepAsync({ seconds: 8 });
+            });
+            expect(
+                await page.evaluate(
+                    () => window.planeAutomation.getState().altitudeMeters
+                )
+            ).toBeGreaterThan(100);
+            const framing = () =>
+                canvas.evaluate((el) => {
+                    const { camera } = window.departureTest;
+                    const r = el.getBoundingClientRect();
+                    const p = camera.userData.flightPosition
+                        .clone()
+                        .project(camera);
+                    return {
+                        width: r.width,
+                        height: r.height,
+                        buffer: [el.width, el.height],
+                        aspect: camera.aspect,
+                        x: Math.round(r.left + ((1 + p.x) * r.width) / 2),
+                        y: Math.round(r.top + ((1 - p.y) * r.height) / 2)
+                    };
+                });
+            const initial = await framing();
+            expect(initial.buffer).toEqual([
+                landscape.width * 2,
+                landscape.height * 2
+            ]);
+            expect(initial.y).toBeGreaterThan(landscape.height * 0.4);
+            expect(initial.y).toBeLessThan(landscape.height * 0.6);
+            const container = page.locator('#canvas-container');
+            for (const height of [portrait.height, 320]) {
+                await page.setViewportSize(portrait);
+                await expect.poll(framing).toMatchObject({
+                    ...portrait,
+                    aspect: portrait.width / portrait.height
+                });
+                // Model a late dynamic viewport update. The window has rotated
+                // while the flight container still reports an intermediate height.
+                await container.evaluate(
+                    (el, h) => (el.style.height = h + 'px'),
+                    height
+                );
+                await page.setViewportSize(landscape);
+                await expect
+                    .poll(() => canvas.evaluate((el) => el.clientWidth))
+                    .toBe(landscape.width);
+                await container.evaluate((el) =>
+                    el.style.removeProperty('height')
+                );
+                await expect.poll(framing).toEqual(initial);
+            }
+            await page.screenshot({
+                path: info.outputPath('chase-after-rotation.png'),
+                scale: 'css'
+            });
+        } finally {
+            await page.close();
+        }
+    }
+);
