@@ -1,3 +1,6 @@
+import { resolve } from 'node:path';
+import { openCoast } from './coast.mjs';
+import { openRaster, bakeTerrain, terrainReader } from './terrainPack.mjs';
 import { log } from 'node:console';
 import { resolveCrossings, lanePacks } from './roads.mjs';
 import {
@@ -17,7 +20,7 @@ import {
 } from '../../src/scenery/featureDirectory.js';
 import { writeDirectory } from './featureDirectory.mjs';
 import { bakeCollisionPages } from './collisionPages.mjs';
-import { bakeGroundPages } from './groundPages.mjs';
+import { bakeGroundPages, paintCoast } from './groundPages.mjs';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { runnerImport } from 'vite';
@@ -52,12 +55,13 @@ const { module: api } = await runnerImport('./scripts/scenery/citySources.js', {
 });
 globalThis.document = { createElement: () => createCanvas(1, 1) };
 if (draft) {
-    const { grid, icao, departure } = JSON.parse(
+    const { grid, icao, departure, terrain } = JSON.parse(
         readFileSync(draft + 'input.json', 'utf8')
     );
     const region = {
         id: target,
         grid,
+        terrain,
         icao,
         provider: 'local',
         compact: true,
@@ -193,7 +197,49 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
     // geography constructor. Its joining and height corrections run only once.
     const raw = data.features.map((f) => ({ ...f }));
     data.supplementalStreets = recipe.supplementalStreets;
-    const world = api.createGeography(data, elevation, recipe.departure);
+    let terrain, coast;
+    if (recipe.terrain) {
+        const { grid, raster, coast: mask } = recipe.terrain;
+        if (elevation.size > 513)
+            throw Error(
+                'Use a compact elevation overview (up to 513 posts per side)'
+            );
+        const folder = draft + city + '/';
+        const source = openRaster(resolve(folder, raster), grid);
+        try {
+            if (mask) coast = openCoast(resolve(folder, mask), grid);
+            const base = api.createGeography(data, elevation, recipe.departure);
+            if (
+                grid.origin.some((n, i) => n !== data.origin[i]) ||
+                Math.max(
+                    Math.abs(base.minX - grid.minX),
+                    Math.abs(base.minZ - grid.minZ),
+                    Math.abs(base.width - grid.columns * grid.step * 64),
+                    Math.abs(base.depth - grid.rows * grid.step * 64)
+                ) > 0.01
+            )
+                throw Error('Terrain does not match normalized geography');
+            const runways = base.runways.map((r) => ({
+                ...r,
+                elevation: r === base.runway ? grid.datum : undefined
+            }));
+            bakeTerrain(root, grid, source.sample, { runways, coast });
+            terrain = terrainReader(root, grid);
+            writeFileSync(
+                root + 'overview.gz',
+                gzipSync(JSON.stringify(elevation))
+            );
+            writeFileSync(root + 'map.gz', gzipSync(JSON.stringify(data)));
+        } finally {
+            source.close();
+        }
+    }
+    const world = api.createGeography(
+        data,
+        elevation,
+        recipe.departure,
+        terrain
+    );
     // Include roads passing UNDER elevated spans, even without a shared
     // vertex. They constrain the bridge deck and its approach grades.
     validateLandmarks(recipe, world);
@@ -238,8 +284,10 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
             undefined,
             tint
         );
+        if (coast) paintCoast(sheet, world, coast);
         writeFileSync(root + size + '.webp', sheet.toBuffer('image/webp', 95));
-        if (size === 4096) bakeGroundPages(root, world, sheet, api, tint);
+        if (size === 4096)
+            bakeGroundPages(root, world, sheet, api, tint, coast);
         sheet.width = sheet.height = 1;
     }
     {
@@ -473,6 +521,10 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
     };
     writeDirectory(payload, world, write);
     const json = JSON.stringify(payload);
+    if (terrain && Buffer.byteLength(json) > 8 * 1024 * 1024)
+        throw Error(
+            'Partition resident scenery before publishing a paged chart (8 MiB root limit)'
+        );
     write('region', json);
     process.stdout.write(
         city +

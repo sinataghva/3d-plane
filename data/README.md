@@ -110,6 +110,13 @@ If a required contact page fails validation, the simulation waits for a retry.
 Visual detail can arrive later. Run `tests/visual/contactCoverage.spec.js`
 to exercise a failed page and recovery on the shared Saint-Cyr route.
 
+For large continuous charts use the [paged terrain and static delivery
+workflow](../scripts/scenery/draft/README.md#prepare-a-large-continuous-chart).
+It keeps detailed heights near the pilot and camera, and reuses a fixed pool
+of terrain meshes. Run `npm run test:visual -- tests/visual/terrainReturn.spec.js --workers=1`
+to check eviction of distant pages on a synthetic 1,003 km route in both
+WebGPU profiles.
+
 ### Verifying a new local region
 
 Run `npm test` to compile the synthetic mixed landscape in a temporary

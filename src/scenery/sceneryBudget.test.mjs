@@ -32,7 +32,9 @@ it('defers detail without blocking startup or collisions and releases failed, ab
     const fetcher = vi
         .fn()
         .mockResolvedValueOnce(new globalThis.Response(null, { status: 503 }))
-        .mockResolvedValueOnce(new globalThis.Response(gzipSync('{}')))
+        .mockResolvedValueOnce(
+            new globalThis.Response(gzipSync('{}'.padEnd(10)))
+        )
         .mockImplementation(() => new Promise(() => {}));
     vi.stubGlobal('fetch', fetcher);
     const budget = sceneryBudget(true, 100);

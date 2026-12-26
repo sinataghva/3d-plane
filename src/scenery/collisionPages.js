@@ -1,6 +1,8 @@
+import { schedulePage } from './pageScheduler.js';
 import { PACK } from './spatial.js';
 import { sceneryBudget } from './sceneryBudget.js';
 import {
+    CONTACT_GROUP,
     checkDirectory,
     decodeContact,
     readContact,
@@ -103,14 +105,24 @@ export async function openCollisionPages(
     decode,
     budget = sceneryBudget()
 ) {
-    if (
-        index.format !== 1 ||
-        index.span !== PACK ||
-        !!index.pages === !!index.sectors
-    )
+    const legacy =
+        index.format === 1 &&
+        !!index.pages !== !!index.sectors &&
+        index.branches === undefined &&
+        index.levels === undefined;
+    const tree =
+        index.format === 2 &&
+        index.pages === undefined &&
+        index.sectors === undefined &&
+        index.branches &&
+        Object.keys(index.branches).length <= CONTACT_GROUP ** 2 &&
+        Number.isInteger(index.levels) &&
+        index.levels !== undefined &&
+        index.levels >= 1 &&
+        index.levels <= 3;
+    const directory = index.pages ?? index.sectors ?? index.branches;
+    if (index.span !== PACK || !directory || !(legacy || tree))
         throw Error('Unsupported contact index');
-    const directory = index.pages ?? index.sectors;
-    if (!directory) throw Error('Missing contact directory');
     checkDirectory(directory);
     /** @type {Map<string,Entry>} */
     const cache = new Map();
@@ -130,13 +142,25 @@ export async function openCollisionPages(
         next = -Infinity;
     /** @type {ReturnType<typeof contactDemand>} */
     let demand;
-    /** @param {string} key */
-    function descriptor(key) {
+    // A verified directory without an entry proves emptiness. A missing
+    // directory in the path is unknown, even when the next sector is sparse.
+    /** @param {string} key @param {(id:string,size:Size)=>void} [retain] */
+    function descriptor(key, retain) {
         if (index.pages) return index.pages[key];
         const sector = sectorOf(key);
-        if (!index.sectors?.[sector]) return;
-        const table = cache.get('sector-' + sector)?.directory;
-        return table ? table[key] : null;
+        let table = index.sectors ?? index.branches;
+        for (let level = index.levels ?? 0; level >= 0; level--) {
+            const id = level
+                ? sectorOf(sector, CONTACT_GROUP ** level)
+                : sector;
+            const size = table?.[id];
+            if (!size) return;
+            const name = level ? 'branch-' + level + '-' + id : 'sector-' + id;
+            retain?.(name, size);
+            table = cache.get(name)?.directory;
+            if (!table) return null;
+        }
+        return table?.[key];
     }
     /** @param {string} key */
     function verified(key) {
@@ -155,19 +179,24 @@ export async function openCollisionPages(
     async function load(key, size, entry) {
         requests++;
         active++;
-        const { signal } = entry.controller,
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(), 12000);
+        const signal = AbortSignal.any([
+                entry.controller.signal,
+                timeout.signal
+            ]),
             start = performance.now();
         try {
-            const raw = await readContact(
-                url + 'contact-' + key + '.gz',
-                size,
-                signal
+            const raw = await schedulePage('safety', signal, () =>
+                readContact(url + 'contact-' + key + '.gz', size, signal)
             );
-            if (signal.aborted) return;
-            if (key.startsWith('sector-')) {
+            signal.throwIfAborted();
+            const branch = key.startsWith('branch-');
+            if (branch || key.startsWith('sector-')) {
                 entry.directory = checkDirectory(
                     JSON.parse(new TextDecoder().decode(raw)),
-                    key.slice(7)
+                    key.replace(/^(?:branch-\d+-|sector-)/, ''),
+                    branch ? CONTACT_GROUP : 6
                 );
             } else {
                 entry.page = decodeContact(raw, size[3], key, decode);
@@ -175,17 +204,18 @@ export async function openCollisionPages(
             latency = 0.75 * latency + 0.25 * (performance.now() - start);
             entry.lease.ready();
         } catch {
-            if (!signal.aborted) {
+            if (!entry.controller.signal.aborted) {
                 failures++;
                 retry.set(key, performance.now() + 500);
                 cache.delete(key);
             }
         } finally {
+            clearTimeout(timer);
             active--;
             if (!entry.directory && !entry.page) entry.lease.release();
         }
     }
-    function pump() {
+    function pump(relocated = false) {
         const now = performance.now();
         /** @type {Map<string,Size>} */
         const wanted = new Map();
@@ -196,21 +226,21 @@ export async function openCollisionPages(
             demand.predicted
         ]) {
             for (const key of group) {
-                const size = descriptor(key);
-                if (index.sectors) {
-                    const id = sectorOf(key);
-                    if (index.sectors[id]) {
-                        wanted.set('sector-' + id, index.sectors[id]);
-                        pinned.add('sector-' + id);
-                    }
-                }
+                const size = descriptor(key, (name, size) => {
+                    wanted.set(name, size);
+                    pinned.add(name);
+                });
                 if (size) wanted.set(key, size);
                 if (group === demand.required) pinned.add(key);
             }
         }
         for (const [key, entry] of cache) {
             if (wanted.has(key)) entry.expires = now + 2400;
-            else if (now > entry.expires || (!entry.page && !entry.directory))
+            else if (
+                relocated ||
+                now > entry.expires ||
+                (!entry.page && !entry.directory)
+            )
                 drop(key, entry);
         }
         for (const [key, until] of retry)
@@ -221,12 +251,14 @@ export async function openCollisionPages(
             const [bytes, zip] = size;
             // Each decoded page owns at most 64 Map entries. Allow a second
             // copy when splitting off a street layer and account for gzip IO.
-            const resident = bytes + 8192,
+            // Larger branch pages hold up to 256 parsed JSON tuples.
+            const resident = bytes + (key.startsWith('branch-') ? 65536 : 8192),
                 scratch = bytes + zip + 65536;
             const urgent = pinned.has(key);
             if (urgent && !pool.fits(resident + scratch, true)) {
                 for (const [old, entry] of cache) {
-                    if (!pinned.has(old) && entry.page) drop(old, entry);
+                    if (!pinned.has(old) && (entry.page || entry.directory))
+                        drop(old, entry);
                     if (pool.fits(resident + scratch, true)) break;
                 }
             }
@@ -257,6 +289,8 @@ export async function openCollisionPages(
                 );
             })
         ) {
+            // A proposed move can still be rejected. Keep the last safe
+            // contacts through a turn until a relocation is confirmed by prepare.
             demand = contactDemand(actors, history, now, latency);
             next = now + 150;
             pump();
@@ -272,7 +306,7 @@ export async function openCollisionPages(
         history.clear();
         demand = contactDemand(actors, history, start, latency);
         while (!closed) {
-            pump();
+            pump(true);
             if (Array.from(demand.nearby).every(verified)) return;
             if (performance.now() - start > 20000) break;
             await new Promise((resolve) => setTimeout(resolve, 12));
@@ -301,6 +335,7 @@ export async function openCollisionPages(
             /** @type {number} */ z,
             /** @type {number} */ y
         ) => {
+            if (closed) return;
             const key = keyAt(x, z);
             const page = cache.get(key)?.page;
             if (!page) return descriptor(key) === undefined ? false : undefined;

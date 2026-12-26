@@ -20,7 +20,7 @@ export const groundColumns = (width) =>
 
 /** @typedef {{key:string,bytes:number,box:number[],entries?:Record<string,number>}} Node */
 /** @typedef {{version:number,mapWidth:number,flight?:Node[],map?:Node[],land?:Node[],labels?:Node[]}} Directory */
-/** @typedef {(name:string,signal:AbortSignal)=>Promise<any>} Reader */
+/** @typedef {(name:string,signal:AbortSignal,priority:import('./pageScheduler.js').Priority,bytes:number)=>Promise<any>} Reader */
 /** @typedef {import('./geography.js').GeoFeature} Feature */
 /** @param {number[]} a @param {number[]} b */
 function intersects(a, b) {
@@ -29,8 +29,9 @@ function intersects(a, b) {
 
 /** Separate request and LRU limits prevent a distant map pan from
  * displacing a flight directory or its working set of ground polygons.
- * @param {Reader} read @param {number} limit @param {number} parallel */
-function cache(read, limit, parallel) {
+ * @param {Reader} read @param {number} limit @param {number} parallel
+ * @param {import('./pageScheduler.js').Priority} priority */
+function cache(read, limit, parallel, priority) {
     /** @type {Map<string,{value:any,bytes:number}>} */
     const pages = new Map();
     /** @type {Map<string,AbortController>} */
@@ -65,7 +66,7 @@ function cache(read, limit, parallel) {
             throw Error('Invalid scenery directory reference');
         const controller = new AbortController();
         active.set(key, controller);
-        read(key, controller.signal)
+        read(key, controller.signal, priority, bytes)
             .then((result) => {
                 if (controller.signal.aborted) return;
                 if (
@@ -131,9 +132,9 @@ export function openDirectory(directory, base, sizes, read) {
     // original order within a paint layer as neighbouring buckets change.
     /** @type {WeakMap<Feature, number>} */
     const sourceOrder = new WeakMap();
-    const flight = cache(read, 512 * 1024, 4);
-    const ground = cache(read, 6 * 1024 * 1024, 4);
-    const browse = cache(read, 6 * 1024 * 1024, 2);
+    const flight = cache(read, 512 * 1024, 4, 'flight');
+    const ground = cache(read, 6 * 1024 * 1024, 4, 'detail');
+    const browse = cache(read, 6 * 1024 * 1024, 2, 'map');
 
     /** A cold index is unknown until every intersecting branch has answered.
      * @param {Node[]|undefined} rows @param {number[]} box

@@ -214,8 +214,17 @@ export function treeDetail(world, cells, stream, small, budget) {
             b.count = n;
             b.visible = n > 0;
             if (n) {
-                b.instanceMatrix.needsUpdate = true;
-                if (b.instanceColor) b.instanceColor.needsUpdate = true;
+                // The pool can hold an entire forest. Only its active prefix
+                // was rewritten. Three copies these ranges to its GPU wrappers.
+                const { instanceMatrix, instanceColor } = b;
+                instanceMatrix.clearUpdateRanges();
+                instanceMatrix.addUpdateRange(0, n * 16);
+                instanceMatrix.needsUpdate = true;
+                if (instanceColor) {
+                    instanceColor.clearUpdateRanges();
+                    instanceColor.addUpdateRange(0, n * 3);
+                    instanceColor.needsUpdate = true;
+                }
             }
         }
     }

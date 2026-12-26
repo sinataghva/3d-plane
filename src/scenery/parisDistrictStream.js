@@ -1,3 +1,4 @@
+import { schedulePage } from './pageScheduler.js';
 import * as THREE from 'three';
 import { addRegionDistanceFade } from './regionDetail.js';
 
@@ -29,7 +30,8 @@ export function parisDistrictStream(world, excluded, heights, close) {
     const dates = new Map();
     /** @type {Map<string,AbortController>} */
     const pending = new Map();
-    const failed = new Set();
+    /** @type {Map<string,number>} */
+    const retry = new Map();
     /** @type {Map<string,number>} */
     let wanted = new Map();
     /** @param {Block} block @param {number} i @param {number} t */
@@ -40,7 +42,8 @@ export function parisDistrictStream(world, excluded, heights, close) {
         pending.delete(key);
         if (!wanted.has(key)) return;
         if (!result || !result.position.length) {
-            failed.add(key);
+            retry.set(key, result ? Infinity : performance.now() + 2500);
+            if (!result) packs.delete(key);
             return;
         }
         const geometry = new THREE.BufferGeometry();
@@ -86,21 +89,31 @@ export function parisDistrictStream(world, excluded, heights, close) {
     };
     // Near and distant meshes use the same local pack. Share the fetch and
     // retain only compressed bytes while this neighbourhood is in range.
-    /** @type {Map<string,Promise<ArrayBuffer>>} */
+    /** @type {Map<string,{request:Promise<ArrayBuffer>,controller:AbortController,near?:AbortSignal}>} */
     const packs = new Map();
-    /** @param {string} key */
-    function bytesFor(key) {
+    /** @param {string} key @param {AbortSignal} [near] */
+    function bytesFor(key, near) {
         let job = packs.get(key);
         if (!job) {
-            job = fetch(
-                import.meta.env.BASE_URL + 'paris-detail/b-' + key + '.gz'
-            ).then((response) => {
+            const controller = new AbortController();
+            const { signal } = controller;
+            const request = schedulePage('detail', signal, async () => {
+                const response = await fetch(
+                    import.meta.env.BASE_URL + 'paris-detail/b-' + key + '.gz',
+                    { signal }
+                );
                 if (!response.ok) throw Error('Missing local buildings');
                 return response.arrayBuffer();
+            }).catch((error) => {
+                if (packs.get(key)?.controller === controller)
+                    packs.delete(key);
+                throw error;
             });
+            job = { request, controller };
             packs.set(key, job);
         }
-        return job;
+        if (near) job.near = near;
+        return job.request;
     }
     /** @param {string} key */
     async function load(key) {
@@ -112,7 +125,7 @@ export function parisDistrictStream(world, excluded, heights, close) {
                 worker.postMessage({ key, bytes }, [bytes.buffer]);
         } catch {
             if (!controller.signal.aborted) {
-                failed.add(key);
+                if (wanted.has(key)) retry.set(key, performance.now() + 2500);
                 pending.delete(key);
             }
         }
@@ -177,8 +190,13 @@ export function parisDistrictStream(world, excluded, heights, close) {
                         const d = Math.hypot(dx, dz);
                         if (d < radius) wanted.set(key, d);
                     }
-                for (const key of packs.keys())
-                    if (!wanted.has(key)) packs.delete(key);
+                for (const key of retry.keys())
+                    if (!wanted.has(key)) retry.delete(key);
+                for (const [key, job] of packs)
+                    if (!wanted.has(key) && (!job.near || job.near.aborted)) {
+                        job.controller.abort();
+                        packs.delete(key);
+                    }
                 for (const [key, block] of blocks)
                     if (!wanted.has(key)) {
                         group.remove(block.mesh);
@@ -200,6 +218,7 @@ export function parisDistrictStream(world, excluded, heights, close) {
                         (reach + sphere.radius) ** 2;
             }
             if (pending.size < 2) {
+                const now = performance.now();
                 let next = '',
                     best = Infinity;
                 for (const [key, d] of wanted)
@@ -207,7 +226,7 @@ export function parisDistrictStream(world, excluded, heights, close) {
                         d < best &&
                         !blocks.has(key) &&
                         !pending.has(key) &&
-                        !failed.has(key)
+                        now >= (retry.get(key) ?? 0)
                     ) {
                         best = d;
                         next = key;
@@ -217,9 +236,16 @@ export function parisDistrictStream(world, excluded, heights, close) {
         },
         dispose() {
             worker.terminate();
+            for (const { controller } of packs.values()) controller.abort();
             packs.clear();
             for (const c of pending.values()) c.abort();
             for (const b of blocks.values()) b.mesh.geometry.dispose();
+            pending.clear();
+            retry.clear();
+            blocks.clear();
+            dates.clear();
+            wanted.clear();
+            group.clear();
             material.dispose();
         }
     };

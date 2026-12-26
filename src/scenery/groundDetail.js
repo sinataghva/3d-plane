@@ -45,9 +45,9 @@ const CACHE_LIMIT = 80;
 /** @typedef {{ax:number,az:number,bx:number,bz:number,width:number,kind:SurfaceKind,bridge?:number[],corners?:number[][],wear?:number[]}} Strip */
 /** @typedef {{x:number,z:number,y:number,strips:Strip[],junctions?:{x:number,z:number,radius:number}[],ribbons?:import('./groundRibbons.js').RibbonTile[],patches?:import('./scenerySurfaces.js').SurfacePatch[],priority:number}} Tile */
 /** Interpolate the same triangles as the rendered terrain mesh. */
-/** @param {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number,height:(x:number,z:number)=>number,terrainHeight?:(x:number,z:number)=>number}} world */
+/** @param {{width:number,depth:number,terrainSegments?:number,elevationStream?:import('./terrainStream.js').TerrainStream,minX:number,minZ:number,height:(x:number,z:number)=>number,terrainHeight?:(x:number,z:number)=>number}} world */
 export function createRenderedHeight(world) {
-    return renderedSurface(world);
+    return world.elevationStream?.height ?? renderedSurface(world);
 }
 /** @param {number} distance @param {number} radius */
 export function detailOpacity(distance, radius) {
@@ -56,12 +56,12 @@ export function detailOpacity(distance, radius) {
 }
 /** Clip a ribbon to the terrain mesh's existing triangle grid.
  * @param {number[][]} corners
- * @param {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number}} world
+ * @param {{width:number,depth:number,terrainSegments?:number,terrainRows?:number,minX:number,minZ:number}} world
  * @returns {number[][]} */
 export function clipToTerrain(corners, world) {
     const segments = world.terrainSegments ?? 256;
     const sx = world.width / segments,
-        sz = world.depth / segments;
+        sz = world.depth / (world.terrainRows ?? segments);
     const xs = corners.map((p) => p[0]),
         zs = corners.map((p) => p[1]);
     const x0 = Math.max(0, Math.floor((Math.min(...xs) - world.minX) / sx)),
@@ -71,7 +71,7 @@ export function clipToTerrain(corners, world) {
         );
     const z0 = Math.max(0, Math.floor((Math.min(...zs) - world.minZ) / sz)),
         z1 = Math.min(
-            segments - 1,
+            (world.terrainRows ?? segments) - 1,
             Math.floor((Math.max(...zs) - world.minZ) / sz)
         );
     const result = [];

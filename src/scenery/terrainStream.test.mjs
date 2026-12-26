@@ -1,0 +1,278 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    bakeTerrain,
+    openRaster,
+    terrainReader
+} from '../../scripts/scenery/terrainPack.mjs';
+import { createTerrainStream } from './terrainStream.js';
+import {
+    encodeTerrain,
+    decodeTerrain,
+    terrainBounds,
+    STRIDE,
+    POST_BYTES
+} from './terrainFormat.js';
+import { sceneryBudget } from './sceneryBudget.js';
+
+const grid = {
+    version: 1,
+    step: 64,
+    columns: 265,
+    rows: 18,
+    origin: [25, 55],
+    minX: -32768,
+    minZ: -32768,
+    datum: 200,
+    revision: 7
+};
+const start = { x: 100, z: 250 },
+    end = { x: 1000100, z: 250 };
+const post = (i, j) => Math.fround(2 * i + 3 * j + 0.25);
+const scratch = [];
+afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const root of scratch.splice(0))
+        rmSync(root, { recursive: true, force: true });
+});
+
+function packet(url) {
+    const [level, x, z] = url
+        .split('/')
+        .pop()
+        .slice(0, -4)
+        .split('-')
+        .map(Number);
+    const values = new Float32Array(STRIDE ** 2);
+    for (let i = 0; i < STRIDE; i++)
+        for (let j = 0; j < STRIDE; j++)
+            values[i + STRIDE * j] = post(
+                (x * 64 + i - 1) * level,
+                (z * 64 + j - 1) * level
+            );
+    return encodeTerrain(grid.revision, level, x, z, values);
+}
+it('pins the pilot while browsing, then releases remote heights, retries and leases every time the view returns', async () => {
+    const budget = sceneryBudget(true),
+        s = createTerrainStream('region/', grid, budget);
+    vi.stubGlobal('fetch', async (url) => new globalThis.Response(packet(url)));
+    await s.prepare([start], start, true);
+    const initial = s.stats(),
+        h = s.height(start.x, start.z);
+    expect(initial.terrainPages).toBe(85);
+    for (let i = 0; i < 3; i++) {
+        await s.prepare([start], end, true);
+        expect(s.page(8, 8)).toBeDefined();
+        expect(s.height(start.x, start.z)).toBe(h);
+        expect(s.page(252, 8)).toBeDefined();
+        await s.prepare([end], end, true);
+        expect(s.page(8, 8)).toBeUndefined();
+        expect(s.parent(8, 8)).toBeUndefined();
+        expect(s.update([start])).toBe(false);
+        await s.prepare([start], start, true);
+        expect(s.page(252, 8)).toBeUndefined();
+        expect(s.parent(252, 8)).toBeUndefined();
+        expect(s.stats()).toMatchObject({
+            terrainPages: initial.terrainPages,
+            terrainPending: 0,
+            terrainRetries: 0,
+            terrainFailures: 0
+        });
+        expect(budget.stats().terrainBytes).toBe(
+            initial.terrainPages * POST_BYTES
+        );
+    }
+    expect(s.stats().terrainEvictions).toBeGreaterThan(400);
+    expect(s.update([{ x: 1e8, z: 0 }])).toBe(false);
+    s.dispose();
+    expect(budget.stats().terrainBytes).toBe(0);
+});
+it('never accepts a wrong location, version, bad checksum or truncated height page', () => {
+    const bytes = packet('1-0-0.bin');
+    expect(() => decodeTerrain(bytes, 8, 1, 0, 0)).toThrow();
+    expect(() => decodeTerrain(bytes, 7, 1, 1, 0)).toThrow();
+    expect(() => decodeTerrain(bytes.subarray(0, 40), 7, 1, 0, 0)).toThrow();
+    bytes[100] ^= 1;
+    expect(() => decodeTerrain(bytes, 7, 1, 0, 0)).toThrow();
+    expect(() => terrainBounds({ ...grid, step: 0 })).toThrow();
+});
+it('retries missing terrain and never grants collision clearance using only the parent', async () => {
+    const pool = sceneryBudget(true),
+        s = createTerrainStream('', grid, pool);
+    let fail = true;
+    vi.stubGlobal(
+        'fetch',
+        async (url) =>
+            new globalThis.Response(
+                fail && url.endsWith('1-8-8.bin')
+                    ? new Uint8Array(0)
+                    : packet(url)
+            )
+    );
+    s.view(start.x, start.z);
+    expect(s.update([start])).toBe(false);
+    await vi.waitFor(() => expect(s.stats().terrainRetries).toBe(1));
+    expect(s.covered(8, 8)).toBe(true);
+    expect(s.update([start])).toBe(false);
+    fail = false;
+    await s.prepare([start], start, true);
+    expect(s.stats().terrainFailures).toBe(1);
+    expect(s.update([start])).toBe(true);
+    s.dispose();
+    expect(pool.stats().terrainBytes).toBe(0);
+});
+it('releases pending downloads on close and rejects callbacks that arrive late', async () => {
+    const pool = sceneryBudget(true),
+        s = createTerrainStream('', grid, pool);
+    const pending = [];
+    vi.stubGlobal(
+        'fetch',
+        (url, { signal }) =>
+            new Promise((resolve) => pending.push({ url, signal, resolve }))
+    );
+    s.update([start]);
+    expect(pool.stats().terrainPendingBytes).toBeGreaterThan(0);
+    s.dispose();
+    for (const { url, signal, resolve } of pending) {
+        expect(signal.aborted).toBe(true);
+        resolve(new globalThis.Response(packet(url)));
+    }
+    await vi.waitFor(() => expect(pool.stats().terrainBytes).toBe(0));
+    expect(s.stats().terrainPages).toBe(0);
+});
+it('compiles a continuous graded runway and matching normal halos over a cell edge, including an incremental edit', () => {
+    const root = mkdtempSync(join(tmpdir(), 'terrain-'));
+    scratch.push(root);
+    const mini = { ...grid, columns: 5, rows: 2, minX: 0, minZ: 0 };
+    const raster = join(root, 'height.bin');
+    const rows = new Float32Array(321 * 129);
+    for (let i = 0; i < rows.length; i++)
+        rows[i] = post(i % 321, Math.floor(i / 321));
+    writeFileSync(raster, rows);
+    const source = openRaster(raster, mini);
+    const runways = [
+        {
+            points: [
+                [3300, 4096],
+                [4800, 4096]
+            ],
+            width: 30,
+            elevation: 200
+        }
+    ];
+    try {
+        const { pages } = bakeTerrain(root, mini, source.sample, { runways });
+        expect(pages).toBe(11);
+        const h = terrainReader(root, mini);
+        expect(h.height(4096, 4096)).toBe(0);
+        expect(h.height(4800, 4096)).toBe(0);
+        const read = (x, z) =>
+            decodeTerrain(
+                readFileSync(
+                    join(root, 'elevation', '1-' + x + '-' + z + '.bin')
+                ),
+                7,
+                1,
+                x,
+                z
+            );
+        const left = read(0, 0),
+            right = read(1, 0);
+        for (let j = 0; j < STRIDE; j++)
+            for (let i = 0; i < 3; i++)
+                expect(left[STRIDE * j + 64 + i]).toBe(right[STRIDE * j + i]);
+        expect(
+            bakeTerrain(root, mini, source.sample, { runways, dirty: [[0, 0]] })
+                .pages
+        ).toBe(5);
+        expect(() =>
+            bakeTerrain(root, mini, () => 0, { coast: { at: () => 'unknown' } })
+        ).toThrow(/coverage/);
+    } finally {
+        source.close();
+    }
+});
+
+it('reads the same departure pages on 49 km, 410 × 381 km and 1085 km charts', async () => {
+    const samples = [];
+    for (const [columns, rows] of [
+        [12, 12],
+        [100, 93],
+        [265, 265]
+    ]) {
+        const budget = sceneryBudget(true);
+        const stream = createTerrainStream(
+            'region/',
+            { ...grid, minX: -24576, minZ: -24576, columns, rows },
+            budget
+        );
+        const requests = [];
+        vi.stubGlobal('fetch', async (url) => {
+            requests.push(url);
+            return new globalThis.Response(packet(url));
+        });
+        await stream.prepare([start], start, true);
+        samples.push({
+            requests: requests.sort(),
+            bytes: budget.stats().terrainBytes,
+            height: stream.height(start.x, start.z)
+        });
+        stream.dispose();
+        expect(budget.stats().terrainBytes).toBe(0);
+    }
+    expect(samples[0].requests).toHaveLength(85);
+    expect(samples[1]).toEqual(samples[0]);
+    expect(samples[2]).toEqual(samples[0]);
+});
+
+it('unions the moving pilot and follow windows without refetching terrain on release', async () => {
+    const budget = sceneryBudget(true),
+        s = createTerrainStream('region/', grid, budget);
+    const requests = [];
+    vi.stubGlobal('fetch', async (url) => {
+        requests.push(url);
+        return new globalThis.Response(packet(url));
+    });
+    const pilot = { ...start, id: 'pilot' };
+    const contact = { x: 3 * 4096 + 50, z: 250, id: 'missile' };
+    await s.prepare([pilot], pilot, true);
+    const original = Array.from({ length: 81 }, (_, i) =>
+        s.page(4 + (i % 9), 4 + Math.floor(i / 9))
+    );
+    const home = budget.stats().terrainBytes;
+    async function follow(p, actors) {
+        s.view(p.x, p.z, pilot);
+        await vi.waitFor(() => {
+            expect(s.update(actors)).toBe(true);
+            expect(s.stats().terrainPending).toBe(0);
+            expect(s.stats().terrainWanted).toBe(s.stats().terrainPages);
+        });
+    }
+    await follow(contact, [pilot, contact]);
+    for (const [i, page] of original.entries())
+        expect(s.page(4 + (i % 9), 4 + Math.floor(i / 9))).toBe(page);
+    expect(s.stats().terrainEvictions).toBe(0);
+    // Release before impact. The missile still has its own forecast.
+    const loaded = requests.length;
+    s.view(pilot.x, pilot.z);
+    expect(s.update([pilot, contact])).toBe(true);
+    expect(s.stats().terrainPending).toBe(0);
+    expect(requests.length).toBe(loaded);
+    // A long camera separation and a moving pilot exercise both limits.
+    await follow(end, [pilot]);
+    expect(s.page(4, 8)).toBeDefined();
+    pilot.x += 4096;
+    await follow(end, [pilot]);
+    expect(s.page(4, 8)).toBeUndefined();
+    expect(s.page(13, 8)).toBeDefined();
+    expect(s.stats().terrainPages).toBeLessThanOrEqual(180);
+    const afterImpact = requests.length;
+    await s.prepare([pilot], pilot, true);
+    expect(requests.length).toBe(afterImpact);
+    expect(s.stats().terrainPages).toBe(85);
+    expect(budget.stats().terrainBytes).toBe(home);
+    s.dispose();
+    expect(budget.stats().terrainBytes).toBe(0);
+});

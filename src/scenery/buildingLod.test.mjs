@@ -216,6 +216,10 @@ it('evicts only the fittings owned by a retired batch, even in a shared cell', (
     fittings.attach(a, [2, 3, 4, 1, 1, 1, 0]);
     fittings.attach(b, [12, 3, 4, 1, 1, 1, 0]);
     expect(count()).toBe(2);
+    // Keep even sparse cells on the shared WebGPU instance-attribute path.
+    const bytes = fittings.group.children[0].instanceMatrix.array.byteLength;
+    expect(bytes).toBeGreaterThan(64 * 1024);
+    expect(bytes).toBeLessThan(65 * 1024);
     a.dispose();
     expect(count()).toBe(1);
     b.dispose();

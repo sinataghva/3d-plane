@@ -488,13 +488,17 @@ export function getRoadStructures(world, dependencies) {
                 const len = Math.hypot(q[0] - point[0], q[1] - point[1]) || 1;
                 portals.push({
                     feature: f,
-                    recessed: !adjacent.some(
-                        (g) =>
-                            !active(g.tunnel) &&
-                            g.points
-                                .slice(1, -1)
-                                .some((p) => nodeKey(p) === nodeKey(point))
-                    ),
+                    // Rolling terrain has no persistent geometry in which to
+                    // cut a trench. Use the existing surface portal there.
+                    recessed:
+                        !world.elevationStream &&
+                        !adjacent.some(
+                            (g) =>
+                                !active(g.tunnel) &&
+                                g.points
+                                    .slice(1, -1)
+                                    .some((p) => nodeKey(p) === nodeKey(point))
+                        ),
                     point,
                     direction: [
                         (q[0] - point[0]) / len,

@@ -32,7 +32,6 @@ function terrainCuts(world, data, terrain) {
         index = /** @type {THREE.BufferAttribute} */ (geometry.index);
     if (!index) throw new Error('Terrain must be indexed');
     const positions = geometry.getAttribute('position');
-    index.setUsage(THREE.DynamicDrawUsage);
     /** @type {Map<number,{signature:string,mesh:THREE.Mesh,cut:NonNullable<ReturnType<typeof cutGridCell>>}>} */
     const patches = new Map();
     const segments = world.terrainSegments ?? 256;

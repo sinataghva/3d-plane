@@ -206,3 +206,96 @@ it('prefetches a measured turn alongside straight travel and ignores teleport di
     expect(jump.predicted.size).toBe(0);
     expect(jump.required.has('-21,14')).toBe(true);
 });
+
+it('resolves signed contact branches on demand, retries CRC errors and releases obsolete paths', async () => {
+    const { writeContactDirectory } =
+        await import('../../scripts/scenery/collisionPages.mjs');
+    const { put, files, read } = fixture();
+    const pages = {};
+    // 289 distinct 192 km parents force two branch levels before the
+    // 12 km sector, without having to manufacture all intervening geography.
+    for (let x = -8; x <= 8; x++)
+        for (let z = -8; z <= 8; z++) {
+            const px = x * 96,
+                pz = z * 96;
+            const key = px + ',' + pz,
+                cell = block(px);
+            cell.writeInt16LE(pz * 8, 2);
+            pages[key] = put(key, cell);
+        }
+    const index = {
+        ...base,
+        ...writeContactDirectory(pages, (key, raw) => put(key, raw, 0))
+    };
+    expect(index.levels).toBe(2);
+    expect(Object.keys(index.branches)).toHaveLength(4);
+    const budget = sceneryBudget(true);
+    const flight = await openCollisionPages('', index, cityCollision, budget);
+    const remote = { x: -384000 + 5, z: 5 };
+    // Standalone empty sectors are verified after resolving their parent.
+    expect(flight.has(12005, 5)).toBe(true);
+    expect(flight.collision(remote.x, remote.z, 0)).toBeUndefined();
+    const name = 'contact-branch-1--2,0.gz';
+    expect(read.mock.calls.map(([url]) => url)).not.toContain(name);
+    let time = 1000;
+    vi.spyOn(globalThis.performance, 'now').mockImplementation(() => time);
+    const good = files.get(name);
+    files.set(name, gzipSync('{}'));
+    expect(flight.update([remote])).toBe(false);
+    await vi.waitFor(() => expect(flight.stats().contactFailures).toBe(1));
+    expect(flight.has(remote.x, remote.z)).toBe(false);
+    expect(flight.collision(remote.x, remote.z, 0)).toBeUndefined();
+    files.set(name, good);
+    time += 501;
+    await flight.prepare([remote]);
+    expect(flight.update([remote])).toBe(true);
+    expect(flight.collision(remote.x, remote.z, 0)).toBe(true);
+    time += 2500;
+    flight.update([remote]);
+    expect(flight.has(start.x, start.z)).toBe(false);
+    expect(flight.stats().contactRequests).toBeLessThan(30);
+    await flight.prepare([start]);
+    expect(flight.collision(start.x, start.z, 0)).toBe(true);
+    flight.dispose();
+    expect(flight.collision(start.x, start.z, 0)).toBeUndefined();
+    expect(budget.stats().contactBytes).toBe(0);
+    await expect(
+        openCollisionPages('', { ...index, levels: -1 }, cityCollision)
+    ).rejects.toThrow('Unsupported');
+});
+
+it('reclaims a stalled contact request and reopens the gate only after a successful retry', async () => {
+    const { put, read } = fixture();
+    const pages = { '10,0': put('10,0', block(10)) };
+    const budget = sceneryBudget(true);
+    const flight = await openCollisionPages(
+        '',
+        { ...base, pages },
+        cityCollision,
+        budget
+    );
+    const remote = [{ x: 20005, z: 5 }];
+    read.mockImplementationOnce(
+        (url, { signal }) =>
+            new Promise((resolve, reject) => {
+                signal.addEventListener('abort', () => reject(signal.reason), {
+                    once: true
+                });
+            })
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+        expect(flight.update(remote)).toBe(false);
+        await vi.advanceTimersByTimeAsync(12001);
+        expect(flight.stats().contactFailures).toBe(1);
+        expect(budget.stats().contactBytes).toBe(0);
+        expect(flight.update(remote)).toBe(false);
+        await vi.advanceTimersByTimeAsync(501);
+        expect(flight.update(remote)).toBe(false);
+    } finally {
+        vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(flight.update(remote)).toBe(true));
+    flight.dispose();
+    expect(budget.stats().contactBytes).toBe(0);
+});

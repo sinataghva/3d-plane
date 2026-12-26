@@ -1,13 +1,92 @@
+import { checksum } from '../../src/scenery/bundleFormat.js';
 import { Buffer } from 'node:buffer';
 import { createCanvas } from '@napi-rs/canvas';
 import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import {
     groundGrid,
+    seaBytes,
+    seaPage,
+    OCEAN_COLOR,
     pageKey,
     PAGE_PIXELS as edge,
     PAGE_PADDING as pad
 } from '../../src/scenery/groundGrid.js';
+
+// Only fill water. Even-odd subtraction preserves every island and hole
+// from the source polygons, including in the gutters of vector pages.
+export function paintCoast(sheet, bounds, coast) {
+    if (!coast) return;
+    const { grid } = coast;
+    const { minX, minZ, width, depth } = bounds;
+    const dx = sheet.width / width,
+        dz = sheet.height / depth;
+    const col = (x) => (x - grid.minX) / 4096;
+    const row = (z) => (z - grid.minZ) / 4096;
+    const ctx = sheet.getContext('2d');
+    ctx.save();
+    ctx.fillStyle = OCEAN_COLOR;
+    for (
+        let j = Math.max(0, Math.floor(row(minZ)));
+        j < Math.min(grid.rows, row(minZ + depth));
+        j++
+    )
+        for (
+            let i = Math.max(0, Math.floor(col(minX)));
+            i < Math.min(grid.columns, col(minX + width));
+            i++
+        ) {
+            const tile = coast.tile(i, j);
+            if (tile.kind !== 'sea' && tile.kind !== 'coast') continue;
+            const x = (grid.minX + i * 4096 - minX) * dx,
+                z = (grid.minZ + j * 4096 - minZ) * dz;
+            ctx.beginPath();
+            ctx.rect(x, z, 4096 * dx, 4096 * dz);
+            if (tile.kind === 'coast') {
+                if (!tile.land?.length) throw Error('Missing land mask');
+                for (const poly of tile.land)
+                    for (const ring of poly) {
+                        ctx.moveTo(
+                            (ring[0][0] - minX) * dx,
+                            (ring[0][1] - minZ) * dz
+                        );
+                        for (let k = 1; k < ring.length; k++)
+                            ctx.lineTo(
+                                (ring[k][0] - minX) * dx,
+                                (ring[k][1] - minZ) * dz
+                            );
+                        ctx.closePath();
+                    }
+            }
+            ctx.fill('evenodd');
+        }
+    ctx.restore();
+}
+
+function oceanBits(bounds, g, coast) {
+    if (!coast || g.whole) return;
+    const { grid } = coast;
+    if (
+        grid.step !== 64 ||
+        g.cols !== grid.columns ||
+        g.rows !== grid.rows ||
+        Math.max(
+            Math.abs(bounds.minX - grid.minX),
+            Math.abs(bounds.minZ - grid.minZ),
+            Math.abs(bounds.width - grid.columns * 4096),
+            Math.abs(bounds.depth - grid.rows * 4096)
+        ) > 0.01
+    )
+        throw Error('Ground and coast grids disagree');
+    const bits = Buffer.alloc(seaBytes(g));
+    for (let j = 0; j < g.rows; j++)
+        for (let i = 0; i < g.cols; i++)
+            if (coast.tile(i, j).kind === 'sea') {
+                const index = j * g.cols + i;
+                bits[index >> 3] |= 1 << (index & 7);
+            }
+    return bits.some(Boolean) ? bits : undefined;
+}
 
 // Include the real neighbouring texels when encoding, then crop them on decode.
 // The outer rows clamp at the source edge, including partial final tiles.
@@ -33,7 +112,7 @@ function encodePage(image, x, z, w, h) {
 // gets the same geographic painter and a crop of each native raster. An
 // ordered spatial tree stores every source reference once, even when a
 // long road or woodland spans hundreds of pages.
-export function vectorPageSource(world, api, tint) {
+export function vectorPageSource(world, api, tint, coast) {
     const relief = api.createReliefCanvas(world);
     const rows = [];
     for (const f of world.data.features) {
@@ -134,10 +213,11 @@ export function vectorPageSource(world, api, tint) {
             crop(relief),
             crop(tint)
         );
+        paintCoast(page, { minX, minZ, width, depth }, coast);
         return page.toBuffer('image/webp', 97);
     };
 }
-export function bakeGroundPages(root, world, sheet, api, tint) {
+export function bakeGroundPages(root, world, sheet, api, tint, coast) {
     const {
         minX,
         minZ,
@@ -149,13 +229,15 @@ export function bakeGroundPages(root, world, sheet, api, tint) {
     const grid = groundGrid(bounds, 0),
         pages = [],
         images = [];
+    const sea = oceanBits(bounds, grid, coast);
+    let seaPages = 0;
     function append(key, bytes) {
         pages.push([key, bytes.length]);
         images.push(bytes);
     }
     const render =
         Math.max(grid.width, grid.height) > 4096
-            ? vectorPageSource(world, api, tint)
+            ? vectorPageSource(world, api, tint, coast)
             : undefined;
     for (const level of grid.whole ? [0] : [1, 0]) {
         const g = groundGrid(bounds, level),
@@ -172,6 +254,7 @@ export function bakeGroundPages(root, world, sheet, api, tint) {
                 grid.width / (level ? 4 : 1),
                 grid.height / (level ? 4 : 1)
             );
+            paintCoast(raster, bounds, coast);
             if (g.whole) append('whole', raster.toBuffer('image/webp', 97));
             else source = ctx.getImageData(0, 0, g.width, g.height);
             raster.width = raster.height = 1;
@@ -179,6 +262,10 @@ export function bakeGroundPages(root, world, sheet, api, tint) {
         if (!g.whole) {
             for (let j = 0; j < g.rows; j++)
                 for (let i = 0; i < g.cols; i++) {
+                    if (seaPage(sea, grid, level, i, j)) {
+                        seaPages++;
+                        continue;
+                    }
                     const x = i * edge,
                         z = j * edge,
                         w = Math.min(edge, g.width - x),
@@ -200,10 +287,16 @@ export function bakeGroundPages(root, world, sheet, api, tint) {
     }
     // One startup fetch regardless of the total area. No national page manifest.
     const header = Buffer.from(
-        JSON.stringify({ version: 1, bounds, pages }) + '\n'
+        JSON.stringify(
+            sea
+                ? { version: 2, bounds, pages, seaHash: checksum(sea) }
+                : { version: 1, bounds, pages }
+        ) + '\n'
     );
+    if (sea) images.unshift(sea);
     writeFileSync(
         root + 'ground-meta.gz',
         gzipSync(Buffer.concat([header, ...images]), { level: 1 })
     );
+    return { seaPages };
 }

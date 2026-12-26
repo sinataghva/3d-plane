@@ -1,3 +1,4 @@
+import { createTerrainTiles } from './terrainTiles.js';
 import { bindGroundPages } from './groundPages.js';
 import { facadeStyle } from './facadeFamily.js';
 import { DISTRICT } from './spatial.js';
@@ -109,28 +110,44 @@ export function createTerrain(
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     bindGroundPages(texture);
-    const ground = new THREE.PlaneGeometry(
-        world.width,
-        world.depth,
-        world.terrainSegments ?? 256,
-        world.terrainSegments ?? 256
-    );
-    ground.rotateX(-Math.PI / 2);
     const centerX = (world.minX + world.maxX) / 2;
     const centerZ = (world.minZ + world.maxZ) / 2;
-    ground.translate(centerX, 0, centerZ);
-    const positions = ground.getAttribute('position');
-    for (let i = 0; i < positions.count; i++)
-        positions.setY(
-            i,
-            world.terrainHeight(positions.getX(i), positions.getZ(i))
-        );
+    const stream = world.elevationStream;
     const quaysGroup = new THREE.Group();
-    addParisQuays(ground, world, quaysGroup);
-    ground.computeVertexNormals();
-    let surfaceGeometry = cutStadiumTerrain(ground, world.stadium);
-    for (const garden of [world.trocadero, world.invalides, world.versailles])
-        if (garden) surfaceGeometry = cutTerrain(surfaceGeometry, garden.mask);
+    // Compact authored charts have hand-cut rivers, gardens and stadiums.
+    // The rolling mesh path never allocates a chart-wide PlaneGeometry.
+    function compactSurface() {
+        const ground = new THREE.PlaneGeometry(
+            world.width,
+            world.depth,
+            world.terrainSegments ?? 256,
+            world.terrainSegments ?? 256
+        );
+        ground.rotateX(-Math.PI / 2);
+        ground.translate(centerX, 0, centerZ);
+        const positions = ground.getAttribute('position');
+        for (let i = 0; i < positions.count; i++)
+            positions.setY(
+                i,
+                world.terrainHeight(positions.getX(i), positions.getZ(i))
+            );
+
+        addParisQuays(ground, world, quaysGroup);
+        ground.computeVertexNormals();
+        let surfaceGeometry = cutStadiumTerrain(ground, world.stadium);
+        for (const garden of [
+            world.trocadero,
+            world.invalides,
+            world.versailles
+        ])
+            if (garden)
+                surfaceGeometry = cutTerrain(surfaceGeometry, garden.mask);
+
+        return { surfaceGeometry, positions };
+    }
+    const sheet = stream ? undefined : compactSurface();
+    const surfaceGeometry =
+        sheet?.surfaceGeometry ?? new THREE.BufferGeometry();
     const terrain = new THREE.Mesh(
         surfaceGeometry,
         new THREE.MeshLambertMaterial({ map: texture })
@@ -144,13 +161,44 @@ export function createTerrain(
         treeCells && gpu
             ? treeDetail(world, treeCells, rural, compact, budget)
             : null;
-    const selectTerrain = gpu
-        ? terrainVisibility(terrain.geometry, world.terrainSegments ?? 256)
-        : null;
+    const rolling = stream
+        ? createTerrainTiles(world, terrain.material, {
+              budget,
+              mobile: compact,
+              page: stream.page,
+              covered: stream.covered,
+              parent: stream.parent
+          })
+        : undefined;
+    if (rolling) group.userData.terrainTiles = rolling;
+    let lastView = 0;
+    const selectTerrain =
+        !rolling && gpu
+            ? terrainVisibility(terrain.geometry, world.terrainSegments ?? 256)
+            : null;
     const frustum = new THREE.Frustum(),
         vp = new THREE.Matrix4();
     /** @param {THREE.PerspectiveCamera} camera @param {number} pixels */
-    group.userData.updateView = (camera, pixels, dual = false) => {
+    group.userData.updateView = (
+        camera,
+        pixels,
+        dual = false,
+        focus = camera.position,
+        keepPilot = false
+    ) => {
+        if (rolling && stream) {
+            const pilot = keepPilot ? focus : undefined;
+            stream.view(camera.position.x, camera.position.z, pilot);
+            const now = performance.now();
+            rolling.update(
+                camera,
+                pixels,
+                focus,
+                Math.min(0.1, (now - lastView) / 1000),
+                pilot
+            );
+            lastView = now;
+        }
         camera.updateMatrixWorld(true);
         frustum.setFromProjectionMatrix(
             vp.multiplyMatrices(
@@ -163,6 +211,7 @@ export function createTerrain(
         woodland?.update(camera.position, pixels, frustum);
     };
     group.userData.disposeDetail = () => {
+        rolling?.dispose();
         rural?.close();
         woodland?.dispose();
         woodland?.group.children.forEach((m) => {
@@ -170,53 +219,60 @@ export function createTerrain(
         });
     };
     if (groundRelief) terrain.userData.groundRelief = groundRelief;
+    if (rolling) {
+        terrain.visible = false;
+        // Keep the material handle at child 0 for ground and road shaders.
+    }
     group.add(terrain);
+    if (rolling) group.add(rolling.group);
     if (fallback) group.add(fallback.group);
     if (woodland) group.add(woodland.group);
     if (quaysGroup.children.length) group.add(quaysGroup);
-    // A muted continuation permits unrestricted flight beyond the detailed area.
-    // Cut out the detailed region AND its 3 km transition shoulders. A solid
-    // plane at -35 m otherwise covers terrain below the departure elevation.
-    const outerShape = new THREE.Shape([
-        new THREE.Vector2(-50000, -50000),
-        new THREE.Vector2(50000, -50000),
-        new THREE.Vector2(50000, 50000),
-        new THREE.Vector2(-50000, 50000)
-    ]);
-    outerShape.closePath();
-    const opening = new THREE.Path([
-        new THREE.Vector2(world.minX - 3000, -world.maxZ - 3000),
-        new THREE.Vector2(world.maxX + 3000, -world.maxZ - 3000),
-        new THREE.Vector2(world.maxX + 3000, -world.minZ + 3000),
-        new THREE.Vector2(world.minX - 3000, -world.minZ + 3000)
-    ]);
-    opening.closePath();
-    outerShape.holes.push(opening);
-    const outer = new THREE.Mesh(
-        new THREE.ShapeGeometry(outerShape),
-        new THREE.MeshLambertMaterial({
-            color: world.data.landscape === 'arid' ? 0xa9987a : 0x798861
-        })
-    );
-    outer.name = 'Distant plain outside mapped terrain';
-    outer.rotation.x = -Math.PI / 2;
-    outer.position.y = -35;
-    group.add(outer);
-    // Join the detailed tile to the distant plain using the same collision height.
-    for (const [cx, cz, w, d] of [
-        [world.minX - 1500, centerZ, 3000, world.depth + 6000],
-        [world.maxX + 1500, centerZ, 3000, world.depth + 6000],
-        [centerX, world.minZ - 1500, world.width, 3000],
-        [centerX, world.maxZ + 1500, world.width, 3000]
-    ]) {
-        const apron = new THREE.PlaneGeometry(w, d, 64, 64);
-        apron.rotateX(-Math.PI / 2);
-        apron.translate(cx, 0, cz);
-        const points = apron.getAttribute('position');
-        for (let i = 0; i < points.count; i++)
-            points.setY(i, world.height(points.getX(i), points.getZ(i)));
-        apron.computeVertexNormals();
-        group.add(new THREE.Mesh(apron, outer.material));
+    if (!rolling) {
+        // A muted continuation permits unrestricted flight beyond the detailed area.
+        // Cut out the detailed region AND its 3 km transition shoulders. A solid
+        // plane at -35 m otherwise covers terrain below the departure elevation.
+        const outerShape = new THREE.Shape([
+            new THREE.Vector2(-50000, -50000),
+            new THREE.Vector2(50000, -50000),
+            new THREE.Vector2(50000, 50000),
+            new THREE.Vector2(-50000, 50000)
+        ]);
+        outerShape.closePath();
+        const opening = new THREE.Path([
+            new THREE.Vector2(world.minX - 3000, -world.maxZ - 3000),
+            new THREE.Vector2(world.maxX + 3000, -world.maxZ - 3000),
+            new THREE.Vector2(world.maxX + 3000, -world.minZ + 3000),
+            new THREE.Vector2(world.minX - 3000, -world.minZ + 3000)
+        ]);
+        opening.closePath();
+        outerShape.holes.push(opening);
+        const outer = new THREE.Mesh(
+            new THREE.ShapeGeometry(outerShape),
+            new THREE.MeshLambertMaterial({
+                color: world.data.landscape === 'arid' ? 0xa9987a : 0x798861
+            })
+        );
+        outer.name = 'Distant plain outside mapped terrain';
+        outer.rotation.x = -Math.PI / 2;
+        outer.position.y = -35;
+        group.add(outer);
+        // Join the detailed tile to the distant plain using the same collision height.
+        for (const [cx, cz, w, d] of [
+            [world.minX - 1500, centerZ, 3000, world.depth + 6000],
+            [world.maxX + 1500, centerZ, 3000, world.depth + 6000],
+            [centerX, world.minZ - 1500, world.width, 3000],
+            [centerX, world.maxZ + 1500, world.width, 3000]
+        ]) {
+            const apron = new THREE.PlaneGeometry(w, d, 64, 64);
+            apron.rotateX(-Math.PI / 2);
+            apron.translate(cx, 0, cz);
+            const points = apron.getAttribute('position');
+            for (let i = 0; i < points.count; i++)
+                points.setY(i, world.height(points.getX(i), points.getZ(i)));
+            apron.computeVertexNormals();
+            group.add(new THREE.Mesh(apron, outer.material));
+        }
     }
     /** @typedef {{positions:number[],colors:number[],windows:number[],quads:number[], parts:number[],fronts:import('./parisMansard.js').Front[]}} BuildingBatch */
     const emptyBatch = () => ({
@@ -816,7 +872,8 @@ export function createTerrain(
                 range,
                 quality !== 'low',
                 group.userData.streamVelocity,
-                group.userData.pilotPosition
+                group.userData.pilotPosition,
+                group.userData.followPreview
             );
             if (horizon) {
                 const tier =
@@ -864,6 +921,10 @@ export function createTerrain(
                     shadows.contacts.update(position, now, stream.group);
             };
         } else {
+            if (!sheet)
+                throw Error(
+                    'Local Paris geometry requires its authored terrain'
+                );
             const localSkin = streamedMaterial();
             const local = createParisLocalBuildings(
                 world,
@@ -871,7 +932,7 @@ export function createTerrain(
                 builder(localSkin),
                 Float32Array.from(
                     { length: (world.terrainSegments + 1) ** 2 },
-                    (_, i) => positions.getY(i)
+                    (_, i) => sheet.positions.getY(i)
                 ),
                 localSkin
             );

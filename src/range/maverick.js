@@ -255,7 +255,7 @@ export function addMaverickPlume(model) {
 export function createMavericks(scene, airplane, onArrival, onLaunch) {
     const template = maverickModel();
     /** @type {T.Mesh[]} */ const mounts = [];
-    /** @typedef {{mesh:T.Mesh,plume:ReturnType<typeof addMaverickPlume>,trail:T.Line,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number}} Flight */
+    /** @typedef {{mesh:T.Mesh,plume:ReturnType<typeof addMaverickPlume>,trail:T.Line,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number,velocity:T.Vector3,id:string}} Flight */
     /** @type {Flight[]} */ const flights = [];
     const rails = new T.Group();
     airplane.add(rails);
@@ -309,6 +309,8 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             target: null,
             start: vec(),
             forward: vec(),
+            velocity: vec(),
+            id: '',
             age: 0,
             duration: 0
         });
@@ -317,6 +319,8 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
         capacity = 0,
         reload = 0;
     /** @type {Flight|null} */ let last = null;
+    let serial = 0;
+    const preview = vec();
     const impact = vec();
     const view = createFollowView();
     let linger = 0;
@@ -351,6 +355,11 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
         f.duration = clamp(f.start.distanceTo(t.position) / 310, 2.1, 8);
         f.forward.copy(axis).applyQuaternion(airplane.quaternion);
         f.mesh.position.copy(f.start);
+        f.id = 'missile' + ++serial;
+        // A follow request can precede the first simulation step.
+        pointAt(f.velocity, f, t, 1 / 60)
+            .sub(f.start)
+            .multiplyScalar(60);
         f.trail.visible = f.mesh.visible = true;
         const attr = f.trail.geometry.attributes.position;
         for (let i = 0; i < 24; i++)
@@ -364,6 +373,17 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
     }
     const next = vec(),
         dir = vec();
+    /** @param {T.Vector3} out @param {Flight} f @param {Target} t @param {number} age */
+    function pointAt(out, f, t, age) {
+        const u = Math.min(1, age / f.duration);
+        const arc = Math.sin(Math.PI * u);
+        out.lerpVectors(f.start, t.position, u).addScaledVector(
+            f.forward,
+            arc * 45
+        );
+        out.y += arc * 22 + t.top * u * 0.38;
+        return out;
+    }
     /** @param {number} dt */
     function step(dt) {
         linger = Math.max(0, linger - dt);
@@ -379,23 +399,20 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             if (!t) continue;
             f.age += dt;
             f.plume(f.age);
-            const u = Math.min(1, f.age / f.duration);
-            next.lerpVectors(f.start, t.position, u).addScaledVector(
-                f.forward,
-                Math.sin(Math.PI * u) * 45
-            );
-            next.y += Math.sin(Math.PI * u) * 22 + t.top * u * 0.38;
-            dir.subVectors(next, f.mesh.position).normalize();
+            pointAt(next, f, t, f.age);
+            dir.subVectors(next, f.mesh.position);
+            if (dt > 0) f.velocity.copy(dir).divideScalar(dt);
+            dir.normalize();
             f.mesh.quaternion.setFromUnitVectors(axis, dir);
             f.mesh.position.copy(next);
             const attr = f.trail.geometry.attributes.position;
             attr.array.copyWithin(0, 3);
             attr.setXYZ(23, next.x, next.y, next.z);
             attr.needsUpdate = true;
-            if (u === 1 || t.damage === t.max) {
+            if (f.age >= f.duration || t.damage === t.max) {
                 f.target = null;
                 f.mesh.visible = f.trail.visible = false;
-                if (u === 1 && t.damage < t.max) {
+                if (f.age >= f.duration && t.damage < t.max) {
                     if (f === last) {
                         impact.copy(next);
                         linger = IMPACT_HOLD;
@@ -436,8 +453,30 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             count = left;
             reload = timer;
         },
-        get positions() {
-            return flights.filter((f) => f.target).map((f) => f.mesh.position);
+        /** @param {import('../scenery/collisionPages.js').Actor[]} actors */
+        appendContacts(actors) {
+            for (const f of flights) {
+                if (!f.target) continue;
+                const { x, z } = f.mesh.position;
+                actors.push({
+                    id: f.id,
+                    x,
+                    z,
+                    vx: f.velocity.x,
+                    vz: f.velocity.z
+                });
+            }
+        },
+        get followVelocity() {
+            return last?.target ? last.velocity : null;
+        },
+        get followPreview() {
+            if (!last?.target) return null;
+            // Only the latest launch is selectable. Forecast along the same
+            // arc, stopping at impact or one local sector ahead.
+            pointAt(preview, last, last.target, last.age + 1.5);
+            const p = last.mesh.position;
+            return preview.sub(p).clampLength(0, 2000).add(p);
         },
         get count() {
             return count;

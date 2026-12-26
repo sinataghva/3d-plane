@@ -1,3 +1,4 @@
+import { schedulePage } from '../scenery/pageScheduler.js';
 /** The offline pyramid shares the projection and width of the regional map.
  * Each consumer retains only a bounded set of decoded local images.
  * @param {{minX:number,minZ:number,width:number,depth:number,data:{airfield?:string}}} world @param {boolean} [flight] */
@@ -8,7 +9,7 @@ export function parisCartography(world, flight = false) {
     const decoding = new WeakSet();
     // An HTML image can be decoded again when the staging canvas is
     // copied to the WebGPU atlas. Resolve the pixels asynchronously first.
-    const useBitmaps = flight && typeof createImageBitmap === 'function';
+    const useBitmaps = typeof createImageBitmap === 'function';
     /** @type {Map<string,ImageBitmap>} */
     const bitmaps = new Map();
     /** @type {Map<string,AbortController>} */
@@ -31,19 +32,20 @@ export function parisCartography(world, flight = false) {
         const controller = new AbortController();
         const { signal } = controller;
         active.set(key, controller);
-        fetch(import.meta.env.BASE_URL + 'paris-detail/' + key + '.webp', {
-            signal
+        schedulePage(flight ? 'detail' : 'map', signal, async () => {
+            const r = await fetch(
+                import.meta.env.BASE_URL + 'paris-detail/' + key + '.webp',
+                { signal }
+            );
+            if (!r.ok) throw Error('Unavailable ground sheet');
+            return r.blob();
         })
-            .then((r) => {
-                if (!r.ok) throw Error('Unavailable ground sheet');
-                return r.blob();
-            })
             .then((blob) => createImageBitmap(blob))
             .then((image) => {
                 if (signal.aborted) return image.close();
                 retry.delete(key);
                 const first = bitmaps.keys().next().value;
-                if (bitmaps.size >= 8 && first !== undefined) {
+                if (bitmaps.size >= (flight ? 8 : 18) && first !== undefined) {
                     bitmaps.get(first)?.close();
                     bitmaps.delete(first);
                 }

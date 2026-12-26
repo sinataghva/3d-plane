@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { DynamicDrawUsage } from 'three';
 import { test, expect } from '@playwright/test';
 import { enableTouch } from './quality.js';
 
@@ -193,19 +195,69 @@ for (const [mission, inputs] of Object.entries(departures)) {
                 const { samples, events, turn, rightBank, airborne } = flight;
                 const stats = summarize(samples);
                 const { median, worst, burst } = stats;
-                await info.attach('Frame times', {
-                    body: JSON.stringify({
+                // Keep the replay even with Playwright's terminal reporter.
+                const path = info.outputPath('frames.json');
+                await writeFile(
+                    path,
+                    JSON.stringify({
                         mission,
                         profile,
                         quality,
                         ...flight,
                         ...stats
-                    }),
+                    })
+                );
+                await info.attach('Frame times', {
+                    path,
                     contentType: 'application/json'
                 });
                 await expect(canvas).toHaveAttribute('data-backend', 'webgpu');
                 await expect(canvas).toHaveAttribute('data-quality', quality);
                 expect(errors).toEqual([]);
+                if (mission === 'tehran') {
+                    // Inspect the assembled scene after timing. Tunnel cuts
+                    // used to override terrain usage after culling was set up.
+                    const uploads = await page.evaluate((dynamic) => {
+                        const { scene, world } = window.departureTest;
+                        let grid = false,
+                            trees = 0,
+                            waste = 0;
+                        scene.traverse((o) => {
+                            const index = o.geometry?.index;
+                            if (
+                                index?.count >=
+                                world.terrainSegments ** 2 * 6
+                            ) {
+                                grid = true;
+                                if (index.usage === dynamic) waste++;
+                            }
+                            if (
+                                !o.isInstancedMesh ||
+                                !o.material.userData.foliage ||
+                                !o.visible ||
+                                !o.count
+                            )
+                                return;
+                            trees++;
+                            for (const a of [
+                                o.instanceMatrix,
+                                o.instanceColor
+                            ]) {
+                                const [range] = a.updateRanges;
+                                if (
+                                    a.updateRanges.length !== 1 ||
+                                    range.start !== 0 ||
+                                    range.count !== o.count * a.itemSize
+                                )
+                                    waste++;
+                            }
+                        });
+                        return { grid, trees, waste };
+                    }, DynamicDrawUsage);
+                    expect(uploads.grid).toBe(true);
+                    expect(uploads.trees).toBeGreaterThan(0);
+                    expect(uploads.waste).toBe(0);
+                }
                 // A responsive renderer can hide a paused simulation.
                 // Normal departures must never wait for required scenery.
                 expect(flight.coverage).toMatchObject({

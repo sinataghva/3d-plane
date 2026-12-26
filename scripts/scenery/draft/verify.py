@@ -1,4 +1,4 @@
-"""Audit a compact prepare-cities pack offline, following the runtime's references.
+"""Audit a prepare-cities pack offline, following the runtime's references.
 
 The inventory lives outside the pack. File sizes describe transport and gzip
 expansion (WebP dimensions are separate), not browser or GPU memory.
@@ -76,7 +76,8 @@ class _Pack:
         self.current = name
         _check(name not in self.files, f"Duplicate page {name}")
         path = self.root / name
-        _check(path.name == name and not path.is_symlink() and path.is_file(), f"Missing or unsafe page {name}")
+        safe = path.name == name or re.fullmatch(r"elevation/[18]-[0-9]+-[0-9]+\.bin", name)
+        _check(safe and not path.is_symlink() and path.is_file(), f"Missing or unsafe page {name}")
         data = path.read_bytes()
         raw = gzip.decompress(data) if name.endswith(".gz") else data
         _check(size is None or size == len(raw), f"Decoded size mismatch for {name}")
@@ -101,12 +102,22 @@ def _ground(pack, region):
     scale = 111320 * math.cos(math.radians(lat))
     expected = [(west - lon) * scale, (lat - north) * 111320, (east - west) * scale,
                 (north - south) * 111320]
-    _check(meta["version"] == 1 and all(math.isclose(actual, b[k], abs_tol=0.001)
+    _check(meta["version"] in (1, 2) and all(math.isclose(actual, b[k], abs_tol=0.001)
            for actual, k in zip(expected, ("minX", "minZ", "width", "depth"))), "Ground bounds mismatch")
     _check(b["minX"] <= b["spawn"]["x"] <= b["minX"] + b["width"]
            and b["minZ"] <= b["spawn"]["z"] <= b["minZ"] + b["depth"], "Spawn outside ground bounds")
     startup = {}
     cursor = 0
+    sea = b""
+    if meta["version"] == 2:
+        cols0, rows0 = (math.ceil(math.floor(n / 32 + .5) / 128) for n in (b["width"], b["depth"]))
+        cursor = (cols0 * rows0 + 7) // 8
+        _check(0 < cursor <= 8192 and cursor <= len(images) and max(cols0,rows0) > 7, "Sea coverage extent")
+        sea = images[:cursor]
+        checksum = 2166136261
+        for byte in sea:
+            checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
+        _check(checksum == meta["seaHash"], "Invalid sea coverage checksum")
     for name, size in meta["pages"]:
         _check(name not in startup and size > 0, "Invalid startup ground page")
         startup[name] = images[cursor:cursor + size]
@@ -131,6 +142,11 @@ def _ground(pack, region):
         for i in range(cols):
             for j in range(rows):
                 key = f"surface-{level}-{i}-{j}"
+                if sea:
+                    ids = (row * cols0 + col for row in range(j * scale, min(rows0, (j+1) * scale))
+                           for col in range(i * scale, min(cols0, (i+1) * scale)))
+                    if all(sea[k // 8] & (1 << (k % 8)) for k in ids):
+                        continue
                 x, z = b["minX"] + i * 128 * dx, b["minZ"] + j * 128 * dz
                 u, v = min(128, w - i * 128), min(128, h - j * 128)
                 page = pack.read(key + ".webp", bounds=[x, z, x + u * dx, z + v * dz])
@@ -170,22 +186,40 @@ def _landscape(pack):
 
 def _contacts(pack, payload, bounds):
     index = payload["collisionIndex"]
-    _check(index["format"] == 1 and index["span"] == 2000 and index["spawn"] == bounds["spawn"],
+    levels = index.get("levels", 0)
+    legacy = (index["format"] == 1 and ("pages" in index) != ("sectors" in index)
+              and "branches" not in index and "levels" not in index)
+    tree = (index["format"] == 2 and "pages" not in index and "sectors" not in index
+            and "branches" in index and isinstance(levels, int) and 1 <= levels <= 3
+            and len(index["branches"]) <= 256)
+    _check((legacy or tree) and index["span"] == 2000 and index["spawn"] == bounds["spawn"],
            "Contact grid mismatch")
 
-    def get(key, descriptor, span):
+    def get(key, descriptor, span, prefix=""):
         size, stored, crc, split = descriptor
         _check(0 <= split <= size <= MAX_CONTACT, "Invalid contact split or size")
-        name = f"contact-{key}.gz"
-        x, z = map(int, key.removeprefix("sector-").split(","))
+        name = f"contact-{prefix}{key}.gz"
+        x, z = map(int, key.split(","))
+        _check(key == f"{x},{z}", "Noncanonical contact address")
         page = pack.read(name, size, _box(x, z, span))
         _check(pack.files[name]["storedBytes"] == stored and zlib.crc32(page) == crc,
                f"Contact checksum mismatch for {name}")
         return page
 
     pages = dict(index.get("pages", {}))
-    for sector, descriptor in index.get("sectors", {}).items():
-        for key, ref in _json(get("sector-" + sector, descriptor, 12000)).items():
+    rows = index.get("branches", index.get("sectors", {}))
+    for level in range(levels, 0, -1):
+        children = {}
+        for parent, descriptor in rows.items():
+            raw = get(parent, descriptor, 12000 * 16 ** level, f"branch-{level}-")
+            for key, ref in _json(raw).items():
+                x, z = map(int, key.split(","))
+                _check(key not in children and parent == f"{x // 16},{z // 16}",
+                       "Wrong contact branch")
+                children[key] = ref
+        rows = children
+    for sector, descriptor in rows.items():
+        for key, ref in _json(get(sector, descriptor, 12000, "sector-")).items():
             x, z = map(int, key.split(","))
             _check(key not in pages and sector == f"{x // 6},{z // 6}", "Wrong contact sector")
             pages[key] = ref
@@ -306,6 +340,51 @@ def _manifest(pack, payload, bounds):
     return len(entries)
 
 
+def _terrain(pack, region, bounds):
+    grid = _json(pack.read("terrain.json"))
+    cols, rows = grid["columns"], grid["rows"]
+    _check(grid["version"] == 1 and grid["step"] == 64 and
+           all(type(n) is int and 1 <= n <= 8192 for n in (cols, rows)) and
+           type(grid["revision"]) is int and 0 < grid["revision"] <= 0xffffffff and
+           _number(grid["datum"]) and grid["origin"] == region["origin"] and
+           all(abs(grid[k] - bounds[k]) <= .01 for k in ("minX", "minZ")) and
+           abs(cols * 4096 - bounds["width"]) <= .01 and abs(rows * 4096 - bounds["depth"]) <= .01,
+           "Invalid terrain grid")
+    overview = _json(pack.read("overview.gz"))
+    n = overview["size"]
+    _check(type(n) is int and 2 <= n <= 513 and overview["bounds"] == region["bounds"] and
+           len(overview["values"]) == n*n and all(map(_number, overview["values"])), "Invalid overview")
+    pack.read("map.gz")
+    folder = pack.root / "elevation"
+    _check(folder.is_dir() and not folder.is_symlink(), "Missing elevation directory")
+    extra = {p.name for p in folder.iterdir()}
+    # A three-post overlap gives the same height and both normal samples.
+    # Retain only the southern edge of the last row, including on flat pages.
+    for level in (1, 8):
+        north = {}
+        for z in range(math.ceil(rows / level)):
+            west = None
+            for x in range(math.ceil(cols / level)):
+                name = f"{level}-{x}-{z}.bin"
+                raw = pack.read("elevation/" + name)
+                extra.discard(name)
+                header = (0x31534b59, grid["revision"], level, x, z)
+                _check(len(raw) in (28, 24 + 67*67*4) and struct.unpack_from("<5I", raw) == header and
+                       zlib.crc32(raw[:-4]) == struct.unpack_from("<I", raw, len(raw)-4)[0],
+                       "Terrain address or checksum mismatch")
+                data = raw[20:-4]
+                _check(all(map(math.isfinite, struct.unpack(f"<{len(data)//4}f", data))), "Invalid height")
+                if len(data) == 4:
+                    data *= 67*67
+                edge = 67*4
+                left = b"".join(data[i:i+12] for i in range(0, len(data), edge))
+                _check((not z or north[x] == data[:3*edge]) and (not x or west == left),
+                       "Terrain halo mismatch")
+                north[x] = data[-3*edge:]
+                west = b"".join(data[i-12:i] for i in range(edge, len(data)+1, edge))
+    _check(not extra, "Unreferenced elevation pages")
+
+
 def inventory(root):
     """Check all page references and produce a deterministic, JSON-safe report."""
     pack = _Pack(root)
@@ -327,7 +406,11 @@ def inventory(root):
         distinct = len({item for values in skips.values() for item in values})
         if distinct:
             warnings.append(f"{distinct} skipped crossing candidates need review")
-        extra = sorted({p.name for p in pack.root.iterdir()} - pack.files.keys())
+        allowed = set(pack.files)
+        if (pack.root / "terrain.json").exists():
+            _terrain(pack, region, bounds)
+            allowed.add("elevation")
+        extra = sorted({p.name for p in pack.root.iterdir()} - allowed)
         _check(not extra, f"Unreferenced files: {extra[:5]}")
     except (OSError, EOFError, ValueError, TypeError, KeyError, IndexError, AttributeError, struct.error,
             OverflowError, zlib.error) as error:

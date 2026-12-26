@@ -1,3 +1,4 @@
+import { schedulePage } from './pageScheduler.js';
 import { ROAD_BLEND_START } from './roadSurface.js';
 import * as THREE from 'three';
 
@@ -150,11 +151,16 @@ export function createParisStreetStream(world) {
     async function manifest() {
         manifestLoading = true;
         try {
-            const response = await fetch(url + 'index.json', {
-                signal: lifetime.signal
-            });
-            if (!response.ok) throw Error();
-            available = new Set(await response.json());
+            const { signal } = lifetime;
+            available = new Set(
+                await schedulePage('detail', signal, async () => {
+                    const response = await fetch(url + 'index.json', {
+                        signal
+                    });
+                    if (!response.ok) throw Error();
+                    return response.json();
+                })
+            );
         } catch {
             retryManifest = performance.now() + 5000;
         } finally {
@@ -164,11 +170,12 @@ export function createParisStreetStream(world) {
     async function load(/** @type {Pack} */ p) {
         p.loading = true;
         try {
-            const res = await fetch(url + p.key + '.gz', {
-                signal: p.controller.signal
+            const { signal } = p.controller;
+            let bytes = await schedulePage('detail', signal, async () => {
+                const res = await fetch(url + p.key + '.gz', { signal });
+                if (!res.ok) throw Error();
+                return res.arrayBuffer();
             });
-            if (!res.ok) throw Error();
-            let bytes = await res.arrayBuffer();
             const header = new Uint8Array(bytes, 0, 2);
             if (header[0] === 31 && header[1] === 139)
                 bytes = await new Response(

@@ -1,3 +1,4 @@
+import { schedulePage } from './pageScheduler.js';
 import { parisDistrictStream } from './parisDistrictStream.js';
 import * as THREE from 'three';
 
@@ -21,14 +22,25 @@ export function createParisLocalBuildings(
     const span = world.width / 32;
     const url = import.meta.env.BASE_URL + 'paris-detail/';
     /** @type {Set<string>|undefined} */ let available;
-    fetch(url + 'buildings.json')
-        .then((r) => r.json())
-        .then((keys) => {
-            available = new Set(keys);
-        })
-        .catch(() => {});
+    const lifetime = new AbortController();
+    let nextManifest = 0;
+    async function manifest() {
+        nextManifest = Infinity;
+        const { signal } = lifetime;
+        try {
+            const keys = await schedulePage('detail', signal, async () => {
+                const r = await fetch(url + 'buildings.json', { signal });
+                if (!r.ok) throw Error('Missing Paris building index');
+                return r.json();
+            });
+            if (!signal.aborted) available = new Set(keys);
+        } catch {
+            nextManifest = performance.now() + 2500;
+        }
+    }
+    void manifest();
     /** @typedef {{x:number,z:number,features:Feature[],key:string, rows:number[],mesh?:THREE.Mesh,remove?:()=>void}} Batch */
-    /** @type {Map<string,{batches:Batch[],controller:AbortController}>} */
+    /** @type {Map<string,{batches:Batch[],controller:AbortController,retry:number}>} */
     const packs = new Map();
     function drop(/** @type {Batch} */ batch) {
         if (!batch.mesh) return;
@@ -40,10 +52,16 @@ export function createParisLocalBuildings(
     }
     const load = async (/** @type {string} */ key) => {
         const controller = new AbortController();
-        const pack = { controller, batches: /** @type {Batch[]} */ ([]) };
+        const pack = {
+            controller,
+            retry: Infinity,
+            batches: /** @type {Batch[]} */ ([])
+        };
         packs.set(key, pack);
         try {
-            const bytes = new Uint8Array(await districts.bytesFor(key));
+            const bytes = new Uint8Array(
+                await districts.bytesFor(key, controller.signal)
+            );
             if (controller.signal.aborted) return;
             const blob = new Blob([bytes]);
             const decoded =
@@ -87,7 +105,8 @@ export function createParisLocalBuildings(
                 });
             }
         } catch {
-            /* The regional buildings cover a missing or cancelled pack. */
+            pack.batches.length = 0;
+            pack.retry = performance.now() + 2500;
         }
     };
     let lastX = NaN,
@@ -98,15 +117,24 @@ export function createParisLocalBuildings(
     return {
         group,
         dispose() {
+            lifetime.abort();
+            for (const pack of packs.values()) {
+                pack.controller.abort();
+                for (const batch of pack.batches) drop(batch);
+            }
+            packs.clear();
             districts.dispose();
-            for (const pack of packs.values()) pack.controller.abort();
         },
         update(
             /** @type {{x:number,y?:number,z:number}} */ p,
             /** @type {number} */ visibleRange,
             pixels = 704
         ) {
-            if (!available) return;
+            if (lifetime.signal.aborted) return;
+            if (!available) {
+                if (performance.now() >= nextManifest) void manifest();
+                return;
+            }
             districts.update(p, available, pixels);
             const altitude = Math.max(
                 0,
@@ -154,7 +182,8 @@ export function createParisLocalBuildings(
                         const key = x + '-' + z;
                         if (!available.has(key)) continue;
                         wanted.add(key);
-                        if (!packs.has(key)) void load(key);
+                        const prior = packs.get(key);
+                        if (!prior || now * 1000 >= prior.retry) void load(key);
                     }
             }
             /** @type {{batch:Batch,score:number}[]} */ const candidates = [];

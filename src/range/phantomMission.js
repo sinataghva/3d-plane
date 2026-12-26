@@ -896,6 +896,16 @@ export function createPhantomMission({
         get followPosition() {
             return followPosition();
         },
+        get followPreview() {
+            return latestView === missiles && !root.hidden && !following()
+                ? missiles.followPreview
+                : null;
+        },
+        get followVelocity() {
+            return latestView === missiles && following()
+                ? missiles.followVelocity
+                : null;
+        },
         get following() {
             return following();
         },

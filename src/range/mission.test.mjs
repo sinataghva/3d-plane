@@ -6,6 +6,7 @@ import { rangeModels } from './models.js';
 import { createTV, createMavericks } from './maverick.js';
 import { createPlaneState } from '../flight/physics.js';
 import { createBombSimulation } from '../flight/bombs.js';
+import { contactDemand } from '../scenery/collisionPages.js';
 
 const flat = () => 0;
 
@@ -216,6 +217,58 @@ test('Follow orbits the missile and holds the last impact for 1.5 seconds', () =
     agm.step(0.06);
     expect(agm.follow(camera)).toBe(false);
     expect(agm.followPosition).toBeNull();
+});
+
+test('Missile contact forecasts start at launch and keep distinct flight identities', () => {
+    const plane = new Group();
+    const agm = createMavericks(new Scene(), plane, vi.fn());
+    const [near, far] = createMission(flat, vi.fn()).targets;
+    near.position.set(550, 0, 0);
+    far.position.set(24000, 0, 0);
+    const contacts = () => {
+        const actors = [];
+        agm.appendContacts(actors);
+        return actors;
+    };
+    agm.reset(4);
+    agm.launch(near);
+    agm.launch(far);
+    const first = contacts();
+    expect(first).toHaveLength(2);
+    expect(first[1].vx).toBeGreaterThan(2900);
+    const history = new Map();
+    const demand = contactDemand(first, history, 0, 0);
+    expect(demand.predicted.has('5,0')).toBe(true);
+    expect(demand.required.has('5,0')).toBe(false);
+    expect(agm.followPreview.distanceTo(agm.followPosition)).toBeCloseTo(2000);
+    agm.step(2.2);
+    expect(contacts().map((p) => p.id)).toEqual([first[1].id]);
+    expect(agm.followVelocity.x).toBeCloseTo(contacts()[0].vx);
+    agm.launch(near);
+    expect(contacts()[0].id).not.toEqual(first[0].id);
+    agm.reset();
+    expect(contacts()).toEqual([]);
+    expect(agm.followPreview).toBeNull();
+    expect(agm.followVelocity).toBeNull();
+});
+
+test('Follow preview uses the animated arc and stops at impact without moving the camera', () => {
+    const agm = createMavericks(new Scene(), new Group(), vi.fn());
+    const [target] = createMission(flat, vi.fn()).targets;
+    target.position.set(-1100, 0, 470);
+    agm.reset(1);
+    agm.launch(target);
+    const origin = agm.followPosition.clone();
+    const ahead = agm.followPreview.clone();
+    expect(agm.followPosition.equals(origin)).toBe(true);
+    agm.step(1.5);
+    expect(agm.followPosition.distanceTo(ahead)).toBeCloseTo(0);
+    agm.step(2);
+    const impact = agm.followPreview.clone();
+    agm.step(0.6);
+    expect(agm.followPosition.distanceTo(impact)).toBeCloseTo(0);
+    expect(agm.followPreview).toBeNull();
+    expect(agm.followVelocity).toBeNull();
 });
 
 test('TV allows a lock just inside 25 km and releases it at the boundary', () => {

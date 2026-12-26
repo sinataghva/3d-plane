@@ -99,7 +99,10 @@ export function roofFittings(dry = false) {
                 part(x + 1.9, z - 1.6, y, 0.71, 0.83, 1.02, 0x99a6a8);
         }
     }
-    const pool = instancePool(box, paint);
+    // Three r184 emits a distinct uniform-buffer shader per small mesh.
+    // Above 64 KiB the transforms use vertex attributes, so new rooftop
+    // cells can share one pipeline throughout a flight.
+    const pool = instancePool(box, paint, 1025);
     let lastX = Infinity,
         lastZ = Infinity,
         last = 0;

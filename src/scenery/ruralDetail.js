@@ -1,3 +1,4 @@
+import { schedulePage } from './pageScheduler.js';
 import * as THREE from 'three';
 import { cityPath, unpack } from './cityStream.js';
 import { landStream } from './landStream.js';
@@ -129,8 +130,12 @@ export async function ruralDetail(url, gpu, budget) {
         manifest,
         gpu,
         budget,
-        async (name, signal) =>
-            (await unpack(url + name, signal)).arrayBuffer(),
+        (name, signal) =>
+            schedulePage(
+                name.startsWith('index') ? 'flight' : 'detail',
+                signal,
+                async () => (await unpack(url + name, signal)).arrayBuffer()
+            ),
         surface
     );
     return Object.assign(stream, {

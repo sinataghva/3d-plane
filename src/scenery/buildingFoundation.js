@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clipToTerrain } from './groundDetail.js';
 
-/** @typedef {{width:number,depth:number,terrainSegments?:number,minX:number,minZ:number,height:(x:number,z:number)=>number}} Ground */
+/** @typedef {{width:number,depth:number,terrainSegments?:number,terrainRows?:number,minX:number,minZ:number,height:(x:number,z:number)=>number}} Ground */
 /** @type {WeakMap<Ground, WeakMap<object, number>>} */
 const bases = new WeakMap();
 
@@ -19,7 +19,7 @@ export function buildingBase(f, world) {
     // second triangulation in that case. Keep the exact path for ridges.
     const segments = world.terrainSegments ?? 256;
     const sx = world.width / segments,
-        sz = world.depth / segments;
+        sz = world.depth / (world.terrainRows ?? segments);
     const gx = (f.points[0][0] - world.minX) / sx,
         gz = (f.points[0][1] - world.minZ) / sz;
     const col = Math.floor(gx),
@@ -29,7 +29,7 @@ export function buildingBase(f, world) {
         col >= 0 &&
         col < segments &&
         row >= 0 &&
-        row < segments &&
+        row < (world.terrainRows ?? segments) &&
         f.points.every(([x, z]) => {
             const u = (x - world.minX) / sx - col,
                 v = (z - world.minZ) / sz - row;

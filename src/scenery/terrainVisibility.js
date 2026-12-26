@@ -79,7 +79,8 @@ export function terrainVisibility(geometry, segments) {
         }
     }
     for (const p of patches) p.box.expandByScalar(0.03);
-    index.setUsage(THREE.DynamicDrawUsage);
+    // Keep version-driven uploads. Three's WebGPU backend re-uploads the
+    // entire dynamic index even when the visible patch set hasn't changed.
     let dirty = true;
     cutters.set(geometry, (cell) => {
         const x = cell % segments,

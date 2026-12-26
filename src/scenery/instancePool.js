@@ -6,14 +6,18 @@ import * as THREE from 'three';
  * shader variant for every tree or roof cell that comes into view.
  * @param {THREE.BufferGeometry} geometry
  * @param {THREE.Material} material
+ * @param {number} [minimum]
  */
-export function instancePool(geometry, material) {
+export function instancePool(geometry, material, minimum = 128) {
     /** @type {THREE.InstancedMesh[]} */
     const free = [];
     return {
         /** @param {number} count */
         acquire(count) {
-            const capacity = 2 ** Math.ceil(Math.log2(Math.max(128, count)));
+            const capacity = Math.max(
+                minimum,
+                2 ** Math.ceil(Math.log2(count))
+            );
             const index = free.findIndex(
                 (m) => m.instanceMatrix.count === capacity
             );

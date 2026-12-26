@@ -43,3 +43,34 @@ export function groundGrid(bounds, level) {
 }
 /** @param {number} level @param {number} x @param {number} z */
 export const pageKey = (level, x, z) => 'surface-' + level + '-' + x + '-' + z;
+
+// Same pigment as the geographic painter's LAND_COLORS.water. The compiler
+// loads this file directly in Node, outside Vite's map asset pipeline.
+export const OCEAN_COLOR = '#4b8d9b';
+
+/** @param {{rows:number,cols:number}} grid */
+export function seaBytes(grid) {
+    const count = grid.rows * grid.cols;
+    if (!Number.isSafeInteger(count) || count <= 0 || count > 65536)
+        throw Error('Invalid sea coverage dimensions');
+    return Math.ceil(count / 8);
+}
+
+/** Only an explicit positive for every constituent cell permits omitting
+ * the WebP. This also handles edge parents with fewer than 16 children.
+ * @param {Uint8Array|undefined} sea @param {{rows:number,cols:number}} grid
+ * @param {number} level @param {number} x @param {number} z */
+export function seaPage(sea, grid, level, x, z) {
+    if (!sea) return false;
+    const span = level ? 4 : 1;
+    const left = x * span,
+        top = z * span;
+    if (left < 0 || top < 0 || left >= grid.cols || top >= grid.rows)
+        return false;
+    for (let j = top; j < Math.min(top + span, grid.rows); j++)
+        for (let i = left; i < Math.min(left + span, grid.cols); i++) {
+            const id = j * grid.cols + i;
+            if (!(sea[id >> 3] & (1 << (id & 7)))) return false;
+        }
+    return true;
+}

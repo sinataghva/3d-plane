@@ -563,6 +563,18 @@ test('Last missile streams distant ground through impact and returns to the F-4'
     await expect(page.locator('.tv-legend')).toContainText('LOCKED · Shed 1');
     await page.keyboard.press('Space');
     await expect(page.locator('.tv-legend')).toBeHidden();
+    // Give the last missile time to move away with the pilot still in view.
+    await page.waitForFunction(() => {
+        const { range, planeState } = window.goldenCrownTest;
+        const p = range.missiles.followPosition;
+        return p && p.distanceTo(planeState.position) > 3500;
+    });
+    const lead = await page.evaluate(() => {
+        const { range } = window.goldenCrownTest;
+        return range.followPreview?.distanceTo(range.missiles.followPosition);
+    });
+    expect(lead).toBeGreaterThan(0);
+    expect(lead).toBeLessThanOrEqual(2000.01);
     await page.keyboard.down('u');
     const ui = page.locator('#range-ui');
     await expect(ui).toHaveClass(/following/);

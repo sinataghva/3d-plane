@@ -134,8 +134,9 @@ export function selectDeparture(world, local) {
 }
 
 /** @param {GeoData} data @param {ElevationData} dem
- * @param {{icao:string,runwayRef:string,reverse?:boolean}} [departure] */
-export function createGeography(data, dem, departure) {
+ * @param {{icao:string,runwayRef:string,reverse?:boolean}} [departure]
+ * @param {import('./terrainStream.js').TerrainStream} [elevationStream] */
+export function createGeography(data, dem, departure, elevationStream) {
     // Local presentation correction from the helicopter-facility reference.
     // Preserve the cached OSM runway tag and its elevation/strip footprint.
     if (data.airfield?.includes('OIII'))
@@ -155,7 +156,8 @@ export function createGeography(data, dem, departure) {
         };
     if (departure) data = joinAirportRunways(data, departure.icao);
     const { minX, minZ, maxX, maxZ, width, depth, terrainSegments } =
-        sceneryGrid(data, dem.size);
+        elevationStream?.bounds ?? sceneryGrid(data, dem.size);
+    const terrainRows = elevationStream?.bounds.terrainRows ?? terrainSegments;
     /** @param {number} x @param {number} z */
     const sample = (x, z) => {
         const u = Math.max(
@@ -186,7 +188,9 @@ export function createGeography(data, dem, departure) {
         runways,
         departure
     );
-    const baseElevation = sample((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    const baseElevation =
+        elevationStream?.grid.datum ??
+        sample((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     // Other Tehran-region airports retain their own elevation instead of being
     // pulled to Mehrabad's altitude. French worlds retain their existing profile.
     const runwayLevels = new Map(
@@ -274,10 +278,7 @@ export function createGeography(data, dem, departure) {
     // all on land. Bring the shore vertices to the same level as the interior,
     // tapering back into the DEM over one further cell. Preserve the island
     // mask for both the material and water contact.
-    const spacing = Math.hypot(
-        width / terrainSegments,
-        depth / terrainSegments
-    );
+    const spacing = Math.hypot(width / terrainSegments, depth / terrainRows);
     /** @type {{f:GeoFeature,level:number,left:number,right:number,north:number,south:number}[]} */
     const shores = [];
     if (data.regionalSites && !data.airfield?.includes('LFPB'))
@@ -371,7 +372,8 @@ export function createGeography(data, dem, departure) {
     // Jet ground contact follows the visible triangles even across the
     // transition from the level runway to the surrounding taxiways.
     const terrainHeight =
-        luxeuil ||
+        elevationStream?.height ??
+        (luxeuil ||
         departure ||
         data.features.some((f) => f.kind === 'airfield' && f.icao === 'OIII')
             ? createRenderedHeight({
@@ -382,7 +384,7 @@ export function createGeography(data, dem, departure) {
                   minZ,
                   height: sourceHeight
               })
-            : sourceHeight;
+            : sourceHeight);
     /** @param {number} x @param {number} z */
     const groundHeight = (x, z) =>
         x < minX || x > maxX || z < minZ || z > maxZ
@@ -572,6 +574,7 @@ export function createGeography(data, dem, departure) {
         return '';
     };
     const foundationGround = {
+        terrainRows,
         terrainSegments,
         width,
         depth,
@@ -582,6 +585,9 @@ export function createGeography(data, dem, departure) {
     return {
         data,
         dem,
+        elevationStream,
+        coarseTerrainHeight: elevationStream?.coarseTerrainHeight,
+        terrainRows,
         terrainSegments,
         width,
         depth,

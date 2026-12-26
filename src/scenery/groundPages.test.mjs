@@ -270,3 +270,82 @@ test('country-size vector pages paint local features in source order without a w
     expect(pixel(131)).toBeLessThan(pixel(40) - 20);
     expect(Math.abs(pixel(131) - pixel(140))).toBeLessThan(8);
 });
+
+test('verified sea skips both levels, preserves an island and keeps an unknown tile', async () => {
+    const dir = mkdtempSync(tmpdir() + '/sea-') + '/';
+    try {
+        const sheet = createCanvas(256, 256);
+        const paint = sheet.getContext('2d');
+        paint.fillStyle = '#efeebf';
+        paint.fillRect(0, 0, 256, 256);
+        const world = centered(32768);
+        const coast = {
+            grid: { ...world, columns: 8, rows: 8, step: 64 },
+            tile(x, z) {
+                if (x === 4 && z === 4)
+                    return {
+                        kind: 'coast',
+                        land: [
+                            [
+                                [
+                                    [1200, 1200],
+                                    [2800, 1200],
+                                    [2800, 2800],
+                                    [1200, 2800],
+                                    [1200, 1200]
+                                ]
+                            ]
+                        ]
+                    };
+                if (x === 7 && z === 7) return { kind: 'unknown' };
+                return { kind: 'sea' };
+            }
+        };
+        expect(bakeGroundPages(dir, world, sheet, null, null, coast)).toEqual({
+            seaPages: 65
+        });
+        const data = gunzipSync(readFileSync(dir + 'ground-meta.gz'));
+        const { blobs, sea } = decodeDeparture(data);
+        expect(sea.byteLength).toBe(8);
+        expect([...blobs.keys()]).toEqual([
+            'surface-1-1-1',
+            'surface-0-4-4',
+            'surface-0-7-7'
+        ]);
+        data[data.indexOf(10) + 1] ^= 1;
+        expect(() => decodeDeparture(data)).toThrow('Invalid sea coverage');
+        vi.stubGlobal('document', { createElement: () => createCanvas(1, 1) });
+        const fetch = vi.fn(
+            async (path) => new globalThis.Response(readFileSync(path))
+        );
+        vi.stubGlobal('fetch', fetch);
+        vi.stubGlobal('createImageBitmap', async (blob, x, z, w, h) => {
+            const image = await loadImage(await blob.arrayBuffer());
+            const canvas = createCanvas(w, h);
+            canvas.getContext('2d').drawImage(image, -x, -z);
+            canvas.close = () => {};
+            return canvas;
+        });
+        const budget = sceneryBudget(true);
+        const canvas = await loadGroundPages(dir, budget);
+        const texture = new CanvasTexture(canvas);
+        bindGroundPages(texture);
+        const pages = groundPages(texture);
+        const red = (sheet, x, z) =>
+            sheet.getContext('2d').getImageData(x, z, 1, 1).data[0];
+        expect(red(canvas, 10, 10)).toBe(75);
+        expect(red(canvas, 394, 394)).toBeLessThan(90);
+        expect(red(canvas, 448, 448)).toBeGreaterThan(220);
+        expect(red(canvas, 830, 830)).toBeGreaterThan(220);
+        expect(red(pages.parent.canvas, 144, 144)).toBeGreaterThan(220);
+        pages.update({ x: -14000, z: -14000 });
+        await vi.waitFor(() => expect(pages.stats().groundPageActive).toBe(0));
+        expect(fetch).toHaveBeenCalledTimes(1);
+        // 47 sea tiles at spawn, 3 sea parents and 13 new tiles after moving.
+        expect(pages.stats().groundSeaPages).toBe(47 + 3 + 13);
+        pages.dispose();
+        expect(budget.stats().streamBytes).toBe(0);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

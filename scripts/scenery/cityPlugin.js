@@ -28,6 +28,8 @@ export function cityPlugin() {
         'public/aircraft/{rafale.glb,day.webp}'
     ]);
     const regions = readRegions().map(({ flights, ...region }) => {
+        if (region.delivery)
+            return { ...region, flights, version: region.delivery.version };
         const inputs = regionSources(region).map(
             (name) => 'data/' + region.id + '/' + name
         );
@@ -50,7 +52,10 @@ export function cityPlugin() {
         );
         return { ...region, flights, version };
     });
-    const jobs = [{ id: '@shared', version: shared }, ...regions];
+    const jobs = [
+        { id: '@shared', version: shared },
+        ...regions.filter((r) => !r.delivery)
+    ];
     const dir = (version) => 'node_modules/.cache/open-skies/' + version + '/';
     const prefix = (version) => 'cities/' + version + '/';
     const assets = new Map();
@@ -107,7 +112,9 @@ export function cityPlugin() {
         generateBundle() {
             const files = ['terrain-attribution.md'];
             for (const region of regions)
-                for (const name of regionSources(region))
+                for (const name of region.delivery?.terrain
+                    ? [region.sources.credits]
+                    : regionSources(region))
                     files.push(region.id + '/' + name);
             for (const name of files)
                 this.emitFile({

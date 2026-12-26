@@ -58,6 +58,7 @@ function layout(v, height) {
         plane,
         surface,
         near,
+        radius,
         local,
         /** @param {number} a @param {number} b */
         standHeight(a, b) {
@@ -97,11 +98,35 @@ function layout(v, height) {
 /** @param {Venue[]} venues @param {Height} height */
 export function sportsLayout(venues, height) {
     const sites = venues.map((v) => layout(v, height));
+    // Height queries run for every ground sample. Index the same bounds
+    // as near(), preserving source order wherever two venues overlap.
+    /** @type {Map<number, Map<number, typeof sites>>} */
+    const columns = new Map();
+    const cell = (/** @type {number} */ m) => Math.floor(m / 500);
+    for (const site of sites) {
+        const {
+            v: { x, z },
+            radius
+        } = site;
+        for (let i = cell(x - radius); i <= cell(x + radius); i++) {
+            const column = columns.get(i) ?? new Map();
+            columns.set(i, column);
+            for (let j = cell(z - radius); j <= cell(z + radius); j++) {
+                const bucket = column.get(j) ?? [];
+                bucket.push(site);
+                column.set(j, bucket);
+            }
+        }
+    }
+    /** @type {typeof sites} */
+    const empty = [];
+    /** @param {number} x @param {number} z */
+    const nearby = (x, z) => columns.get(cell(x))?.get(cell(z)) ?? empty;
     return {
         sites,
         /** @param {number} x @param {number} z */
         field(x, z) {
-            for (const site of sites)
+            for (const site of nearby(x, z))
                 if (site.near(x, z)) {
                     const [a, b] = site.local(x, z),
                         p = site.v.pitch;
@@ -122,7 +147,7 @@ export function sportsLayout(venues, height) {
         },
         /** @param {number} x @param {number} z @param {number} y */
         obstacle(x, z, y) {
-            return sites.some(
+            return nearby(x, z).some(
                 (site) =>
                     site.near(x, z) &&
                     site.standHeight(

@@ -9,9 +9,9 @@ import unittest
 import zlib
 
 if __package__:
-    from .verify import inventory, verify
+    from .verify import _Pack, _terrain, inventory, verify
 else:
-    from verify import inventory, verify
+    from verify import _Pack, _terrain, inventory, verify
 
 
 def encode(obj):
@@ -62,6 +62,31 @@ class PackTest(unittest.TestCase):
         obj = dict(crossings=[], tunnelIds=[], skipped={"ambiguous": [key]})
         (self.root / "crossings.json").write_bytes(encode(obj))
 
+    def test_terrain_addresses_and_shared_edges(self):
+        grid = dict(version=1, revision=17, columns=2, rows=1, step=64,
+                    origin=[0, 0], minX=0, minZ=0, datum=12)
+        bounds = dict(minX=0, minZ=0, width=8192, depth=4096)
+        region = dict(origin=[0, 0], bounds=[-4096/111320, 0, 0, 8192/111320])
+        (self.root / "terrain.json").write_bytes(encode(grid))
+        self.write("map", region)
+        self.write("overview", dict(size=2, bounds=region["bounds"], values=[12]*4))
+        folder = self.root / "elevation"
+        folder.mkdir()
+
+        def page(level, x, height):
+            data = struct.pack("<5If", 0x31534b59, 17, level, x, 0, height)
+            (folder / f"{level}-{x}-0.bin").write_bytes(data + struct.pack("<I", zlib.crc32(data)))
+
+        for level, x in [(1, 0), (1, 1), (8, 0)]:
+            page(level, x, 0)
+        _terrain(_Pack(self.root), region, bounds)
+        page(1, 1, 1)
+        with self.assertRaisesRegex(ValueError, "halo"):
+            _terrain(_Pack(self.root), region, bounds)
+        (folder / "1-1-0.bin").write_bytes((folder / "1-0-0.bin").read_bytes())
+        with self.assertRaisesRegex(ValueError, "address"):
+            _terrain(_Pack(self.root), region, bounds)
+
     def test_roundtrip_and_modified_valid_json(self):
         saved = json.loads(encode(inventory(self.root)))
         self.assertEqual(verify(self.root, saved)["summary"]["contactPages"], 1)
@@ -80,6 +105,22 @@ class PackTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Missing"):
                     inventory(self.root)
                 f.write_bytes(raw)
+
+    def test_contact_tree(self):
+        def directory(name, rows):
+            raw = encode(rows)
+            return [len(raw), self.write("contact-" + name, raw), zlib.crc32(raw), 0]
+
+        index = self.payload["collisionIndex"]
+        sectors = {"0,0": directory("sector-0,0", index.pop("pages"))}
+        branches = {"0,0": directory("branch-1-0,0", sectors)}
+        index.update(format=2, branches=branches, levels=1)
+        self.write("region", self.payload)
+        self.assertEqual(inventory(self.root)["summary"]["contactPages"], 1)
+        branches["0,0"] = directory("branch-1-0,0", {"-1,0": sectors["0,0"]})
+        self.write("region", self.payload)
+        with self.assertRaisesRegex(ValueError, "Wrong contact branch"):
+            inventory(self.root)
 
     def test_bad_contact_crc_valid_gzip(self):
         self.payload["collisionIndex"]["pages"]["0,0"][2] += 1

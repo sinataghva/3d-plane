@@ -147,11 +147,27 @@ export function createFlightRecovery(
         }
     };
     return {
-        restore() {
+        /** @param {{prepare:(actors:{x:number,z:number}[])=>Promise<void>}} [terrain] */
+        async restore(terrain) {
             try {
                 const raw = localStorage.getItem(KEY);
                 if (!raw) return false;
                 const saved = JSON.parse(raw);
+                if (terrain) {
+                    // Validate identity, age and bounds before requesting data.
+                    // A missing height page cannot validate ground clearance.
+                    const candidate = { ...planeState };
+                    if (
+                        !restoreFlightSnapshot(
+                            saved,
+                            candidate,
+                            { ...world, height: () => -Infinity },
+                            mission
+                        )
+                    )
+                        return false;
+                    await terrain.prepare([candidate.position]);
+                }
                 if (!restoreFlightSnapshot(saved, planeState, world, mission))
                     return false;
                 environment.savedWeather = saved.weather;

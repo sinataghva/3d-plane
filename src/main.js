@@ -229,11 +229,16 @@ export async function startApp(mission, sceneryLoading, startup) {
     }
 
     const streamCity =
-        spec.streamed &&
-        !(
-            import.meta.env.DEV &&
-            new URLSearchParams(location.search).get('stream') === 'off'
-        );
+        !!spec.delivery?.terrain ||
+        (spec.streamed &&
+            !(
+                import.meta.env.DEV &&
+                new URLSearchParams(location.search).get('stream') === 'off'
+            ));
+    if (dataLink && spec.delivery?.terrain) {
+        dataLink.setAttribute('href', packPath(spec) + 'map.gz');
+        dataLink.setAttribute('download', spec.id + '-map.json.gz');
+    }
     if (dataLink && streamCity && spec.provider === 'overture') {
         dataLink.setAttribute('href', packPath(spec) + 'map.gz');
         dataLink.setAttribute('download', spec.id + '-map.json.gz');
@@ -254,12 +259,14 @@ export async function startApp(mission, sceneryLoading, startup) {
     const budget = sceneryBudget(touch);
     // A connected mouse can become the primary pointer on a touch device.
     const mobile = touch || navigator.maxTouchPoints > 0 || isIosDevice();
-    const [{ world, life, rural }, horizon] = await Promise.all([
+    const [{ world, life, rural, delivery }, horizon] = await Promise.all([
         loadRegion(spec, streamCity, compact, prefersWebGPU(), budget),
         spec.icao === 'OIII' ? import('./scenery/tehranHorizon.js') : null
     ]);
     if (closed) {
         world.data.buildingStream?.dispose();
+        delivery?.dispose();
+        world.elevationStream?.dispose();
         rural?.close();
         return;
     }
@@ -294,8 +301,10 @@ export async function startApp(mission, sceneryLoading, startup) {
         scene.userData
     );
     clearRecovery = flightRecovery.clear;
-    flightRecovery.restore();
+    await flightRecovery.restore(world.elevationStream);
     bindDeviceRecovery(scene, planeState, world, recoveryId);
+    if (world.elevationStream)
+        await world.elevationStream.prepare([planeState.position]);
     await prepareGroundSurface(
         world.data.city?.surface,
         scene.userData.gpu,
@@ -569,6 +578,8 @@ export async function startApp(mission, sceneryLoading, startup) {
     disposeFlight = () => {
         waiting.remove();
         world.data.buildingStream?.dispose();
+        delivery?.dispose();
+        world.elevationStream?.dispose();
         environment.dispose();
         clouds.dispose();
         weatherEffects.dispose();
@@ -797,18 +808,38 @@ export async function startApp(mission, sceneryLoading, startup) {
         bombing?.sim.active.forEach(({ position: p, velocity: v }, i) =>
             actors.push({ x: p.x, z: p.z, vx: v.x, vz: v.z, id: 'bomb' + i })
         );
-        range?.missiles.positions.forEach((p, i) =>
-            actors.push({ x: p.x, z: p.z, id: 'missile' + i })
-        );
-        return actors;
+        range?.missiles.appendContacts(actors);
+        // Outside the chart geography uses the permanent overview skirt.
+        // Never block the simulation on a page that cannot exist, e.g.
+        // when a released store leaves the chart before it expires.
+        return world.elevationStream
+            ? actors.filter(
+                  ({ x, z }) =>
+                      x >= world.minX &&
+                      x <= world.maxX &&
+                      z >= world.minZ &&
+                      z <= world.maxZ
+              )
+            : actors;
     }
-    const contactReady = () => !safety || safety.update(contactActors());
+    const contactReady = () => {
+        if (!world.elevationStream)
+            return !safety || safety.update(contactActors());
+        const actors = contactActors();
+        const ready = world.elevationStream.update(actors);
+        return (!safety || safety.update(actors)) && ready;
+    };
     const waiting = document.createElement('div');
     waiting.className = 'coverage-status';
     waiting.setAttribute('role', 'status');
     waiting.textContent = 'Flight paused · Loading nearby terrain…';
     let holdStart = 0;
     if (safety) await safety.prepare(contactActors());
+    if (world.elevationStream)
+        await world.elevationStream.prepare(
+            contactActors(),
+            planeState.position
+        );
     const audioRight = new THREE.Vector3();
     const audioCameraOrientation = new THREE.Quaternion();
     if (goldenCrown && formation) {
@@ -1470,6 +1501,9 @@ export async function startApp(mission, sceneryLoading, startup) {
                 ...roadTraffic.stats(),
                 ...roadStructures.stats(),
                 ...budget.stats(),
+                ...world.elevationStream?.stats(),
+                ...delivery?.stats(),
+                terrainTiles: airbase.userData.terrainTiles?.stats(),
                 ...rural?.stats(),
                 ...groundDetail.stats(),
                 ...groundTexture.stats(),
@@ -2022,10 +2056,12 @@ export async function startApp(mission, sceneryLoading, startup) {
         airbase.userData.focalPixels = pixels;
         airbase.userData.detailScale = detailFactor;
         // A chase camera can move kilometres per second independently of
-        // the pilot. Use measured motion and ignore entry and camera cuts.
+        // the pilot. Use simulation velocity on entry where available.
         if (followPosition) {
             const dt = timer.getDelta();
-            if (
+            const velocity = range?.followVelocity;
+            if (velocity) streamVelocity.copy(velocity);
+            else if (
                 wasFollowing &&
                 dt > 0 &&
                 previousFollow.distanceToSquared(followPosition) <
@@ -2048,6 +2084,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         wasFollowing = !!followPosition;
         airbase.userData.streamVelocity = streamVelocity;
         airbase.userData.pilotPosition = planeState.position;
+        airbase.userData.followPreview = range?.followPreview;
         groundDetail.update(
             detailPosition,
             scene.userData.quality,
@@ -2106,7 +2143,9 @@ export async function startApp(mission, sceneryLoading, startup) {
         airbase.userData.updateView(
             camera,
             pixels,
-            mode === 'cockpit' && !!range
+            mode === 'cockpit' && !!range,
+            planeState.position,
+            !!followPosition
         );
         impacts.render(camera, crashView.event);
         const picture =

@@ -91,6 +91,20 @@ export function readRegions(root = 'data') {
                     [129, 257, 513].includes(grid.size),
                 'import grid'
             );
+            const delivery = spec.delivery;
+            if (delivery !== undefined) {
+                check(
+                    delivery &&
+                        typeof delivery.root === 'string' &&
+                        /^(?:https:\/\/[a-zA-Z0-9.-]+\/|\/?)[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(
+                            delivery.root
+                        ) &&
+                        /^[a-f0-9]{64}$/.test(delivery.version) &&
+                        (delivery.terrain === undefined ||
+                            typeof delivery.terrain === 'boolean'),
+                    'scenery delivery'
+                );
+            }
             const streamed = provider !== 'local';
             check(!streamed || sources.life, 'life for streamed provider');
             for (const plane of ['near', 'far'])
@@ -176,6 +190,7 @@ export function readRegions(root = 'data') {
                 airfield: spec.airport + ' · ' + icao,
                 provider,
                 crossings: spec.crossings,
+                ...(delivery ? { delivery } : {}),
                 supplementalStreets: spec.supplementalStreets,
                 streamed,
                 compact,

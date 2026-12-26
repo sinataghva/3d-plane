@@ -122,3 +122,37 @@ test('terrain interpolation and cuts use the same last triangle of a denser grid
     }
     expect(area).toBeCloseTo(1);
 });
+
+test('field queries retain source order across signed cell boundaries', () => {
+    const venue = (x) => ({
+        x,
+        z: -500,
+        angle: 0,
+        tracks: [],
+        stands: [],
+        pitch: {
+            w: 40,
+            h: 40,
+            ground: [
+                [
+                    [
+                        [-20, -20],
+                        [20, -20],
+                        [20, 20],
+                        [-20, 20]
+                    ]
+                ]
+            ]
+        }
+    });
+    const first = venue(-2),
+        second = venue(5);
+    const height = (x) => 0.0001 * x * x;
+    const plan = sportsLayout([first, second], height);
+    const a = sportsLayout([first], height),
+        b = sportsLayout([second], height);
+    for (const x of [-21, -1, 1, 24, 500])
+        for (const z of [-501, -499])
+            expect(plan.field(x, z)).toBe(a.field(x, z) ?? b.field(x, z));
+    expect(plan.field(1, -499)).toBeDefined();
+});

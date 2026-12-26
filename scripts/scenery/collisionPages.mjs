@@ -1,3 +1,4 @@
+import { CONTACT_GROUP, sectorOf } from '../../src/scenery/contactFormat.js';
 import { Buffer } from 'node:buffer';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { crc32, gunzipSync, gzipSync } from 'node:zlib';
@@ -97,23 +98,39 @@ export function bakeCollisionPages(
     const { x, z } = world.spawn;
     const index = { format: 1, span: PACK, spawn: { x, z }, streetPacks };
     if (pages.size <= 1024) return { ...index, pages: records };
-    // Index larger areas by sparse 12 km directories. Missing child pages
-    // are known empty only after the parent has been checked and decoded.
-    const groups = new Map();
-    for (const [key, descriptor] of Object.entries(records)) {
-        const sector = key
-            .split(',')
-            .map((v) => Math.floor(Number(v) / 6))
-            .join(',');
-        if (!groups.has(sector)) groups.set(sector, {});
-        groups.get(sector)[key] = descriptor;
+    return {
+        ...index,
+        ...writeContactDirectory(records, (name, bytes) =>
+            emit(root, name, bytes)
+        )
+    };
+}
+
+// Keep the small region format. Only descend into populated sectors on
+// larger maps. Each child inherits the same size and CRC checks as a leaf.
+export function writeContactDirectory(records, write) {
+    function group(rows, prefix, span) {
+        const groups = new Map();
+        for (const [key, descriptor] of Object.entries(rows)) {
+            const parent = sectorOf(key, span);
+            if (!groups.has(parent)) groups.set(parent, {});
+            groups.get(parent)[key] = descriptor;
+        }
+        const parents = {};
+        for (const [key, children] of groups)
+            parents[key] = write(
+                prefix + key,
+                Buffer.from(JSON.stringify(children))
+            );
+        return parents;
     }
-    const sectors = {};
-    for (const [key, group] of groups)
-        sectors[key] = emit(
-            root,
-            'sector-' + key,
-            Buffer.from(JSON.stringify(group))
-        );
-    return { ...index, sectors };
+    const sectors = group(records, 'sector-', 6);
+    if (Object.keys(sectors).length <= CONTACT_GROUP ** 2) return { sectors };
+    let branches = sectors,
+        levels = 0;
+    while (Object.keys(branches).length > CONTACT_GROUP ** 2) {
+        levels++;
+        branches = group(branches, 'branch-' + levels + '-', CONTACT_GROUP);
+    }
+    return { format: 2, branches, levels };
 }

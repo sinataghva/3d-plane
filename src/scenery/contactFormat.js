@@ -2,7 +2,7 @@ import { PACK, COLLISION, MAX_COLLISION_BYTES } from './spatial.js';
 
 /** @typedef {[number, number, number, number]} ContactSize */
 /** @typedef {Record<string, ContactSize>} Directory */
-/** @typedef {{format:number, span:number, spawn:{x:number,z:number}, streetPacks:boolean, pages?:Directory, sectors?:Directory}} ContactIndex */
+/** @typedef {{format:number, span:number, spawn:{x:number,z:number}, streetPacks:boolean, pages?:Directory, sectors?:Directory, branches?:Directory, levels?:number}} ContactIndex */
 /** @typedef {(x:number,z:number,y:number)=>boolean} Contact */
 /** @typedef {(buffer:ArrayBuffer)=>Contact} Decoder */
 
@@ -12,14 +12,21 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
     return value;
 });
 
-/** @param {Directory} directory @param {string} [sector] */
-export function checkDirectory(directory, sector) {
+// 12 km contact sectors. Signed 16×16 groups above them limit every
+// directory to 256 children even when the map is densely occupied.
+export const CONTACT_GROUP = 16;
+
+/** @param {Directory} directory @param {string} [sector] @param {number} [span] */
+export function checkDirectory(directory, sector, span = 6) {
     if (!directory || typeof directory !== 'object' || Array.isArray(directory))
         throw Error('Invalid contact directory');
     for (const [key, sizes] of Object.entries(directory)) {
         if (
             !/^-?\d+,-?\d+$/.test(key) ||
-            (sector && sectorOf(key) !== sector) ||
+            key
+                .split(',')
+                .some((n) => !Number.isSafeInteger(+n) || String(+n) !== n) ||
+            (sector && sectorOf(key, span) !== sector) ||
             !Array.isArray(sizes) ||
             sizes.length !== 4 ||
             !sizes.every((n) => Number.isSafeInteger(n) && n >= 0) ||
@@ -35,10 +42,10 @@ export function checkDirectory(directory, sector) {
     return directory;
 }
 
-/** @param {string} key */
-export function sectorOf(key) {
+/** @param {string} key @param {number} [span] */
+export function sectorOf(key, span = 6) {
     const [x, z] = key.split(',').map(Number);
-    return Math.floor(x / 6) + ',' + Math.floor(z / 6);
+    return Math.floor(x / span) + ',' + Math.floor(z / span);
 }
 
 /** Decompress directly into the reserved buffer. Some hosts apply HTTP content

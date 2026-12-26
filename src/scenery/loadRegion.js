@@ -1,3 +1,6 @@
+import { referenceFrame } from './referenceFrame.js';
+import { openTerrainStream } from './terrainStream.js';
+import { registerDelivery } from './delivery.js';
 import { compactElevation } from './heightPages.js';
 import { packPath } from '../regions.js';
 import { loadCity, unpack } from './cityStream.js';
@@ -9,10 +12,25 @@ import { createGeography } from './geography.js';
  * @param {boolean} compact @param {boolean} gpu @param {import("./sceneryBudget.js").Budget} budget */
 export async function loadRegion(spec, stream, compact, gpu, budget) {
     const url = packPath(spec);
+    const delivery = spec.delivery && registerDelivery(url, budget);
+    try {
+        return {
+            ...(await load(spec, stream, compact, gpu, budget, url)),
+            delivery
+        };
+    } catch (error) {
+        delivery?.dispose();
+        throw error;
+    }
+}
+/** @param {import('../regions.js').Region} spec @param {boolean} stream
+ * @param {boolean} compact @param {boolean} gpu @param {import("./sceneryBudget.js").Budget} budget @param {string} url */
+async function load(spec, stream, compact, gpu, budget, url) {
     const base = import.meta.env.BASE_URL + 'data/' + spec.id + '/';
     const { sources, provider } = spec;
     const paris = provider === 'seine';
-    const packaged = stream || (!spec.streamed && !!spec.version);
+    const packaged =
+        !!spec.delivery || stream || (!spec.streamed && !!spec.version);
     /** @param {string} name */
     async function read(name) {
         const response = await fetch(base + name);
@@ -26,16 +44,19 @@ export async function loadRegion(spec, stream, compact, gpu, budget) {
         await image.decode();
         return image;
     }
-    const [loaded, elevation, fabric, seine, localLife, rural] =
+    const [loaded, elevation, fabric, seine, localLife, rural, terrain] =
         await Promise.all([
             packaged ? loadCity(url, compact, budget, gpu) : read(sources.map),
-            stream && provider === 'overture'
-                ? unpack(url + 'elevation').then((r) => r.json())
-                : read(sources.elevation),
+            spec.delivery?.terrain
+                ? unpack(url + 'overview').then((r) => r.json())
+                : stream && provider === 'overture'
+                  ? unpack(url + 'elevation').then((r) => r.json())
+                  : read(sources.elevation),
             !stream && paris ? fabricImage() : null,
             paris ? read('seine.json') : null,
             !packaged && sources.life ? read(sources.life) : null,
-            spec.version ? ruralDetail(url, gpu, budget) : undefined
+            spec.version ? ruralDetail(url, gpu, budget) : undefined,
+            spec.delivery?.terrain ? openTerrainStream(url, budget) : undefined
         ]);
     const data = packaged ? loaded.region : loaded;
     const life = packaged
@@ -48,13 +69,31 @@ export async function loadRegion(spec, stream, compact, gpu, budget) {
     if (!packaged && !paris) prepareRegion(data, life);
     if (fabric) data.fabric = fabric;
     if (seine) data.centralSeine = seine;
+    if (terrain) {
+        const bounds = terrain.bounds;
+        const frame = referenceFrame(data.origin);
+        const [south, west, north, east] = data.bounds;
+        const a = frame.local(north, west),
+            b = frame.local(south, east);
+        if (
+            terrain.grid.origin.some((n, i) => n !== data.origin[i]) ||
+            Math.max(
+                Math.abs(a.x - bounds.minX),
+                Math.abs(a.z - bounds.minZ),
+                Math.abs(b.x - bounds.maxX),
+                Math.abs(b.z - bounds.maxZ)
+            ) > 0.01
+        )
+            throw Error('Terrain and scenery grids disagree');
+    }
     return {
         life,
         rural,
         world: createGeography(
             data,
             compactElevation(elevation),
-            spec.departure
+            spec.departure,
+            terrain
         )
     };
 }

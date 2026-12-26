@@ -41,7 +41,7 @@ it('restores a recent checkpoint only for the same flight and valid position', (
     ).toBe(false);
 });
 
-it('keeps the weather with a recovered Home Screen flight only when the aircraft checkpoint is valid', () => {
+it('keeps the weather with a recovered Home Screen flight only when the aircraft checkpoint is valid', async () => {
     const values = new Map();
     vi.stubGlobal('localStorage', {
         getItem: values.get.bind(values),
@@ -67,13 +67,28 @@ it('keeps the weather with a recovered Home Screen flight only when the aircraft
         flight.save();
         const restored = { savedWeather: undefined };
         expect(
-            createFlightRecovery(state, map, 'paris', restored).restore()
+            await createFlightRecovery(state, map, 'paris', restored).restore()
         ).toBe(false);
         expect(restored.savedWeather).toBeUndefined();
         expect(
-            createFlightRecovery(state, map, 'tehran', restored).restore()
+            await createFlightRecovery(state, map, 'tehran', restored).restore()
         ).toBe(true);
         expect(restored.savedWeather).toEqual(weather);
+        const fresh = createPlaneState('phantom');
+        const prepare = vi.fn(async () => {
+            map.height = () => 400;
+        });
+        expect(
+            await createFlightRecovery(fresh, map, 'paris').restore({ prepare })
+        ).toBe(false);
+        expect(prepare).not.toHaveBeenCalled();
+        expect(
+            await createFlightRecovery(fresh, map, 'tehran').restore({
+                prepare
+            })
+        ).toBe(false);
+        expect(prepare).toHaveBeenCalledWith([state.position]);
+        expect(fresh.isAirborne).toBe(false);
         flight.clear();
         expect(values.size).toBe(0);
     } finally {

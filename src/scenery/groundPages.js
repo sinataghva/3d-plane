@@ -1,7 +1,13 @@
 import * as THREE from 'three';
+import { checksum } from './bundleFormat.js';
+import { fetchPage } from './delivery.js';
+import { schedulePage } from './pageScheduler.js';
 import { unpack } from './cityStream.js';
 import {
     groundGrid,
+    seaBytes,
+    seaPage,
+    OCEAN_COLOR,
     pageKey,
     PAGE_PIXELS as edge,
     PAGE_PADDING as pad
@@ -20,12 +26,12 @@ export function decodeDeparture(buffer) {
     const data = new Uint8Array(buffer);
     const end = data.indexOf(10);
     if (end < 0 || end > 8192) throw Error('Missing departure image header');
-    /** @type {{version:number,bounds:Bounds,pages:[string,number][]}} */
+    /** @type {{version:number,bounds:Bounds,seaHash?:number,pages:[string,number][]}} */
     const header = JSON.parse(new TextDecoder().decode(data.subarray(0, end)));
     const { version, bounds, pages } = header;
     if (
-        version !== 1 ||
-        !pages.length ||
+        (version !== 1 && version !== 2) ||
+        (version === 1 && !pages.length) ||
         pages.length > 65 ||
         !(bounds.width > 0 && bounds.depth > 0) ||
         !Number.isFinite(
@@ -39,6 +45,19 @@ export function decodeDeparture(buffer) {
     )
         throw Error('Invalid departure images');
     let offset = end + 1;
+    let sea;
+    if (version === 2) {
+        const grid = groundGrid(bounds, 0),
+            size = seaBytes(grid);
+        sea = data.slice(offset, offset + size);
+        if (
+            grid.whole ||
+            sea.length !== size ||
+            header.seaHash !== checksum(sea)
+        )
+            throw Error('Invalid sea coverage');
+        offset += size;
+    }
     /** @type {Map<string,Blob>} */
     const blobs = new Map();
     for (const [key, length] of pages) {
@@ -58,7 +77,7 @@ export function decodeDeparture(buffer) {
         offset += length;
     }
     if (offset !== data.length) throw Error('Trailing departure image data');
-    return { bounds, blobs };
+    return { bounds, blobs, sea };
 }
 /** @param {string} url @param {Budget} [budget] */
 export async function loadGroundPages(url, budget) {
@@ -66,8 +85,10 @@ export async function loadGroundPages(url, budget) {
     if (budget && !startup) throw Error('Insufficient ground decode memory');
     try {
         const source = await unpack(url + 'ground-meta');
-        const { bounds, blobs } = decodeDeparture(await source.arrayBuffer());
-        const pager = await openPages(url, bounds, blobs, budget);
+        const { bounds, blobs, sea } = decodeDeparture(
+            await source.arrayBuffer()
+        );
+        const pager = await openPages(url, bounds, blobs, budget, sea);
         pages.set(pager.near.canvas, pager);
         return pager.near.canvas;
     } finally {
@@ -91,6 +112,7 @@ export async function prepareGroundSurface(surface, gpu, position) {
     pager.dispose();
     pages.delete(canvas);
     const image = new Image();
+    image.crossOrigin = 'anonymous';
     image.src =
         pager.url + (navigator.maxTouchPoints ? '3072' : '4096') + '.webp';
     await image.decode();
@@ -115,14 +137,15 @@ export function bindGroundPages(texture) {
 /** @param {THREE.Texture} texture */
 export const groundPages = (texture) => pages.get(texture);
 
-/** @param {string} url @param {Bounds} bounds @param {Map<string,Blob>} departure @param {Budget} [budget] */
-async function openPages(url, bounds, departure, budget) {
+/** @param {string} url @param {Bounds} bounds @param {Map<string,Blob>} departure @param {Budget} [budget] @param {Uint8Array} [sea] */
+async function openPages(url, bounds, departure, budget, sea) {
     const cache = new Map();
     let bytes = 0,
         closed = false,
         active = 0;
     const metrics = {
         groundPagesLoaded: 0,
+        groundSeaPages: 0,
         groundPagesReused: 0,
         groundPagesCached: 0,
         groundPageFailures: 0,
@@ -140,7 +163,7 @@ async function openPages(url, bounds, departure, budget) {
                   Math.min(512, Math.ceil(grid.height / 4)))) *
         4;
     const lease = budget?.reserve(
-        maxBytes * 2 + (grid.whole ? 0 : CACHE_BYTES),
+        maxBytes * 2 + (grid.whole ? 0 : CACHE_BYTES) + (sea?.byteLength ?? 0),
         0,
         true
     );
@@ -167,12 +190,17 @@ async function openPages(url, bounds, departure, budget) {
             blob = cache.get(key);
             if (blob) metrics.groundPagesCached++;
             else {
-                const response = await fetch(url + key + '.webp', { signal });
-                if (!response.ok) throw Error('Missing ground tile');
-                blob = await response.blob();
+                blob = await schedulePage('flight', signal, async () => {
+                    const response = await fetchPage(
+                        url + key + '.webp',
+                        signal
+                    );
+                    if (!response.ok) throw Error('Missing ground tile');
+                    return response.blob();
+                });
             }
         }
-        remember(key, blob);
+        if (!signal.aborted) remember(key, blob);
         metrics.groundPagesLoaded++;
         return blob;
     }
@@ -220,6 +248,17 @@ async function openPages(url, bounds, departure, budget) {
                     (origin.z - z) * edge
                 );
             for (const tile of batch.tiles) {
+                if (seaPage(sea, grid, level, tile.x, tile.z)) {
+                    ctx.fillStyle = OCEAN_COLOR;
+                    ctx.fillRect(
+                        (tile.x - x) * edge,
+                        (tile.z - z) * edge,
+                        edge,
+                        edge
+                    );
+                    metrics.groundSeaPages++;
+                    continue;
+                }
                 if (!tile.image) throw Error('Missing ground tile');
                 ctx.drawImage(
                     tile.image,
@@ -262,6 +301,21 @@ async function openPages(url, bounds, departure, budget) {
                 canvas.height * g.dz
             );
             if (view.texture) view.texture.needsUpdate = true;
+            // Retain one row for reversals. The byte limit alone allows
+            // thousands of tiny water/flatland images to outlive their area.
+            for (const [key, blob] of cache) {
+                if (!key.startsWith('surface-' + level + '-')) continue;
+                const [, , i, j] = key.split('-').map(Number);
+                if (
+                    i < x - 1 ||
+                    i > x + g.count ||
+                    j < z - 1 ||
+                    j > z + g.count
+                ) {
+                    bytes -= blob.size;
+                    cache.delete(key);
+                }
+            }
             origin = batch.origin;
             job = undefined;
             retry = 0;
@@ -312,6 +366,10 @@ async function openPages(url, bounds, departure, budget) {
             if (!batch || batch.next >= batch.tiles.length) return false;
             const tile = batch.tiles[batch.next++],
                 { x, z } = tile;
+            if (seaPage(sea, grid, level, x, z)) {
+                if (++batch.done === batch.tiles.length) commit(batch);
+                return true;
+            }
             const w = Math.min(edge, g.width - x * edge),
                 h = Math.min(edge, g.height - z * edge);
             active++;

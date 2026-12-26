@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import { cityCollision, createCityStream } from './cityStream.js';
+import { sceneryBudget } from './sceneryBudget.js';
 import { createDetailIndex } from '../map/detailMap.js';
 
 afterEach(() => {
@@ -101,6 +102,68 @@ it('prioritizes the current position, aborts stale requests and releases loaded 
     expect(calls.at(-1).signal.aborted).toBe(true);
     expect(apply).toHaveBeenCalledTimes(1);
 });
+it('prepares the remote follow view without a camera cut and promotes its in-flight requests on entry', () => {
+    vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    const calls = new Map();
+    vi.stubGlobal(
+        'fetch',
+        (url, { signal }) =>
+            new Promise((resolve, reject) => {
+                calls.set(url, signal);
+                signal.addEventListener('abort', () => reject(signal.reason));
+            })
+    );
+    const city = stream(['b0,0', 'b8,0', 's8,0', 'h2,0', 'b11,0']);
+    for (const layer of ['b', 's', 'h']) city.register(layer, () => () => {});
+    const pilot = { x: 1000, z: 1000 };
+    const remote = { x: 17000, z: 1000 };
+    city.update(pilot, 2000, false);
+    expect([...calls.keys()]).toEqual(['/city/b0,0.gz']);
+    city.update(pilot, 2000, false, undefined, pilot, remote);
+    expect([...calls.keys()]).toEqual([
+        '/city/b0,0.gz',
+        '/city/b8,0.gz',
+        '/city/s8,0.gz',
+        '/city/h2,0.gz'
+    ]);
+    const initial = [...calls.values()];
+    city.update(remote, 2000, false, undefined, pilot);
+    expect(initial.every((s) => !s.aborted)).toBe(true);
+    city.update(pilot, 2000, false, undefined, pilot);
+    expect(initial[0].aborted).toBe(false);
+    expect(initial.slice(1).every((s) => s.aborted)).toBe(true);
+    expect(city.stats().cityPacks).toBe(1);
+    city.dispose();
+});
+
+it('keeps the near flight reserve unavailable to speculative follow pages', () => {
+    const budget = sceneryBudget(true, 150);
+    const city = createCityStream(
+        '/city/',
+        new Set(['b0,0', 'b8,0']),
+        () => false,
+        null,
+        null,
+        {},
+        undefined,
+        budget,
+        { 'b0,0': 20, 'b8,0': 10 }
+    );
+    city.register('b', () => () => {});
+    const fetcher = vi.fn(async () => response({}));
+    vi.stubGlobal('fetch', fetcher);
+    const pilot = { x: 1000, z: 1000 };
+    const remote = { x: 17000, z: 1000 };
+    city.update(pilot, 2000, false, undefined, pilot, remote);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toBe('/city/b0,0.gz');
+    expect(budget.stats().streamBytes).toBe(80);
+    city.update(remote, 2000, false, undefined, pilot);
+    expect(budget.stats().streamBytes).toBe(120);
+    city.dispose();
+    expect(budget.stats().streamBytes).toBe(0);
+});
+
 it('backs off after a failed street request and retries without moving', async () => {
     let now = 0;
     vi.spyOn(globalThis.performance, 'now').mockImplementation(() => now);
@@ -157,4 +220,49 @@ it('keeps remote map detail and labels separate from active flight tiles', async
     map.releaseLocal();
     expect(map.buckets[0].flat()).toEqual([]);
     expect(map.streets[1]).toEqual([]);
+});
+
+it('cancels obsolete browse transfers, ignores late replies and bounds failed sparse cells', async () => {
+    const requests = [];
+    const city = {
+        available: new Set(['m64-0', 'm64-1']),
+        canRead: () => true,
+        read: (name, signal) =>
+            new Promise((resolve) => requests.push({ name, signal, resolve }))
+    };
+    const grid = createDetailIndex(
+        { minX: 0, minZ: 0, width: 8000, depth: 5100, data: { city } },
+        64 * 512
+    );
+    expect(grid.ensure(0)).toBe(false);
+    expect(grid.ensure(1)).toBe(false);
+    grid.cancelOutside([1]);
+    expect(requests.map((r) => r.signal.aborted)).toEqual([true, false]);
+    for (const r of requests) r.resolve([]);
+    await Promise.resolve();
+    expect(grid.buckets[0]).toBeUndefined();
+    expect(grid.ensure(1)).toBe(true);
+    grid.releaseLocal();
+    for (let i = 0; i < 100; i++) {
+        city.available.add('m64-' + i);
+        grid.ensure(i);
+        requests.at(-1).resolve(null);
+        await Promise.resolve();
+    }
+    expect(Object.keys(grid.buckets)).toHaveLength(64);
+    grid.releaseLocal();
+    expect(Object.keys(grid.buckets)).toHaveLength(0);
+    expect(Object.keys(grid.streets)).toHaveLength(0);
+});
+
+it('rejects larger and truncated decoded pages before publishing reserved data', async () => {
+    const city = stream(['s0,0']);
+    const signal = new globalThis.AbortController().signal;
+    vi.stubGlobal('fetch', async () => response({ trees: {} }));
+    const size = JSON.stringify({ trees: {} }).length;
+    expect(await city.read('s0,0', signal, size - 1)).toBeNull();
+    expect(await city.read('s0,0', signal, size + 1)).toBeNull();
+    expect(await city.read('s0,0', signal, size)).toEqual({ trees: {} });
+    expect(city.stats().cityFailures).toBe(2);
+    city.dispose();
 });

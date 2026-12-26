@@ -1,3 +1,5 @@
+import { schedulePage, pageStats } from './pageScheduler.js';
+import { fetchPage } from './delivery.js';
 import { openDirectory } from './featureDirectory.js';
 import { openCollisionPages } from './collisionPages.js';
 import { loadGroundPages } from './groundPages.js';
@@ -15,11 +17,41 @@ export const cityPath =
 // Some static hosts supply Content-Encoding as well as a .gz extension.
 /** @param {string} url @param {AbortSignal} [signal] */
 export async function unpack(url, signal) {
-    const r = await fetch(url + '.gz', { signal });
+    const r = await fetchPage(url + '.gz', signal);
     if (!r.ok || !r.body) throw Error('Missing scenery: ' + url);
     return /gzip/i.test(r.headers.get('Content-Encoding') || '')
         ? r
         : new Response(r.body.pipeThrough(new DecompressionStream('gzip')));
+}
+
+// The compiler records uncompressed sizes for directory and flight packs.
+// Reject truncation and stop an incorrect response at the reserved size,
+// before handing the result to the JSON or skyline decoder.
+/** @param {Response} response @param {number} bytes */
+async function readSized(response, bytes) {
+    if (!response.body) throw Error('Missing scenery payload');
+    const reader = response.body.getReader(),
+        data = new Uint8Array(bytes);
+    let offset = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (offset + value.length > bytes) {
+            await reader.cancel();
+            throw Error('Oversized scenery payload');
+        }
+        data.set(value, offset);
+        offset += value.length;
+    }
+    if (offset !== bytes) throw Error('Incomplete scenery payload');
+    return data.buffer;
+}
+
+/** @param {Response} response @param {number} bytes */
+async function readJson(response, bytes) {
+    if (!bytes) return response.json();
+    const raw = await readSized(response, bytes);
+    return JSON.parse(new TextDecoder().decode(raw));
 }
 
 /** @param {ArrayBuffer} buffer */
@@ -77,6 +109,7 @@ export function cityCollision(buffer) {
 export async function loadCity(url, compact, budget, gpu = false) {
     async function image(size = 2048) {
         const img = new Image();
+        img.crossOrigin = 'anonymous';
         img.src = url + size + '.webp';
         await img.decode();
         return img;
@@ -138,7 +171,10 @@ export async function loadCity(url, compact, budget, gpu = false) {
         directory,
         available,
         packBytes,
-        (name, signal) => unpack(url + name, signal).then((r) => r.json())
+        (name, signal, priority, bytes) =>
+            schedulePage(priority, signal, async () =>
+                readJson(await unpack(url + name, signal), bytes)
+            )
     );
     const stream = createCityStream(
         url,
@@ -198,25 +234,40 @@ export function createCityStream(
     let revision = 0,
         lastX = Infinity,
         lastZ = Infinity,
+        previewX = Infinity,
+        previewZ = Infinity,
         lastRange = 0,
         lastTraffic = false,
         next = 0;
     /** @type {Map<string,number>} */
     let wanted = new Map();
     /** @param {string} name @param {AbortSignal} signal */
-    async function read(name, signal) {
+    async function read(name, signal, size = 0) {
         requests++;
         try {
-            const r = await unpack(url + name, signal);
-            const value = name.startsWith('h')
-                ? skylineBlocks(await r.arrayBuffer())
-                : await r.json();
+            const priority = name.startsWith('m')
+                ? 'map'
+                : name.startsWith('r') || name.startsWith('t')
+                  ? 'detail'
+                  : 'flight';
+            const value = await schedulePage(priority, signal, async () => {
+                const r = await unpack(url + name, signal);
+                return name.startsWith('h')
+                    ? skylineBlocks(
+                          size
+                              ? await readSized(r, size)
+                              : await r.arrayBuffer()
+                      )
+                    : readJson(r, size);
+            });
             retry.delete(name);
             return value;
         } catch {
             if (!signal.aborted) {
                 failures++;
                 retry.set(name, performance.now() + 2500);
+                if (retry.size > 128)
+                    retry.delete(retry.keys().next().value ?? '');
             }
             return null;
         }
@@ -253,21 +304,32 @@ export function createCityStream(
                     );
             }
     }
-    /** @param {Position} p @param {number} range @param {boolean} traffic @param {Position} [velocity] @param {Position} [pilot] */
-    function update(p, range, traffic, velocity, pilot) {
+    /** @param {Position} p @param {number} range @param {boolean} traffic
+     * @param {Position} [velocity] @param {Position} [pilot] @param {Position|null} [followPreview] */
+    function update(p, range, traffic, velocity, pilot, followPreview) {
         if (closed) return;
         const now = performance.now();
         if (
             revision !== (index?.revision ?? 0) ||
             now >= next ||
             Math.hypot(p.x - lastX, p.z - lastZ) > 180 ||
+            (followPreview
+                ? Math.hypot(
+                      followPreview.x - previewX,
+                      followPreview.z - previewZ
+                  ) >
+                  PACK / 3
+                : previewX !== Infinity) ||
             range !== lastRange ||
             traffic !== lastTraffic
         ) {
             revision = index?.revision ?? 0;
             next = now + 350;
+            const relocated = Math.hypot(p.x - lastX, p.z - lastZ) > PACK;
             lastX = p.x;
             lastZ = p.z;
+            previewX = followPreview?.x ?? Infinity;
+            previewZ = followPreview?.z ?? Infinity;
             lastRange = range;
             lastTraffic = traffic;
             wanted.clear();
@@ -301,6 +363,13 @@ export function createCityStream(
                 include(pilot, 1600, 'b', 1200);
                 include(pilot, 1500, 's', 1200);
             }
+            if (followPreview) {
+                // One optional window behind the active view's near pages.
+                // Leave the reserved quarter of the pool for pilot coverage.
+                include(followPreview, PACK, 'b', 2500);
+                include(followPreview, PACK, 's', 2500);
+                include(followPreview, PACK, 'h', 2700);
+            }
             wanted = new Map([...wanted].sort((a, b) => a[1] - b[1]));
             for (const [name, task] of tasks) {
                 if (wanted.has(name)) {
@@ -308,6 +377,7 @@ export function createCityStream(
                     continue;
                 }
                 if (
+                    !relocated &&
                     task.drop &&
                     task.until > now &&
                     tasks.size <= wanted.size + 14
@@ -356,7 +426,7 @@ export function createCityStream(
             /** @type {Task} */
             const entry = { apply, lease, controller, until: now + 2400 };
             tasks.set(name, entry);
-            read(name, controller.signal).then((value) => {
+            read(name, controller.signal, size).then((value) => {
                 if (tasks.get(name) !== entry) return;
                 if (!value) {
                     remove(name, entry);
@@ -408,6 +478,7 @@ export function createCityStream(
             return {
                 ...safety?.stats(),
                 ...index?.stats(),
+                ...pageStats(),
                 cityRequests: requests,
                 cityPacks: tasks.size,
                 cityFailures: failures,
@@ -422,6 +493,7 @@ export function createCityStream(
             index?.dispose();
             for (const [name, task] of tasks) remove(name, task);
             deferred.clear();
+            retry.clear();
             handlers.clear();
             wanted.clear();
         }

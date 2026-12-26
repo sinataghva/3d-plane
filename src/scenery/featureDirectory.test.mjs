@@ -284,3 +284,49 @@ it('reuses shared road inputs across ground levels and releases them on reset', 
     expect(Object.keys(index.buckets)).toHaveLength(0);
     expect(Object.keys(index.streets)).toHaveLength(0);
 });
+
+it('indexes a country-wide polygon without allocating every map or ground tile', () => {
+    const columns = mapColumns(world.width),
+        span = world.width / columns;
+    const city = { available: new Set(), canRead: () => true };
+    const polygon = (id, half) => ({
+        id,
+        kind: 'water',
+        points: [
+            [-half, -half],
+            [half, -half],
+            [half, half],
+            [-half, half],
+            [-half, -half]
+        ],
+        holes: [],
+        line: false
+    });
+    for (const ground of [true, false]) {
+        const index = createDetailIndex(
+            { ...world, data: { city } },
+            columns * 512,
+            false,
+            ground
+        );
+        const first = polygon('small', span),
+            large = polygon('large', world.width),
+            last = polygon('last', span / 2);
+        for (const f of [first, large, last]) index.add(f);
+        expect(Object.keys(index.buckets)).toHaveLength(0);
+        const center = columns * (columns / 2) + columns / 2;
+        expect(index.ensure(center)).toBe(true);
+        expect(index.buckets[center].flat()).toEqual([first, large, last]);
+        for (let id = 0; id < 200; id++) {
+            expect(index.ensure(id)).toBe(true);
+            expect(index.buckets[id].flat()).toEqual([large]);
+        }
+        expect(Object.keys(index.buckets).length).toBeLessThanOrEqual(
+            ground ? 64 : 6
+        );
+        expect(index.ensure(center)).toBe(true);
+        expect(index.buckets[center].flat()).toEqual([first, large, last]);
+        index.releaseLocal();
+        expect(Object.keys(index.buckets)).toHaveLength(0);
+    }
+});
