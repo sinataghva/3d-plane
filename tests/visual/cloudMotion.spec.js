@@ -38,13 +38,16 @@ async function measureOvercast() {
     canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-    async function replay(compact, scale) {
+    async function replay(compact, scale, tier = 'standard') {
+        scene.userData.tier = tier;
         renderer.setPixelRatio(scale);
         const clouds = await addWeatherClouds(scene, renderer, camera, compact);
+        let skyTop = 0;
+        const conditions = { ...weather };
         function capture(delta) {
-            clouds.update(delta, camera, weather);
+            clouds.update(delta, camera, conditions);
             renderer.render(scene, camera);
-            ctx.drawImage(renderer.domElement, -270, 0, width, height);
+            ctx.drawImage(renderer.domElement, -270, -skyTop, width, height);
             return ctx.getImageData(0, 0, w, h).data;
         }
         // Separate genuine wind drift from camera motion on approach.
@@ -112,6 +115,19 @@ async function measureOvercast() {
         // turn near the cloud base. The chase camera stays upright.
         const paris = {};
         if (compact) {
+            // From below the deck, look up into the shaded bases of the
+            // banks. A bright flat layer also passes the motion checks.
+            camera.position.set(3803, 300, -7776);
+            camera.rotation.set(0.13, 0.95, 0, 'YXZ');
+            const base = capture(0);
+            let sum = 0,
+                squares = 0;
+            for (let i = 1; i < base.length; i += 4) {
+                sum += base[i];
+                squares += base[i] ** 2;
+            }
+            paris.relief = Math.sqrt(squares / (w * h) - (sum / (w * h)) ** 2);
+            frames.push(canvas.toDataURL());
             const heading = 2.52;
             camera.rotation.set(-0.302, heading - Math.PI / 2, 0, 'YXZ');
             paris.level = measurePath(80, (i) => {
@@ -139,19 +155,31 @@ async function measureOvercast() {
                 );
             });
         }
+        // Fast eastbound pass near the scattered tops. The original upper
+        // crop misses the thin bands visible closer to the horizon.
+        Object.assign(conditions, WEATHER.scattered);
+        skyTop = 116;
+        camera.rotation.set(-0.227, -1.396, 0, 'YXZ');
+        const tops = measurePath(47, (i) => {
+            const t = i / (compact ? 30 : 45);
+            camera.position.set(-6000 + t * 295, 1260 - 24 * t, -1650 - t * 52);
+        });
+        frames.push(canvas.toDataURL());
         clouds.dispose();
         camera.rotation.set(-0.227, -1.9165, 0, 'YXZ');
-        return { paused, parked, approachP90, p90, paris, frames };
+        return { paused, parked, approachP90, p90, paris, tops, frames };
     }
     const mobile = await replay(true, 2);
-    const standard = await replay(true, 1);
+    const lowScale = await replay(true, 1);
+    const high = await replay(true, 2, 'high');
+    const ultra = await replay(true, 2, 'ultra');
     const desktop = await replay(false, 1);
     renderer.dispose();
-    return { mobile, standard, desktop };
+    return { mobile, lowScale, high, ultra, desktop };
 }
 
 test(
-    'WebGPU overcast stays stable at rest, in a climb and on a fast Paris pass',
+    'WebGPU cloud motion stays stable through overcast and across scattered tops',
     { tag: '@quality' },
     async ({ page }, info) => {
         await page.goto('/3d-plane/?renderer=webgpu');
@@ -173,6 +201,10 @@ test(
                 body: JSON.stringify(stats),
                 contentType: 'application/json'
             });
+            // WebGPU on Metal measured 0.308–0.348 with aligned rays and
+            // 0.072–0.106 with staggered samples. A blank sky also fails.
+            expect(stats.tops, profile).toBeGreaterThan(0.03);
+            expect(stats.tops, profile).toBeLessThan(0.2);
             expect(stats.paused).toBeLessThan(0.1);
             expect(stats.parked).toBeGreaterThan(0.1);
             expect(stats.parked).toBeLessThan(3);
@@ -183,6 +215,9 @@ test(
             expect(stats.p90, profile).toBeLessThan(0.8);
             // 90-sample reference measured 0.59 level and 0.71 turning.
             if (profile !== 'desktop') {
+                // Green-channel standard deviation on the same upward view
+                // measured 11.8 for the flat base and 13.7 with self-shading.
+                expect(stats.paris.relief, profile).toBeGreaterThan(12.5);
                 expect(stats.paris.level, profile).toBeGreaterThan(0);
                 expect(stats.paris.level, profile).toBeLessThan(0.7);
                 expect(stats.paris.turn, profile).toBeLessThan(0.82);

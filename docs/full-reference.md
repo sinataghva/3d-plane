@@ -783,7 +783,7 @@ JavaScript callers can use `startRoute` for the same behavior or await `flyRoute
 
 ## Rendering performance
 
-[Graphics presets](../README.md#flight-graphics) change live and are saved locally. Auto starts at Standard on WebGL 2, coarse pointers or devices with four or fewer logical processors. Touch WebGPU Auto uses up to 2× resolution within the active tier’s pixel budget. Manual Standard retains its 1× limit. Other WebGPU sessions start at High. After 90 warmup frames, a 150-frame window with a median below 13 ms and a 95th percentile below 17 ms can promote a stationary flight to Ultra. Two consecutive slow windows (median above 22 ms or p95 above 34 ms) drop one tier, followed by another warmup. Manual choices stay fixed. Auto remembers the tier by backend and approximate display pixel count. Previously saved Low becomes Standard. Balanced and High become High.
+[Graphics presets](../README.md#flight-graphics) change live and are saved locally. Auto starts at Standard on WebGL 2, coarse pointers or devices with four or fewer logical processors. On mobile, **Systems → Resolution** sets 1×, 1.5× or 2× (default) independently of the graphics tier on either backend. The actual drawing buffer is capped by display density and 2.2 megapixels. The graphics tier controls shadows, terrain refinement, and WebGPU cloud, reflection and post-processing costs. Other WebGPU sessions start at High. After 90 warmup frames, a 150-frame window with a median below 13 ms and a 95th percentile below 17 ms can promote a stationary flight to Ultra. Two consecutive slow windows (median above 22 ms or p95 above 25 ms) drop one tier, followed by another warmup. Manual choices stay fixed. Auto remembers the tier by region, backend, approximate display pixel count and mobile resolution setting. Previously saved Low becomes Standard. Balanced and High become High.
 
 Use a mission URL such as `/3d-plane/?mission=paris&renderer=webgpu&quality=high`. Inspect the flight canvas attributes `data-backend` and `data-quality` to verify the result. `renderer=webgl` forces WebGL 2. `effects=off` bypasses WebGPU compositing. `lighting=original` and `models=original` independently restore the earlier light rig or aircraft. `renderer=legacy` selects WebGL 2 with both of those options. Shared scenery updates still apply. A lost WebGPU device triggers one WebGL 2 reload. The graphics controls remain available on both paths.
 
@@ -973,8 +973,7 @@ is not included. Re-add an older shortcut if iOS retains its old icon/settings.
 On launch, the app checks for a newer deployed build and refreshes a stale entry
 page when online. If iOS closes the web process under memory pressure, a recent
 flight checkpoint can restore the aircraft's position on relaunch (within ten
-minutes, in the same scenario). On touch devices with WebGPU, select Standard manually to lower the render
-scale from Auto’s 2× target to 1× and reduce GPU memory use. A checkpoint
+minutes, in the same scenario). To reduce GPU memory use on mobile, lower **Systems → Resolution** to 1.5× or 1×. A checkpoint
 does not preserve effects, weapons, or a paused menu.
 
 Mobile flight uses a compact Flight Data panel; tap **Flight details** for the

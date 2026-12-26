@@ -19,7 +19,7 @@ import {
     groundPages,
     decodeDeparture
 } from './groundPages.js';
-import { groundTargets } from './metricGround.js';
+import { groundFocal, groundTargets } from './metricGround.js';
 import { sceneryBudget } from './sceneryBudget.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -61,6 +61,28 @@ test('local detail is independent of bounds and responds to height, camera and a
     expect(targets(32768, 200, 30).length).toBeLessThan(small.length);
     expect(targets(32768, 200, 600, 0.008).length).toBeLessThan(small.length);
     expect(targets(32768, 20, 600, 0.00015, -1)[0].x).toBeLessThan(small[0].x);
+});
+
+test('mobile graphics tiers trim distant terrain while keeping the near 1 m page', () => {
+    const counts = ['standard', 'high', 'ultra'].map((tier) => {
+        expect(groundFocal(524, false, tier)).toBe(524);
+        expect(groundFocal(200, true, tier)).toBe(200);
+        const tiles = groundTargets(
+            centered(1048576),
+            { x: -169, y: 300, z: -430 },
+            { x: 1, y: 0, z: 0 },
+            300,
+            groundFocal(524, true, tier),
+            0.00015,
+            new Map()
+        );
+        expect(
+            tiles.some((t) => t.level === 2 && t.x === -1 && t.z === -2)
+        ).toBe(true);
+        return tiles.length;
+    });
+    expect(counts[0]).toBeLessThan(counts[1]);
+    expect(counts[1]).toBeLessThan(counts[2]);
 });
 
 test('both coarse layers have constant bounds for 65, 262 and 1049 km maps', () => {

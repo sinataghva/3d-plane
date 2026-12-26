@@ -1,4 +1,6 @@
 export const TIERS = ['standard', 'high', 'ultra'];
+const resolutionKey = 'open-skies.mobile-resolution';
+export const MOBILE_SCALES = [1, 1.5, 2];
 const preference = 'open-skies.quality.v2';
 /** @param {string|null} selected @param {string|null} legacy */
 export function qualityChoice(selected, legacy) {
@@ -18,8 +20,11 @@ export function frameBudget(samples) {
         p95: sorted[Math.floor(sorted.length * 0.95)]
     };
 }
-/** @param {boolean} gpu */
-export function flightQuality(gpu) {
+/** @param {boolean} gpu @param {boolean} [mobile] */
+export function flightQuality(
+    gpu,
+    mobile = matchMedia('(pointer:coarse)').matches
+) {
     const read = (/** @type {string} */ k) => {
         try {
             return localStorage.getItem(k);
@@ -35,6 +40,16 @@ export function flightQuality(gpu) {
         }
     };
     const params = new URLSearchParams(location.search);
+    const savedScale = Number(read(resolutionKey));
+    const recovering = ['device', 'city'].includes(
+        params.get('recovery') || ''
+    );
+    // A reduced buffer on an interrupted start must never overwrite the preference.
+    let scale = recovering
+        ? 1
+        : MOBILE_SCALES.includes(savedScale)
+          ? savedScale
+          : 2;
     const fixed =
         params.has('visual') ||
         params.has('quality') ||
@@ -45,9 +60,7 @@ export function flightQuality(gpu) {
     let choice = fixed
         ? qualityChoice(params.get('quality') || 'high', null)
         : mode;
-    const constrained =
-        matchMedia('(pointer:coarse)').matches ||
-        navigator.hardwareConcurrency <= 4;
+    const constrained = mobile || navigator.hardwareConcurrency <= 4;
     const key = () =>
         preference +
         '.flight.' +
@@ -55,7 +68,10 @@ export function flightQuality(gpu) {
         '.' +
         gpu +
         '.' +
-        Math.round((innerWidth * innerHeight * devicePixelRatio ** 2) / 500000);
+        Math.round(
+            (innerWidth * innerHeight * devicePixelRatio ** 2) / 500000
+        ) +
+        (mobile ? '.scale.' + scale : '');
     let activeKey = key();
     const last = read(activeKey);
     let tier =
@@ -71,6 +87,12 @@ export function flightQuality(gpu) {
     const current = () => (choice === 'auto' ? tier : choice);
     return {
         current,
+        resolution: () => (mobile ? scale : undefined),
+        changeResolution(/** @type {number} */ value) {
+            if (!mobile || !MOBILE_SCALES.includes(value)) return;
+            scale = value;
+            save(resolutionKey, String(value));
+        },
         choice: () => choice,
         change(/** @type {string} */ value) {
             choice = qualityChoice(value, null);

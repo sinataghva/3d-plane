@@ -8,13 +8,20 @@ it('caps high DPI rendering without supersampling standard displays', () => {
     expect(getRenderQuality('unknown', 2)).toEqual(getRenderQuality('high', 2));
 });
 
-it('separates mobile Auto resolution from the Standard graphics preset', () => {
+it('uses one mobile scale and pixel limit for every effects tier', () => {
     const area = 874 * 402;
-    expect(flightPixelRatio('standard', 1, 3, area, true)).toBe(2);
-    expect(flightPixelRatio('standard', 1, 1, area, true)).toBe(1);
-    expect(flightPixelRatio('standard', 1, 3, area, false)).toBe(1);
-    expect(flightPixelRatio('high', 1.5, 3, area, false)).toBe(1.5);
-    expect(flightPixelRatio('standard', 1, 3, 1200 * 800, true)).toBeCloseTo(
-        Math.sqrt(2200000 / 960000)
-    );
+    for (const [tier, preset] of Object.entries({
+        standard: 1,
+        high: 1.5,
+        ultra: 2
+    })) {
+        for (const scale of [1, 1.5, 2]) {
+            expect(flightPixelRatio(tier, preset, 3, area, scale)).toBe(scale);
+            expect(flightPixelRatio(tier, preset, 1, area, scale)).toBe(1);
+        }
+        expect(flightPixelRatio(tier, preset, 3, 1200 * 800, 2)).toBeCloseTo(
+            Math.sqrt(2200000 / 960000)
+        );
+        expect(flightPixelRatio(tier, preset, 3, area)).toBe(preset);
+    }
 });

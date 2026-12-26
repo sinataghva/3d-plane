@@ -1,4 +1,4 @@
-import { shoreReflection } from './shoreReflection.js';
+import { reflectionIntervalScale, shoreReflection } from './shoreReflection.js';
 import * as THREE from 'three';
 
 // Draw only the aircraft from below into a small transparent texture. A
@@ -93,7 +93,7 @@ export function aircraftReflection(scene, renderer, camera, aircraft, world) {
         // changes, including while flying straight across a lake.
         const now = performance.now();
         if (
-            now - previous < 65 &&
+            now - previous < 65 * reflectionIntervalScale(scene) &&
             pose.angleTo(aircraft.quaternion) < 0.04 &&
             direction.dot(priorDirection) > 0.9995
         )

@@ -146,12 +146,25 @@ export function createExperience({
     camera.innerHTML =
         '<option value="chase">Chase</option><option value="cockpit">Cockpit</option><option value="orbit">Orbit</option>';
     document.getElementById('camera-button')?.remove();
-    for (const [title, element] of [
+    for (const [title, element, detail] of [
         ['Camera', camera],
         ['Guide', document.getElementById('guide-mode')],
-        ['Graphics', document.getElementById('graphics-quality')],
+        [
+            'Graphics',
+            document.getElementById('graphics-quality'),
+            document.getElementById('graphics-backend')
+        ],
+        [
+            'Resolution',
+            document.getElementById('render-resolution'),
+            document.getElementById('render-size')
+        ],
         ['Time of day', document.getElementById('time-of-day')],
-        ['Weather', document.getElementById('weather')],
+        [
+            'Weather',
+            document.getElementById('weather'),
+            document.getElementById('weather-name')
+        ],
         ['Day cycle', document.getElementById('time-cycle')]
     ]) {
         if (!(element instanceof HTMLSelectElement)) continue;
@@ -160,10 +173,7 @@ export function createExperience({
         const label = document.createElement('label');
         label.htmlFor = element.id;
         label.textContent = String(title);
-        if (element.id === 'weather') {
-            const actual = document.getElementById('weather-name');
-            if (actual) label.append(actual);
-        }
+        if (detail instanceof HTMLElement) label.append(detail);
         const steps = document.createElement('div');
         steps.className = 'deck-stepper';
         steps.append(element);
@@ -186,7 +196,9 @@ export function createExperience({
         field.append(label, steps);
         dialog
             .querySelector(
-                title === 'Graphics' ? '#deck-systems' : '#deck-flight'
+                title === 'Graphics' || title === 'Resolution'
+                    ? '#deck-systems'
+                    : '#deck-flight'
             )
             ?.append(field);
     }

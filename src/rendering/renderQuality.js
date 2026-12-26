@@ -17,22 +17,26 @@ export function getRenderQuality(quality, devicePixelRatio) {
     };
 }
 
-/** Keep mobile WebGPU Auto sharp without increasing shadows or scenery detail.
- * Explicit presets retain their own scales, including Standard for lower memory.
+/** Mobile uses one pixel budget across every effects tier.
  * @param {string} tier
- * @param {number} presetRatio
+ * @param {number} presetRatio Desktop preset
  * @param {number} deviceRatio
  * @param {number} area Viewport area in CSS pixels
- * @param {boolean} mobileAuto */
+ * @param {number} [mobileScale] Independent resolution setting on mobile */
 export function flightPixelRatio(
     tier,
     presetRatio,
     deviceRatio,
     area,
-    mobileAuto
+    mobileScale
 ) {
+    if (mobileScale !== undefined)
+        return Math.min(
+            mobileScale,
+            deviceRatio || 1,
+            Math.sqrt(2200000 / area)
+        );
     const budget =
         tier === 'ultra' ? 8300000 : tier === 'high' ? 4200000 : 2200000;
-    const target = mobileAuto ? Math.min(2, deviceRatio || 1) : presetRatio;
-    return Math.min(target, Math.sqrt(budget / area));
+    return Math.min(presetRatio, Math.sqrt(budget / area));
 }

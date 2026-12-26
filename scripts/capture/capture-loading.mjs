@@ -138,9 +138,18 @@ try {
         await mkdir(output, { recursive: true });
         for (const shot of SHOTS[mission]) {
             if (process.env.WEATHER_ONLY === '1' && !shot.weather) continue;
+            const backdrop = shot.visual?.startsWith('landmark-');
+            const slide = !backdrop && shot.visual !== 'robin-approach';
+            if (process.env.SLIDES_ONLY === '1' && !slide) continue;
+            const viewport =
+                shot.viewport ??
+                (slide
+                    ? { width: 1920, height: 1080 }
+                    : { width: 1600, height: 900 });
+            const deviceScaleFactor = slide ? 2 : 1;
             const page = await browser.newPage({
-                viewport: shot.viewport ?? { width: 1600, height: 900 },
-                deviceScaleFactor: 1
+                viewport,
+                deviceScaleFactor
             });
             await page.addInitScript((time) => {
                 localStorage.setItem('plane-time-of-day', time);
@@ -149,7 +158,6 @@ try {
             const query = shot.visual
                 ? `visual=${shot.visual}&time=${shot.time}`
                 : 'goldenCrown=review';
-            const backdrop = shot.visual?.startsWith('landmark-');
             const framing = shot.framing
                 ? '&loadingPhoto=' + shot.framing
                 : backdrop ||
@@ -193,17 +201,69 @@ try {
                     'body > :not(#canvas-container) { visibility: hidden !important; }'
             });
             const png = join(temporary, `${shot.name}.png`);
-            await page
-                .locator('#canvas-container canvas')
-                .screenshot({ path: png });
-            execFileSync('cwebp', [
-                '-quiet',
-                '-q',
-                backdrop ? '89' : '82',
-                png,
-                '-o',
-                `${output}/${shot.name}.webp`
+            const canvas = page.locator('#canvas-container canvas');
+            // A high-DPI screenshot can still contain an upscaled low-res buffer.
+            const [width, height] = await canvas.evaluate((el) => [
+                el.width,
+                el.height
             ]);
+            if (
+                width !== viewport.width * deviceScaleFactor ||
+                height !== viewport.height * deviceScaleFactor
+            )
+                throw new Error(
+                    `${shot.name} rendered at ${width} × ${height}`
+                );
+            await canvas.screenshot({ path: png, scale: 'device' });
+            function encode(suffix, targetWidth, quality, crop = []) {
+                execFileSync('cwebp', [
+                    '-quiet',
+                    '-q',
+                    quality,
+                    '-sharp_yuv',
+                    ...crop,
+                    '-resize',
+                    String(targetWidth),
+                    '0',
+                    png,
+                    '-o',
+                    `${output}/${shot.name}${suffix}.webp`
+                ]);
+            }
+            if (slide) {
+                if (width > height) {
+                    encode('-wide', 3456, '86');
+                    encode('', 1920, '88');
+                    // Keep the original CSS framing for views without a dedicated
+                    // portrait camera. Crop the 4K source before scaling it down.
+                    if (
+                        !SHOTS[mission].some(
+                            (other) => other.name === shot.name + '-portrait'
+                        )
+                    ) {
+                        const anchor =
+                            shot.name === 'golden-crown' ? 0.5 : 0.45;
+                        const cropWidth = height * 0.8;
+                        const left = Math.round((width - cropWidth) * anchor);
+                        encode('-portrait', cropWidth, '86', [
+                            '-crop',
+                            String(left),
+                            '0',
+                            String(cropWidth),
+                            String(height)
+                        ]);
+                    }
+                } else encode('', 1350, '88');
+            } else {
+                execFileSync('cwebp', [
+                    '-quiet',
+                    '-q',
+                    backdrop ? '89' : '82',
+                    png,
+                    '-o',
+                    `${output}/${shot.name}.webp`
+                ]);
+            }
             await page.close();
         }
     }

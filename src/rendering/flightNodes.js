@@ -1067,6 +1067,13 @@ export function installFlightNodes(renderer) {
     const roadOpacity = N.materialOpacity.mul(
         roadFade(N.materialReference('userData.roadBlend.range.value', 'float'))
     );
+    // Keep the solid part of a painted digit unchanged while lifting the
+    // coverage of narrow strokes that share a pixel with the fin.
+    const ink = N.materialColor.a;
+    const paintedMarking = vec4(
+        N.materialColor.rgb,
+        ink.mul(oneMinus(ink).add(1))
+    );
     const skyline = skylineLighting();
     const contacts = buildingContacts();
     const origin = uniform(contacts.origin);
@@ -1162,6 +1169,7 @@ export function installFlightNodes(renderer) {
         if (
             !source.isNodeMaterial &&
             (source.isShaderMaterial ||
+                data.paintedMarking ||
                 data.aircraftFade ||
                 data.roadBlend ||
                 data.edgeCells ||
@@ -1196,6 +1204,7 @@ export function installFlightNodes(renderer) {
                     const masks = change ? flyingMasks : parkedMasks;
                     m.maskNode = far ? masks.far : masks.near;
                 }
+                if (data.paintedMarking) m.colorNode = paintedMarking;
                 if (data.cloudAge) machVapor(m, data);
                 if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
                 if (data.roadBlend?.ground) roadDetail(m, data.roadBlend);

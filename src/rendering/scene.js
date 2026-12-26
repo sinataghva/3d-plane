@@ -7,7 +7,7 @@ import { timeOfDay } from './timeOfDay.js';
 import { createWeatherLighting } from './weatherLighting.js';
 import * as THREE from 'three';
 import { getRenderQuality, flightPixelRatio } from './renderQuality.js';
-import { flightQuality } from './flightQuality.js';
+import { flightQuality, MOBILE_SCALES } from './flightQuality.js';
 import { flightBackend } from './backend.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -62,10 +62,15 @@ function createSunSprite() {
 }
 
 /**
- * @param {{ container: HTMLElement, region: string, groundHeight: (x:number,z:number)=>number }} args
+ * @param {{ container: HTMLElement, mobileDisplay?: boolean, region: string, groundHeight: (x:number,z:number)=>number }} args
  * @returns {Promise<SceneContext>}
  */
-export async function createScene({ container, region, groundHeight }) {
+export async function createScene({
+    container,
+    mobileDisplay = false,
+    region,
+    groundHeight
+}) {
     const scene = new THREE.Scene();
     const atmosphere = createAtmosphere(region);
     scene.add(atmosphere.sky);
@@ -223,8 +228,26 @@ export async function createScene({ container, region, groundHeight }) {
     }
 
     const qualitySelect = document.getElementById('graphics-quality');
-    const touch = matchMedia('(pointer: coarse)').matches;
-    const automatic = flightQuality(gpu);
+    const touch = mobileDisplay || matchMedia('(pointer: coarse)').matches;
+    scene.userData.mobileDisplay = touch;
+    const automatic = flightQuality(gpu, touch);
+    const resolution = touch ? document.createElement('select') : null;
+    const buffer = touch ? document.createElement('span') : null;
+    if (resolution && buffer) {
+        resolution.id = 'render-resolution';
+        buffer.id = 'render-size';
+        for (const scale of MOBILE_SCALES)
+            resolution.add(new Option(scale + '×', String(scale)));
+        resolution.value = String(automatic.resolution());
+        const backend = document.createElement('span');
+        backend.id = 'graphics-backend';
+        backend.textContent = gpu ? 'WebGPU' : 'WebGL 2';
+        qualitySelect?.after(backend, resolution, buffer);
+    }
+    const showSize = () => {
+        const { width, height } = renderer.domElement;
+        if (buffer) buffer.textContent = width + '×' + height;
+    };
     const applyQuality = () => {
         const tier = automatic.current();
         const quality =
@@ -256,9 +279,10 @@ export async function createScene({ container, region, groundHeight }) {
                 settings.pixelRatio,
                 window.devicePixelRatio,
                 window.innerWidth * window.innerHeight,
-                gpu && touch && automatic.choice() === 'auto'
+                automatic.resolution()
             )
         );
+        showSize();
         if (qualitySelect instanceof HTMLSelectElement) {
             qualitySelect.value = automatic.choice();
             qualitySelect.options[0].textContent =
@@ -310,6 +334,11 @@ export async function createScene({ container, region, groundHeight }) {
             applyQuality();
         }
     };
+    const changeResolution = () => {
+        automatic.changeResolution(Number(resolution?.value));
+        applyQuality();
+    };
+    resolution?.addEventListener('change', changeResolution);
     qualitySelect?.addEventListener('change', change);
     const size = new THREE.Vector2();
     const fitCanvas = () => {
@@ -333,6 +362,7 @@ export async function createScene({ container, region, groundHeight }) {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
+        showSize();
     };
     const resize = () => {
         applyQuality();
@@ -349,6 +379,7 @@ export async function createScene({ container, region, groundHeight }) {
         fx?.dispose();
         timeSelect?.removeEventListener('change', changeTime);
         qualitySelect?.removeEventListener('change', change);
+        resolution?.removeEventListener('change', changeResolution);
         window.removeEventListener('resize', resize);
         window.visualViewport?.removeEventListener('resize', resize);
         window.removeEventListener('pageshow', resize);

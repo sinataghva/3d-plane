@@ -92,13 +92,17 @@ WebGPU uses detailed volumetric clouds on desktop and a lighter pass on touch de
 
 Open **Flight deck → Systems → Graphics**. The menu shows the active graphics tier. Choose Auto to let the game adjust the tier using measured frame times, or select a manual preset below.
 
-On touch devices with WebGPU, Auto starts with Standard scenery and shadows and renders the 3D view at up to 2×, within the display density and tier pixel budget. Choose Standard manually for 1× rendering if the device runs low on memory or flight feels choppy. WebGL 2 starts at Standard with 1× rendering.
+On mobile, **Systems → Resolution** controls the 3D view separately from graphics quality. Auto, Standard, High and Ultra all default to **2×** on WebGPU and WebGL 2. Choose 1.5× or 1× to save memory or improve frame rate. The game remembers this choice, caps it at the display density and 2.2 megapixels, and shows the actual buffer size and renderer in Systems. An interrupted city launch or a GPU device loss can trigger a 1× recovery session without changing your preference.
 
-| Preset | Resolution cap | Local shadows | Ground detail | WebGPU effects |
-| --- | --- | --- | --- | --- |
-| Standard | 1×, 2.2 MP | 1,024 px | 1.05 km | Direct rendering |
-| High | 1.5×, 4.2 MP | 2,048 px | 1.95 km | Ambient occlusion, bloom, edge smoothing and a subtle vignette |
-| Ultra | 2×, 8.3 MP | 4,096 px on WebGPU, 2,048 px on WebGL 2 | 1.95 km | Higher-resolution occlusion with twice the samples |
+| Preset | Desktop resolution cap | Local shadows | Mobile WebGPU clouds¹ | Mobile terrain² | WebGPU effects |
+| --- | --- | --- | --- | --- | --- |
+| Standard | 1×, 2.2 MP | 1,024 px | 324 px | 500 m | Direct rendering, least frequent reflections |
+| High | 1.5×, 4.2 MP | 2,048 px | 420 px | 590 m | Ambient occlusion, bloom, edge smoothing and a subtle vignette |
+| Ultra | 2×, 8.3 MP | 4,096 px on WebGPU, 2,048 px on WebGL 2 | 510 px | 686 m | Higher-resolution occlusion with twice the samples, most frequent reflections |
+
+¹ Longest side of the mobile cloud pass. Reflection updates also vary by tier on mobile.
+
+² Approximate maximum reach of the finest 1 m terrain textures. Zoom, visibility and available memory can reduce the reach. Nearby textures keep the same texel density.
 
 The game tries WebGPU on HTTPS and localhost. If initialization fails, it uses WebGL 2. Both paths use [local Blender assets](public/aircraft/README.md), sky reflections and day, late afternoon, sunset and night lighting. WebGL 2 retains its own terrain, cloud and water shaders. Building, street, traffic and tree coverage vary by region.
 

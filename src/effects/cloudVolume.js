@@ -17,11 +17,9 @@ export function cloudVolume(scene, renderer, camera, compact) {
     noise.wrapS = noise.wrapT = noise.wrapR = T.RepeatWrapping;
     noise.minFilter = noise.magFilter = T.LinearFilter;
     noise.needsUpdate = true;
-    // Spend the mobile budget along the ray. Sparse intersections cause
-    // bands to race across the cloud base as the camera climbs. At 2x,
-    // 340² × 30 costs fewer sample points than 600² × 10 at the same aspect.
+    // Smaller mobile targets leave room for more samples along each ray.
     const high = !compact,
-        samples = high ? 28 : 30;
+        samples = high ? 28 : 36;
     const target = new T.RenderTarget(4, 4, {
         depthBuffer: false,
         type: T.HalfFloatType
@@ -50,8 +48,14 @@ export function cloudVolume(scene, renderer, camera, compact) {
     // stripes against the horizon. Instead, intersect logarithmic distance
     // shells anchored a few kilometres out, where the banding is strongest.
     // Offset the log origin to retain useful spacing inside the cloud.
+    // On mobile, give the cloud base relief. Sample toward the sun at the
+    // displaced height so approaching banks have a lit rim and a shaded
+    // underside. Keep these features in world space at every effects tier.
+    const extent = high
+        ? 'vec3f(3700.,1550.,3700.)'
+        : 'vec3f(3300.,2700.,3300.)';
     const march = wgslFn(`
-  fn marchClouds(tex:texture_3d<f32>,smp:sampler,cam:vec3f,d:vec3f,P:vec4f,L:vec4f,sun:vec3f)->vec4f {
+  fn marchClouds(tex:texture_3d<f32>,smp:sampler,cam:vec3f,d:vec3f,P:vec4f,L:vec4f,sun:vec3f,pixel:vec2f)->vec4f {
     let v=select(min(d.y,-0.0001),max(d.y,0.0001),d.y>0.);
     let lo=(P.x-cam.y)/v;
     let hi=(P.x+P.y-cam.y)/v;
@@ -66,15 +70,18 @@ export function cloudVolume(scene, renderer, camera, compact) {
     let span=min(limit/offset,P.y/(abs(v)*(start+offset)));
     let spacing=log2(1.+span)/${samples - 1}.;
     let ratio=exp2(spacing);
-    let first=1.+floor(log2((start+offset)/anchor)/spacing);
+    // Stagger the shells at four fixed depths in each 2x2 neighborhood.
+    // Keeping the pattern independent of time avoids flicker while parked.
+    let shift=fract(floor(pixel.x)*.25+floor(pixel.y)*.5)-.375;
+    let first=1.+shift+floor(log2((start+offset)/anchor)/spacing-shift);
     var shell=anchor*exp2(first*spacing);
     let light=mix(vec3f(1.43,1.42,1.39),vec3f(1.52,.83,.5),L.z);
-    let dark=mix(vec3f(.20,.262,.345),vec3f(.215,.15,.21),L.z);
+    let dark=mix(${high ? 'vec3f(.20,.262,.345)' : 'vec3f(.105,.145,.198)'},vec3f(.215,.15,.21),L.z);
     let shadow=mix(dark,vec3f(.124,.163,.211),L.y);
     let lit=mix(light,vec3f(.51,.589,.67),L.y*.79);
     let rangeTint=mix(vec3f(.60,.71,.83),vec3f(.66,.38,.35),L.z);
     let phase=pow(max(0.,dot(d,sun)),6.)*.29;
-    let sunlight=sun*120./vec3f(3700.,1550.,3700.);
+    let sunlight=sun*${high ? 120 : 82}./${extent};
     var total=vec3f(0.);
     var trans=1.;
     var last=start;
@@ -87,21 +94,36 @@ export function cloudVolume(scene, renderer, camera, compact) {
       last=next;
       let wp=cam+d*dist-vec3f(L.x*4.,0.,-L.x);
       let h=clamp((wp.y-P.x)/P.y,0.,1.);
-      let uvw=wp/vec3f(3700.,1550.,3700.);
+      let uvw=wp/${extent};
       let broad=textureSampleLevel(tex,smp,uvw,0.).x;
       let billow=textureSampleLevel(tex,smp,uvw.zxy*3.47,0.).x;
       let fleck=${high ? 'textureSampleLevel(tex,smp,uvw.yzx*9.41,0.).x' : '.50'};
       // Suppress unresolved detail as the distance between samples grows.
       let spread=smoothstep(50.,500.,stepSize);
       let bank=broad*.73+mix(billow*.185+fleck*.085,.135,spread*.35);
-      let edge=.813-.52*P.z+max(.19-h,0.)*.61+pow(h,2.7)*.219;
+${
+    high
+        ? `      let edge=.813-.52*P.z+max(.19-h,0.)*.61+pow(h,2.7)*.219;
       let density=smoothstep(edge-.041-.025*spread,edge+.074+.035*spread,bank)*smoothstep(0.,.115,h)*(1.-smoothstep(.76,1.,h));
       if(density<.001){continue;}
-      let cover=${high ? 'textureSampleLevel(tex,smp,uvw+sunlight,0.).x*.75+textureSampleLevel(tex,smp,(uvw+sunlight).zxy*3.47,0.).x*.25' : 'broad'};
+      let cover=textureSampleLevel(tex,smp,uvw+sunlight,0.).x*.75+textureSampleLevel(tex,smp,(uvw+sunlight).zxy*3.47,0.).x*.25;
       let occlusion=smoothstep(edge-.062,edge+.15,cover)*(1.-smoothstep(.38,.93,h));
       let diffuse=clamp(.54+h*.76-occlusion*.63-density*.083+(billow-.48)*.3+(fleck-.5)*.24,.025,1.);
       let colour=mix(shadow,lit,diffuse)+light*phase*(1.-occlusion);
-      let haze=smoothstep(1100.,10700.,dist);
+      let haze=smoothstep(1100.,10700.,dist);`
+        : `      let baseEdge=.813-.52*P.z;
+      let edge=baseEdge+max(.28-h,0.)*.6+pow(h,3.)*.36;
+      let density=smoothstep(edge-.025-.045*spread,edge+.07+.04*spread,bank)*smoothstep(0.,.09,h)*(1.-smoothstep(.83,1.,h));
+      if(density<.001){continue;}
+      let cover=textureSampleLevel(tex,smp,uvw+sunlight,0.).x;
+      let sunH=clamp(h+sun.y*82./P.y,0.,1.);
+      let sunEdge=baseEdge+max(.28-sunH,0.)*.6+pow(sunH,3.)*.36;
+      let occlusion=smoothstep(sunEdge-.09,sunEdge+.18,.73*cover+.135)*(1.-smoothstep(.82,1.,sunH));
+      let diffuse=clamp(.075+.11*h+.40*(1.-occlusion)+.68*(broad-cover)-density*.076+(billow-.48)*.18,.025,1.);
+      let ambient=.38*smoothstep(.54,.91,h);
+      let colour=mix(shadow,lit,diffuse*(1.-ambient))+light*phase*(1.-occlusion);
+      let haze=smoothstep(550.,8900.,dist);`
+}
       let energy=mix(colour,rangeTint,haze*.97);
       let alpha=(1.-exp(-density*stepSize*.014))*(1.-smoothstep(6200.,12800.,dist));
       total+=energy*alpha*trans;
@@ -120,14 +142,30 @@ export function cloudVolume(scene, renderer, camera, compact) {
         depthWrite: false,
         fog: false
     });
-    pass.fragmentNode = march(pattern, pattern, cam, ray, params, illum, sun);
+    pass.fragmentNode = march(
+        pattern,
+        pattern,
+        cam,
+        ray,
+        params,
+        illum,
+        sun,
+        SK.screenCoordinate.xy
+    );
     const quad = new QuadMesh(pass);
     const mat = new MeshBasicNodeMaterial({
         transparent: true,
         depthWrite: false,
         fog: false
     });
-    const sample = texture(target.texture, screenUV);
+    // Blend all four offsets in the existing composite, before unpremultiplying.
+    const halfTexel = uniform(new T.Vector2());
+    const diagonal = halfTexel.mul(vec2(1, -1));
+    const sample = texture(target.texture, screenUV.add(halfTexel))
+        .add(texture(target.texture, screenUV.sub(halfTexel)))
+        .add(texture(target.texture, screenUV.add(diagonal)))
+        .add(texture(target.texture, screenUV.sub(diagonal)))
+        .mul(0.25);
     mat.vertexNode = vec4(SK.positionGeometry.xy.mul(2), 0.999, 1);
     mat.colorNode = sample.rgb.div(sample.a.max(0.001));
     mat.opacityNode = sample.a;
@@ -159,13 +197,21 @@ export function cloudVolume(scene, renderer, camera, compact) {
         mesh.visible = w.cover > 0.001;
         if (!mesh.visible) return;
         const { width: W, height: H } = renderer.domElement;
-        const scale = Math.min(
-            high ? 0.54 : 0.39,
-            (high ? 896 : 340) / Math.max(W, H)
-        );
+        // Vary the cost of the offscreen pass, never the main framebuffer
+        // or the spacing of samples along a ray.
+        const tier = scene.userData.tier;
+        const maxSide = high
+            ? 760
+            : tier === 'ultra'
+              ? 510
+              : tier === 'high'
+                ? 420
+                : 324;
+        const scale = Math.min(high ? 0.54 : 0.6, maxSide / Math.max(W, H));
         const width = Math.max(2, Math.round(W * scale)),
             height = Math.max(2, Math.round(H * scale));
         target.setSize(width, height);
+        halfTexel.value.set(0.5 / width, 0.5 / height);
         camera.updateMatrixWorld();
         cam.value.copy(camera.position);
         rot.value.setFromMatrix4(camera.matrixWorld);

@@ -38,6 +38,7 @@ export function beginCityStartup(mission) {
         if (interrupted) {
             url.searchParams.set('renderer', 'webgl');
             url.searchParams.set('quality', 'standard');
+            url.searchParams.set('recovery', 'city');
             history.replaceState(null, '', url.href);
         }
         sessionStorage.setItem(

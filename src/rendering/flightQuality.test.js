@@ -98,3 +98,22 @@ it('backs off Auto after repeated missed refreshes with a healthy median', () =>
         expect(settings.current()).toBe(expected);
     }
 });
+
+it('keeps touch resolution independent of backend, Auto and recovery', () => {
+    device({ coarse: true });
+    const settings = flightQuality(true);
+    expect(settings.resolution()).toBe(2);
+    settings.changeResolution(1.5);
+    settings.change('ultra');
+    expect(settings.resolution()).toBe(1.5);
+    expect(flightQuality(false).resolution()).toBe(1.5);
+    for (const recovery of ['device', 'city']) {
+        vi.stubGlobal('location', {
+            search: '?quality=standard&recovery=' + recovery
+        });
+        expect(flightQuality(false).resolution()).toBe(1);
+    }
+    vi.stubGlobal('location', { search: '' });
+    expect(flightQuality(true).resolution()).toBe(1.5);
+    expect(flightQuality(true, false).resolution()).toBeUndefined();
+});

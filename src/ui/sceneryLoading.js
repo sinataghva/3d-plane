@@ -1,4 +1,4 @@
-/** @type {Record<string, {image: string, portrait?: boolean, caption: string, detail: string}[]>} */
+/** @type {Record<string, {image: string, caption: string, detail: string}[]>} */
 const SLIDES = {
     'saint-cyr': [
         {
@@ -13,7 +13,6 @@ const SLIDES = {
         },
         {
             image: 'evening',
-            portrait: true,
             caption: 'An evening at Saint-Cyr',
             detail: 'A quiet airfield, with room to wander.'
         }
@@ -21,7 +20,6 @@ const SLIDES = {
     luxeuil: [
         {
             image: 'mirage-countryside',
-            portrait: true,
             caption: 'Between the clouds',
             detail: 'Trace the rivers of Haute-Saône through gaps in the clouds.'
         },
@@ -39,19 +37,16 @@ const SLIDES = {
     paris: [
         {
             image: 'rafale-display',
-            portrait: true,
             caption: 'Le Bourget',
             detail: 'Depart in the Rafale C during the Paris Air Show.'
         },
         {
             image: 'athos',
-            portrait: true,
             caption: 'Patrouille de France',
             detail: 'Take the lead and call the tricolour Éclatement.'
         },
         {
             image: 'seine',
-            portrait: true,
             caption: 'The Seine at sunset',
             detail: 'Try Broken clouds at sunset for a pink sky over Paris.'
         }
@@ -69,7 +64,6 @@ const SLIDES = {
         },
         {
             image: 'phantom-mountains',
-            portrait: true,
             caption: 'Haze over the Alborz',
             detail: 'Watch the distant ridges fade into the evening haze.'
         }
@@ -149,14 +143,17 @@ export function createSceneryLoading(element, mission) {
             image.decoding = 'async';
             image.fetchPriority = ready.length ? 'low' : 'high';
             const path = `${import.meta.env.BASE_URL}previews/${mission.id}-loading/${slide.image}`;
-            if (slide.portrait) {
-                const picture = document.createElement('picture');
-                const source = document.createElement('source');
-                source.media = '(orientation: portrait)';
-                source.srcset = path + '-portrait.webp';
-                picture.append(source, image);
-                frame.append(picture);
-            } else frame.append(image);
+            const picture = document.createElement('picture');
+            const portrait = document.createElement('source');
+            portrait.media = '(orientation: portrait)';
+            portrait.srcset = path + '-portrait.webp';
+            // Keep phone-sized landscape views on the compact image, even at 3×.
+            const wide = document.createElement('source');
+            wide.media =
+                '(min-width: 1921px), (min-width: 1024px) and (min-resolution: 1.5dppx)';
+            wide.srcset = path + '-wide.webp';
+            picture.append(portrait, wide, image);
+            frame.append(picture);
             if (slide.image === 'golden-crown')
                 image.style.objectPosition = 'center';
             image.src = path + '.webp';

@@ -24,6 +24,17 @@ const radius = Math.floor(count / 2);
 /** @param {number} level @param {number} x @param {number} z */
 const key = (level, x, z) => level + '/' + x + '/' + z;
 
+/** Bound mobile refinement reach without changing the map's texel size.
+ * The shader fades out at 1.95 times this focal length per metre/texel.
+ * Standard and High reach roughly 500 m and 590 m on the finest layer.
+ * @param {number} focal @param {boolean} mobile @param {string} tier */
+export function groundFocal(focal, mobile, tier) {
+    if (!mobile) return focal;
+    if (tier === 'standard') return Math.min(focal, 256);
+    if (tier === 'high') return Math.min(focal, 304);
+    return focal;
+}
+
 /** Signed metric cells. Scanning is independent of total map area.
  * @param {Pick<World,'minX'|'maxX'|'minZ'|'maxZ'>} world @param {Position} p
  * @param {Position} dir @param {number} altitude @param {number} focal
@@ -595,10 +606,14 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
                 return;
             }
             low = false;
-            const focal =
+            // Use one projection for both page requests and the shader fade.
+            const focal = groundFocal(
                 0.5 *
-                renderer.domElement.height *
-                camera.projectionMatrix.elements[5];
+                    renderer.domElement.height *
+                    camera.projectionMatrix.elements[5],
+                mobile,
+                scene.userData.tier
+            );
             const density =
                 scene.fog instanceof THREE.FogExp2
                     ? scene.fog.density

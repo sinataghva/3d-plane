@@ -134,28 +134,68 @@ test(
         // On this viewport the 1x world scores 0.72–0.83, the browser
         // overlay about 0.40 and the 1.5x and 2x world 0.33–0.42.
         const scene = ['aircraft', 'runway', 'buildings'];
-        for (const [choice, scale] of Object.entries({
-            auto: 2,
-            standard: 1,
-            high: 1.5,
-            ultra: 2
-        })) {
-            const { size, grid } = results[choice];
-            expect(size, report).toEqual([874 * scale, 402 * scale]);
+        for (const { size, grid, contrast } of Object.values(results)) {
+            expect(size, report).toEqual([1748, 804]);
             expect(grid.hud, report).toBeLessThan(0.55);
             for (const region of scene)
-                expect(grid[region], report).toBeLessThan(
-                    choice === 'standard' ? 0.92 : 0.6
-                );
+                expect(grid[region], report).toBeLessThan(0.6);
+            expect(contrast, report).toBeGreaterThan(55);
         }
-        // On Metal the gaps measured 26, 38 and 94. Allow for differences in
-        // antialiasing while catching smeared letters or a missing stencil.
-        for (const [choice, minimum] of Object.entries({
-            auto: 55,
-            standard: 15,
-            high: 22,
-            ultra: 55
-        }))
-            expect(results[choice].contrast, report).toBeGreaterThan(minimum);
+
+        await page.locator('#settings-button').tap();
+        await page.locator('[aria-controls="deck-systems"]').tap();
+        const scale = page.locator('#render-resolution');
+        const readout = page.locator('#render-size');
+        await expect(scale).toHaveValue('2');
+        await expect(page.locator('#graphics-backend')).toHaveText('WebGPU');
+        await expect(readout).toHaveText('1748×804');
+        await page.screenshot({ path: info.outputPath('systems.png') });
+        await page.getByRole('button', { name: 'Previous Resolution' }).tap();
+        await expect(scale).toHaveValue('1.5');
+        await picker.selectOption('standard');
+        await expect(readout).toHaveText('1311×603');
+        await scale.selectOption('1');
+        await picker.selectOption('auto');
+        await expect(readout).toHaveText('874×402');
+        expect(await canvas.evaluate((c) => [c.width, c.height])).toEqual([
+            874, 402
+        ]);
     }
 );
+
+test('mobile fallback keeps scale across preset changes, reload and a recovery flight', async ({
+    page
+}, info) => {
+    test.setTimeout(80000);
+    await enableTouch(page);
+    const url =
+        '/3d-plane/?mission=saint-cyr&renderer=webgl&time=day&weather=clear';
+    const canvas = page.locator('canvas[data-backend]');
+    const resolution = page.locator('#render-resolution');
+    const graphics = page.locator('#graphics-quality');
+    async function open(query, scale) {
+        await page.goto(url + query);
+        await expect(canvas).toHaveAttribute('data-backend', 'webgl2', {
+            timeout: 30000
+        });
+        await page.locator('#settings-button').tap();
+        await page.locator('[aria-controls="deck-systems"]').tap();
+        await expect(page.locator('#graphics-backend')).toHaveText('WebGL 2');
+        await expect(resolution).toHaveValue(String(scale));
+        await expect(canvas).toHaveJSProperty('width', 874 * scale);
+        await expect(canvas).toHaveJSProperty('height', 402 * scale);
+    }
+    await open('', 2);
+    await graphics.selectOption('standard');
+    await expect(canvas).toHaveJSProperty('width', 1748);
+    await resolution.selectOption('1.5');
+    await graphics.selectOption('high');
+    await expect(canvas).toHaveJSProperty('width', 1311);
+    await open('&recovery=device&quality=standard', 1);
+    await open('', 1.5);
+    await expect(graphics).toHaveValue('high');
+    await page.setViewportSize({ width: 402, height: 874 });
+    await expect(page.locator('#render-size')).toHaveText('603×1311');
+    await page.screenshot({ path: info.outputPath('portrait-systems.png') });
+    await page.locator('#close-settings').tap();
+});

@@ -135,11 +135,18 @@ body.settings-open
         sans-serif;
     color: inherit;
 }
-#weather-name {
+#weather-name,
+#graphics-backend,
+#render-size {
     display: block;
     text-transform: capitalize;
     font: 600 12px var(--menu-mono);
     color: #355a66;
+}
+#graphics-backend,
+#render-size {
+    text-transform: none;
+    font-size: 11px;
 }
 .deck-stepper {
     display: flex;
@@ -276,7 +283,8 @@ body.settings-open
         font-size: 12px;
     }
     #settings-dialog .audio-settings {
-        grid-row: span 3;
+        grid-column: 2;
+        grid-row: 1 / span 3;
         margin: 0;
         gap: 5px;
     }

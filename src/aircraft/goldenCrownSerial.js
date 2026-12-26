@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { goldenCrownDecal } from './goldenCrownNumber.js';
 
 // Transcribed from the user-supplied Golden Crown decal reference, by display number.
 export const GOLDEN_CROWN_SERIALS = [
@@ -19,33 +19,29 @@ export function goldenCrownSerial(number, side) {
         ? serial
         : serial.replace(/[0-9]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
 }
-/** @param {number} number @param {number} side */
-export function createGoldenCrownSerial(number, side) {
+/** @param {number} number @param {number} side @param {boolean} [mobile] */
+export function createGoldenCrownSerial(number, side, mobile = false) {
     const text = goldenCrownSerial(number, side);
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = Math.round((512 * 0.14) / 0.62);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Unable to draw aircraft serial');
-    ctx.fillStyle = '#172128';
     ctx.direction = 'ltr';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `bold ${canvas.height * 0.8}px Arial`;
-    ctx.fillText(
+    ctx.translate(canvas.width / 2, canvas.height * 0.54);
+    // Both curved grids have the same winding. The port serial faces out
+    // on its back, unlike the fin planes which are rotated to face outward.
+    const material = goldenCrownDecal(
+        ctx,
         text,
-        canvas.width / 2,
-        canvas.height * 0.54,
+        mobile,
+        4,
+        side < 0,
         canvas.width - 12
     );
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshStandardMaterial({
-        map,
-        alphaTest: 0.4,
-        roughness: 0.46,
-        side: THREE.DoubleSide
-    });
     material.userData.serial = text;
     return material;
 }

@@ -18,8 +18,12 @@ import {
 import { DISPLAY_DURATION, wrapTime } from './goldenCrownFlight.js';
 
 /** @param {{runway: {points: number[][]}, height: (x:number,z:number)=>number, obstacle?:(x:number,z:number,y:number)=>string|null}} world
- * @param {boolean} [patrouille] */
-export function createGoldenCrownDisplay(world, patrouille = false) {
+ * @param {boolean} [patrouille] @param {boolean} [mobile] */
+export function createGoldenCrownDisplay(
+    world,
+    patrouille = false,
+    mobile = false
+) {
     const team = formationTeam(patrouille);
     const { sampleDisplay, aircraftCount, title } = team;
     const root = new THREE.Group();
@@ -110,7 +114,8 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             if (source.userData.displaySerial) {
                 marking.material = createGoldenCrownSerial(
                     i + 1,
-                    source.userData.displaySerial
+                    source.userData.displaySerial,
+                    mobile
                 );
                 marking.name = goldenCrownSerial(
                     i + 1,
@@ -119,9 +124,11 @@ export function createGoldenCrownDisplay(world, patrouille = false) {
             } else {
                 marking.material = createGoldenCrownNumber(
                     i + 1,
-                    source.userData.displayNumber
+                    source.userData.displayNumber,
+                    mobile
                 );
             }
+            if (mobile) marking.castShadow = false;
             jet.add(marking);
         }
         const lights = new THREE.Group();

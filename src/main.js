@@ -269,6 +269,7 @@ export async function startApp(mission, sceneryLoading, startup) {
     setGeography(world);
     const { scene, camera, renderer, controls } = await createScene({
         container,
+        mobileDisplay: mobile,
         region: spec.id,
         groundHeight: world.height
     });
@@ -417,7 +418,11 @@ export async function startApp(mission, sceneryLoading, startup) {
     if (sceneryLoading) await sceneryLoading.paint();
 
     const goldenCrown = formation
-        ? createGoldenCrownDisplay(world, roster.formation === 'alpha-jet')
+        ? createGoldenCrownDisplay(
+              world,
+              roster.formation === 'alpha-jet',
+              mobile
+          )
         : null;
     if (goldenCrown) scene.add(goldenCrown.root);
     const developmentReview =

@@ -7,6 +7,15 @@ const MIN_WEIGHT = 0.08;
 // overrun the budget. The mirror only spends this on newly visible draws.
 const WARMUP_MS = 3;
 
+// Reproject the existing textures between draws. Changing the mobile tier
+// can then save whole scene passes without reallocating either mirror.
+/** @param {T.Scene} scene */
+export function reflectionIntervalScale(scene) {
+    if (!scene.userData.mobileDisplay) return 1;
+    const tier = scene.userData.tier;
+    return tier === 'standard' ? 1.8 : tier === 'high' ? 1.35 : 1;
+}
+
 /** Sample the visible water footprint in screen space, independent of the
  * source region. Favor the closest surface when lakes differ in elevation.
  * @param {T.PerspectiveCamera} camera
@@ -54,7 +63,10 @@ export function visibleWater(camera, world) {
  * @param {T.PerspectiveCamera} camera @param {T.Object3D} aircraft
  * @param {import('../scenery/geography.js').Geography} world */
 export function shoreReflection(scene, renderer, camera, aircraft, world) {
-    const width = renderer.domElement.width <= 950 ? 256 : 352;
+    const width =
+        !scene.userData.mobileDisplay && renderer.domElement.width <= 950
+            ? 256
+            : 352;
     const target = new T.WebGLRenderTarget(width, (width * 9) / 16, {
         type: T.HalfFloatType
     });
@@ -151,7 +163,12 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
                 // Preserve a frame budget even during large turns. Slow movement
                 // reuses the previous image longer. Its matrix stays paired with it.
                 const moving = turn > 0.037 || step > 2.5;
-                const interval = (moving ? 52 : 96) * Math.max(1, average / 15);
+                const base = (moving ? 52 : 96) * Math.max(1, average / 15);
+                // Leave one slow frame before the 250 ms stale-image cutoff.
+                const interval = Math.max(
+                    base,
+                    Math.min(210, base * reflectionIntervalScale(scene))
+                );
                 if (now - last >= interval) {
                     if (
                         now - last > 300 ||

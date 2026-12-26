@@ -281,3 +281,49 @@ test('scenery failures reveal the runtime fallback instead of leaving the galler
     await expect(page.locator('#runtime-fallback')).toBeVisible();
     await expect(page.locator('#scenery-loading')).toHaveCount(0);
 });
+
+test('Azadi uses a high-resolution photograph on Retina and compact sources on phones', async ({
+    browser
+}, info) => {
+    for (const [width, height, dpr, suffix, pixels] of [
+        [1728, 906, 2, '-wide', [3456, 1944]],
+        [874, 402, 3, '', [1920, 1080]],
+        [402, 874, 3, '-portrait', [1728, 2160]]
+    ]) {
+        const page = await browser.newPage({
+            viewport: { width, height },
+            deviceScaleFactor: dpr,
+            isMobile: dpr === 3,
+            hasTouch: dpr === 3,
+            reducedMotion: 'reduce'
+        });
+        const photos = [];
+        page.on('request', (request) => {
+            if (request.url().includes('/tehran-loading/'))
+                photos.push(request.url().split('/').pop());
+        });
+        const release = await holdScenery(page);
+        try {
+            // Keep the first slide while the scenery request is held.
+            await page.addInitScript(() => {
+                Math.random = () => 0.1;
+            });
+            await page.goto('/3d-plane/?mission=tehran');
+            const photo = page.locator('.flight-loading-slide.is-first img');
+            await expect(photo).toBeVisible();
+            expect(
+                await photo.evaluate((img) => [
+                    img.naturalWidth,
+                    img.naturalHeight
+                ])
+            ).toEqual(pixels);
+            expect(photos).toEqual([`phantom-azadi${suffix}.webp`]);
+            await page.screenshot({
+                path: info.outputPath(`azadi-${width}.png`)
+            });
+        } finally {
+            release();
+            await page.close();
+        }
+    }
+});
