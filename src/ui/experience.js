@@ -92,6 +92,8 @@ export function createExperience({
     const guide = /** @type {HTMLSelectElement} */ (
         document.getElementById('guide-mode')
     );
+    const interception = planeState.mission === 'al-dhafra';
+    if (interception) guide.options[0].text = 'Interception';
     const card = /** @type {HTMLElement} */ (
         document.getElementById('guide-card')
     );
@@ -201,6 +203,13 @@ export function createExperience({
                     : '#deck-flight'
             )
             ?.append(field);
+    }
+    if (interception) {
+        const brief = document.createElement('p');
+        brief.className = 'sortie-brief';
+        brief.textContent =
+            'P6, follow P5 at 13 km/h. Turn left onto 31L. Four drones every two minutes. Hold M or tap the minimap for L16. Q or tap radar to zoom. Within 16 km, use Lock then Launch or press Space twice. Team includes your kills. The eleventh impact ends the mission.';
+        dialog.querySelector('#deck-flight')?.append(brief);
     }
     for (const id of ['restart-button', 'missions-button']) {
         const button = document.getElementById(id);
@@ -383,7 +392,7 @@ export function createExperience({
             }
         },
         update(controlled = planeState) {
-            camera.value = cameraMode.getMode();
+            camera.value = cameraMode.getSelection?.() ?? cameraMode.getMode();
             // The camera follows every pilot. A companion owns its own
             // throttle readout and must not inherit the departure guide.
             if (controlled !== planeState) return;
@@ -405,7 +414,14 @@ export function createExperience({
                 )
             );
             let hint;
-            if (guide.value === 'landing') {
+            if (
+                interception &&
+                !planeState.isAirborne &&
+                planeState.speed < 0.32
+            ) {
+                hint =
+                    'Provence Six, follow P5 at 13 km/h. Turn left onto 31L and take off toward the Gulf when clear.';
+            } else if (guide.value === 'landing') {
                 hint = `Airfield ${distance} m away. ${rafale ? `Approach at ${RAFALE.approach} with gear down.` : 'Return whenever you like.'} Align with the runway, ease thrust, and keep wings level during a gentle descent.`;
             } else if (!planeState.isAirborne) {
                 hint = completed

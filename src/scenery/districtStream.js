@@ -1,3 +1,4 @@
+import { batchDistanceSq, localBatch } from './localBatch.js';
 import { PACK, DISTRICT, MASK_SIZE, districtIndex } from './spatial.js';
 import * as THREE from 'three';
 import { unpackBuilding } from './compactBuilding.js';
@@ -121,7 +122,11 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
         }
         jobs.delete(list);
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+        const local = localBatch(v);
+        g.setAttribute(
+            'position',
+            new THREE.BufferAttribute(local.position, 3)
+        );
         g.setAttribute('color', new THREE.Uint8BufferAttribute(c, 4, true));
         g.setAttribute('districtSize', new THREE.Float32BufferAttribute(sz, 1));
         g.setAttribute(
@@ -132,6 +137,7 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
         g.computeBoundingSphere();
         const m = new THREE.Mesh(g, proxy);
         m.receiveShadow = true;
+        m.position.set(local.x, 0, local.z);
         m.name = 'Compact district';
         return m;
     }
@@ -258,11 +264,7 @@ export function districtStream(tiles, full, skin, world, root, shadows) {
             const b = m.geometry.boundingSphere;
             if (!b) continue;
             const d =
-                Math.hypot(
-                    b.center.x - p.x,
-                    b.center.y - (p.y ?? 0),
-                    b.center.z - p.z
-                ) - b.radius;
+                Math.sqrt(batchDistanceSq(b.center, m.position, p)) - b.radius;
             m.visible = d < range;
             m.castShadow = quality !== 'low' && d < 1500;
         }

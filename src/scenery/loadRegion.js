@@ -1,3 +1,4 @@
+import { groundLaneIndex } from './groundLanes.js';
 import { referenceFrame } from './referenceFrame.js';
 import { openTerrainStream } from './terrainStream.js';
 import { registerDelivery } from './delivery.js';
@@ -33,7 +34,9 @@ async function load(spec, stream, compact, gpu, budget, url) {
         !!spec.delivery || stream || (!spec.streamed && !!spec.version);
     /** @param {string} name */
     async function read(name) {
-        const response = await fetch(base + name);
+        const response = import.meta.env.PROD
+            ? await unpack(base + name)
+            : await fetch(base + name);
         if (!response.ok)
             throw Error('Unable to load scenery: ' + spec.id + '/' + name);
         return response.json();
@@ -44,24 +47,42 @@ async function load(spec, stream, compact, gpu, budget, url) {
         await image.decode();
         return image;
     }
-    const [loaded, elevation, fabric, seine, localLife, rural, terrain] =
-        await Promise.all([
-            packaged ? loadCity(url, compact, budget, gpu) : read(sources.map),
-            spec.delivery?.terrain
-                ? unpack(url + 'overview').then((r) => r.json())
-                : stream && provider === 'overture'
-                  ? unpack(url + 'elevation').then((r) => r.json())
-                  : read(sources.elevation),
-            !stream && paris ? fabricImage() : null,
-            paris ? read('seine.json') : null,
-            !packaged && sources.life ? read(sources.life) : null,
-            spec.version ? ruralDetail(url, gpu, budget) : undefined,
-            spec.delivery?.terrain ? openTerrainStream(url, budget) : undefined
-        ]);
+    const [
+        loaded,
+        elevation,
+        fabric,
+        seine,
+        localLife,
+        rural,
+        terrain,
+        traffic
+    ] = await Promise.all([
+        packaged ? loadCity(url, compact, budget, gpu) : read(sources.map),
+        spec.delivery?.terrain
+            ? unpack(url + 'overview').then((r) => r.json())
+            : stream && provider === 'overture'
+              ? unpack(url + 'elevation').then((r) => r.json())
+              : read(sources.elevation),
+        !stream && paris ? fabricImage() : null,
+        paris ? read('seine.json') : null,
+        !packaged && sources.life ? read(sources.life) : null,
+        spec.version && spec.delivery?.rural !== false
+            ? ruralDetail(url, gpu, budget)
+            : undefined,
+        spec.delivery?.terrain ? openTerrainStream(url, budget) : undefined,
+        spec.id === 'gulf' && packaged
+            ? import('../../data/gulf/traffic.json').then(
+                  (r) => r.default,
+                  () => undefined
+              )
+            : undefined
+    ]);
     const data = packaged ? loaded.region : loaded;
     const life = packaged
         ? loaded.life
         : { trees: {}, land: {}, uses: {}, ...localLife };
+    if (traffic && traffic.version === spec.delivery?.version && data.city)
+        data.city.laneIndex = groundLaneIndex(traffic.lanes);
     if (rural) life.trees = rural.cells;
     data.airfield = spec.icao;
     data.airfieldLabel = spec.airfield;

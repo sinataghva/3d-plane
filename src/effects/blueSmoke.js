@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import * as THREE from 'three';
 
 export const SMOKE_LIFETIME = 8;
@@ -100,14 +101,16 @@ export function createBlueSmoke(scene, aircraftPivot = null) {
             } else {
                 emissionTime = 0;
             }
+            setAnchor(points.position, planeState.position);
             for (let i = 0; i < MAX_PUFFS; i++) {
                 const puff = puffs[i];
                 const p = i * 3;
                 const c = i * 4;
                 if (puff) {
-                    positions[p] = puff.position.x;
-                    positions[p + 1] = puff.position.y + puff.age * 0.35;
-                    positions[p + 2] = puff.position.z;
+                    positions[p] = puff.position.x - points.position.x;
+                    positions[p + 1] =
+                        puff.position.y - points.position.y + puff.age * 0.35;
+                    positions[p + 2] = puff.position.z - points.position.z;
                     const fade = Math.min(
                         1,
                         (SMOKE_LIFETIME - puff.age) /

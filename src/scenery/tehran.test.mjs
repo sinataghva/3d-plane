@@ -318,12 +318,21 @@ test('Azadi landscape follows cached paths and terrain without changing the road
         setting.children.filter((c) => c.name !== 'Azadi outer garden flags')
             .length
     ).toBeLessThanOrEqual(5);
+    function chartPositions(name) {
+        const mesh = setting.getObjectByName(name),
+            p = mesh.geometry.attributes.position;
+        return {
+            count: p.count,
+            getX: (i) => p.getX(i) + mesh.position.x,
+            getZ: (i) => p.getZ(i) + mesh.position.z,
+            getY: (i) => p.getY(i) + mesh.position.y
+        };
+    }
     for (const [name, offset] of [
         ['Azadi lawn', 0.12],
         ['Azadi paving', 0.15]
     ]) {
-        const mesh = setting.getObjectByName(name);
-        const p = mesh.geometry.attributes.position;
+        const p = chartPositions(name);
         expect(p.count).toBeGreaterThan(0);
         for (let i = 0; i < p.count; i += 3) {
             const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
@@ -345,8 +354,7 @@ test('Azadi landscape follows cached paths and terrain without changing the road
         world.data.features.find((f) => f.id === id)
     );
     const covered = new Set();
-    const lawn =
-        setting.getObjectByName('Azadi lawn').geometry.attributes.position;
+    const lawn = chartPositions('Azadi lawn');
     for (let i = 0; i < lawn.count; i += 3) {
         const x = (lawn.getX(i) + lawn.getX(i + 1) + lawn.getX(i + 2)) / 3;
         const z = (lawn.getZ(i) + lawn.getZ(i + 1) + lawn.getZ(i + 2)) / 3;
@@ -356,8 +364,7 @@ test('Azadi landscape follows cached paths and terrain without changing the road
     }
     expect(covered.size).toBe(5);
     // No lawn triangle may occupy the interior of a paving triangle.
-    const paving =
-        setting.getObjectByName('Azadi paving').geometry.attributes.position;
+    const paving = chartPositions('Azadi paving');
     const masks = [];
     for (let i = 0; i < paving.count; i += 3) {
         const points = [0, 1, 2].map((j) => [
@@ -384,7 +391,7 @@ test('Azadi landscape follows cached paths and terrain without changing the road
                     z > m.minZ + 0.001 &&
                     z < m.maxZ - 0.001 &&
                     inRing(x, z, m.points) &&
-                    // Float32 world coordinates can round shared boundaries
+                    // Float32 positions can round shared boundaries
                     // by fractions of a millimetre; test strict interiors.
                     m.points.every((p, j) => {
                         const q = m.points[(j + 1) % 3];
@@ -433,8 +440,7 @@ test('Azadi landscape follows cached paths and terrain without changing the road
                 )
             ).toBe(false);
         }
-    const water =
-        setting.getObjectByName('Azadi water').geometry.attributes.position;
+    const water = chartPositions('Azadi water');
     for (let i = 0; i < water.count; i += 3) {
         expect(water.getY(i)).toBe(water.getY(i + 1));
         expect(water.getY(i)).toBe(water.getY(i + 2));

@@ -275,3 +275,33 @@ test('population spreads across cells and retains identities across camera bound
         expect(Math.hypot(p.x - 1050, p.z)).toBeGreaterThan(1500);
     traffic.dispose();
 });
+
+test('the preview keeps its precise world pose when the camera crosses a distant instance anchor', () => {
+    const seam = 500096;
+    const roadTrack = road(
+        [
+            [seam - 500, -seam + 0.013],
+            [seam + 500, -seam + 0.013]
+        ],
+        'distant'
+    );
+    const world = testWorld([roadTrack]);
+    world.minX = seam - 5000;
+    world.minZ = -seam - 5000;
+    const traffic = createRoadTraffic(world);
+    expect(traffic.firstVisible()).toBeNull();
+    let previous;
+    for (const dx of [-0.002, 0.002, -0.002]) {
+        traffic.update({ x: seam + dx, y: 10, z: -seam }, 'high', 0);
+        const preview = traffic.firstVisible();
+        if (!preview) throw Error('Missing traffic preview');
+        const { position, instanceMatrix } = traffic.mesh;
+        expect(instanceMatrix.array[12] + position.x).toBeCloseTo(preview.x, 4);
+        expect(instanceMatrix.array[14] + position.z).toBeCloseTo(preview.z, 4);
+        if (previous) expect(preview).toEqual(previous);
+        previous = preview;
+    }
+    traffic.reset();
+    expect(traffic.firstVisible()).toBeNull();
+    traffic.dispose();
+});

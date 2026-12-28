@@ -7,6 +7,7 @@ import {
     boardingStair
 } from '../aircraft/museumExhibits.js';
 import { createShowC17, createShowFighter } from '../aircraft/showVisitors.js';
+import { parkingOrigin } from '../aircraft/parkingOrigin.js';
 import { visitorLane } from './showApron.js';
 import { clipToTerrain, createRenderedHeight } from './groundDetail.js';
 
@@ -45,13 +46,14 @@ function exhibitModel(type) {
 }
 /** The tarmac is missing from the regional apron layer. Trace its perimeter
  * from the cached ortho and drape its bays on the same triangles as the ground.
- * @param {import('./geography.js').Geography} world @param {(x:number,z:number)=>number} height @param {number[][]} corners @param {string} name @param {number} offset */
-function displayPavement(world, height, corners, name, offset) {
+ * @param {import('./geography.js').Geography} world @param {(x:number,z:number)=>number} height @param {number[][]} corners @param {string} name @param {number} offset @param {THREE.Vector3} origin */
+function displayPavement(world, height, corners, name, offset, origin) {
     const tris = THREE.ShapeUtils.triangulateShape(
         corners.map(([x, z]) => new THREE.Vector2(x, z)),
         []
     );
     const v = [],
+        uv = [],
         colors = [];
     for (const tri of tris) {
         const poly = clipToTerrain(
@@ -59,7 +61,13 @@ function displayPavement(world, height, corners, name, offset) {
             world
         );
         for (const [x, z] of poly) {
-            v.push(x, height(x, z) + offset, z);
+            v.push(
+                x - origin.x,
+                height(x, z) + offset - origin.y,
+                z - origin.z
+            );
+            // Keep the paving pattern aligned across both aprons.
+            uv.push((x * 0.87 - z * 0.49) / 14, (x * 0.49 + z * 0.87) / 14);
             colors.push(0.49, 0.49, 0.45);
         }
     }
@@ -95,12 +103,6 @@ function displayPavement(world, height, corners, name, offset) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
-    const uv = [];
-    for (let i = 0; i < v.length; i += 3)
-        uv.push(
-            (v[i] * 0.87 - v[i + 2] * 0.49) / 14,
-            (v[i] * 0.49 + v[i + 2] * 0.87) / 14
-        );
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const m = new THREE.Mesh(
         g,
@@ -112,6 +114,7 @@ function displayPavement(world, height, corners, name, offset) {
             polygonOffsetFactor: -1
         })
     );
+    m.position.copy(origin);
     m.name = name;
     m.receiveShadow = true;
     return m;
@@ -143,6 +146,8 @@ export function createBourgetExhibits(world) {
     const group = new THREE.Group(),
         height = createRenderedHeight(world);
     group.name = 'Le Bourget · museum and exhibition apron';
+    const exhibits = [...museum, ...visitors];
+    const origin = parkingOrigin(exhibits, height);
     const museumCorners = [
         [7930, -8545],
         [7894, -8580],
@@ -163,7 +168,8 @@ export function createBourgetExhibits(world) {
             height,
             museumCorners,
             'Museum display tarmac',
-            0.18
+            0.18,
+            origin
         )
     );
     const apron = world.data.features.find((f) => f.id === 'w219449394-0');
@@ -174,14 +180,15 @@ export function createBourgetExhibits(world) {
                 height,
                 apron.points.slice(0, -1),
                 'Salon visiting aircraft apron',
-                0.24
+                0.24,
+                origin
             )
         );
     /** @type {{model: THREE.Object3D, detail: THREE.Object3D, range: number}[]} */
     const fineDetails = [];
     const spots = [],
         contactPatches = [];
-    for (const p of [...museum, ...visitors]) {
+    for (const p of exhibits) {
         const isMuseum = museum.some((entry) => entry.type === p.type);
         const model = exhibitModel(p.type);
         const yaw = Math.PI - (p.bearing * Math.PI) / 180;
@@ -209,7 +216,11 @@ export function createBourgetExhibits(world) {
                     0.018
             );
         contactPatches.push(
-            patchGeometry.translate(...model.position.toArray())
+            patchGeometry.translate(
+                model.position.x - origin.x,
+                model.position.y - origin.y,
+                model.position.z - origin.z
+            )
         );
         if (p.type === 'jumbo') {
             const stair = boardingStair(5.1);
@@ -252,6 +263,7 @@ export function createBourgetExhibits(world) {
         contactMaterial()
     );
     for (const patch of contactPatches) patch.dispose();
+    shadows.position.copy(origin);
     group.add(shadows);
     return {
         group,

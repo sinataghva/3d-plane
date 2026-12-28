@@ -47,7 +47,17 @@ export function updateJetAttitude(
             maxGroundPitch
         );
         if (!pitch) s.pitchAngle *= Math.exp(-2 * dt);
-        s.yawAngle += rudder * 0.32 * authority * dt;
+        // Optional low-speed nosewheel steering for apron starts.
+        // Blend back to the original rudder before rotation speed.
+        let rate = 0.32 * authority;
+        if (s.taxiSteering && speed < 22) {
+            rate = THREE.MathUtils.lerp(
+                Math.min(speed / 16, 0.55),
+                rate,
+                THREE.MathUtils.smoothstep(speed, 9, 22)
+            );
+        }
+        s.yawAngle += rudder * rate * dt;
         q.setFromEuler(initial.set(0, s.yawAngle, s.pitchAngle, 'YZX'));
         s.gForce = 1;
         s.elevatorManeuver = false;

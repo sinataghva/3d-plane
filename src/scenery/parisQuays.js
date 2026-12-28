@@ -130,7 +130,7 @@ export function createParisQuays(data, base, upper) {
     };
 }
 /** @param {THREE.PlaneGeometry} terrain @param {import('./geography.js').Geography} world @param {THREE.Group} group */
-export function addParisQuays(terrain, world, group) {
+export function addParisQuays(terrain, world, group, ox = 0, oz = 0) {
     const q = world.quays;
     if (!q) return;
     const p = Array.from(terrain.attributes.position.array),
@@ -148,7 +148,7 @@ export function addParisQuays(terrain, world, group) {
         for (const polygon of polygons)
             for (const [x, z] of triangles(polygon)) {
                 indices.push(p.length / 3);
-                p.push(x, q.upper(x, z), z);
+                p.push(x - ox, q.upper(x, z), z - oz);
                 uv.push(
                     (x - world.minX) / world.width,
                     1 - (z - world.minZ) / world.depth
@@ -162,7 +162,8 @@ export function addParisQuays(terrain, world, group) {
     /** @type {number[]} */ const water = [];
     /** @type {number[]} */ const walls = [];
     /** @type {number[]} */ const paving = [];
-    for (const point of q.surface) water.push(point.x, point.y, point.z);
+    for (const point of q.surface)
+        water.push(point.x - ox, point.y, point.z - oz);
     for (const ring of q.rings) {
         const verts = ring.slice(0, -1);
         // All the offset points lie on the water side, including around islands.
@@ -189,10 +190,10 @@ export function addParisQuays(terrain, world, group) {
                     w = q.water(x, z);
                 const quay = Math.min(h, w + 1.35);
                 return [
-                    [x, h, z],
-                    [x, quay, z],
-                    [u, quay, v],
-                    [u, Math.min(w, q.water(u, v)) - 0.6, v]
+                    [x - ox, h, z - oz],
+                    [x - ox, quay, z - oz],
+                    [u - ox, quay, v - oz],
+                    [u - ox, Math.min(w, q.water(u, v)) - 0.6, v - oz]
                 ];
             };
             const a = section(i),
@@ -249,6 +250,7 @@ export function addParisQuays(terrain, world, group) {
                 )
             );
         const mesh = new THREE.Mesh(g, material);
+        mesh.position.set(ox, 0, oz);
         mesh.name = name;
         mesh.receiveShadow = true;
         group.add(mesh);

@@ -188,7 +188,7 @@ export function addGroundFinish(material, region) {
                 'varying float rockSlope, ridge;\n' +
                 shader.vertexShader.replace(
                     '#include <begin_vertex>',
-                    '#include <begin_vertex>\nrockSlope=1.0-abs(normal.y); ridge=smoothstep(220.,1500.,position.y)*smoothstep(6000.,13500.,distance(position,cameraPosition))*(1.+.45*normal.x);'
+                    '#include <begin_vertex>\nrockSlope=1.0-abs(normal.y); ridge=smoothstep(220.,1500.,position.y)*smoothstep(6000.,13500.,length((modelViewMatrix * vec4(position,1.)).xyz))*(1.+.45*normal.x);'
                 );
             shader.fragmentShader =
                 'varying float rockSlope, ridge; uniform float ridgeLight;\n' +
@@ -248,7 +248,7 @@ export function addGroundFinish(material, region) {
             }
             soil *= 1.0 + variation*(0.21+grass*0.39);
             ${region === 'luxeuil' || region === 'saint-cyr' ? 'float rows = sin(dot(vFineGroundXZ,soil.r>soil.g?vec2(0.47,1.12):vec2(1.37,-0.73))); soil *= 1.0 + rows * smoothstep(0.045,0.135,soil.g-soil.b) * (1.0-water) * nearGround * .047;' : ''}
-            ${region === 'tehran' ? 'soil=mix(soil, vec3(0.31,0.245,0.19)*(1.0+0.65*variation), smoothstep(0.008,0.14,rockSlope)*0.68); diffuseColor.rgb = mix(soil,diffuseColor.rgb,water);' : 'diffuseColor.rgb = mix(soil,vec3(0.085,0.14,0.13),water);'}
+            ${region === 'tehran' ? 'soil=mix(soil, vec3(0.31,0.245,0.19)*(1.0+0.65*variation), smoothstep(0.008,0.14,rockSlope)*0.68); diffuseColor.rgb = mix(soil,diffuseColor.rgb,water);' : material.userData.relief ? 'diffuseColor.rgb = mix(soil,diffuseColor.rgb,water);' : 'diffuseColor.rgb = mix(soil,vec3(0.085,0.14,0.13),water);'}
         `
             );
     };

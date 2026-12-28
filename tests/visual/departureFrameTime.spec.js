@@ -94,11 +94,12 @@ async function fly({ mission, inputs }) {
         }
         if (plane.isCrashed || t >= 20) break;
         if (inputs.length && t + 1e-6 >= inputs[0][0]) {
-            const [at, controls] = inputs.shift();
-            // A one-tick-short left roll can just miss the apron on the
-            // way back. Preserve the roll duration if its start slipped.
+            const [, controls] = inputs.shift();
+            // With the 65% chase framing, 28 ticks clips the return pass
+            // at roughly 31 px. Hold the turn for 32 ticks so the parked
+            // airliner crosses the original 32 px first-draw threshold.
             if (mission === 'tehran' && controls.roll < 0)
-                inputs[0][0] += t - at;
+                inputs[0][0] = t + 32 / 60;
             api.setControls(controls);
         }
     }

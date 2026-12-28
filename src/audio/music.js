@@ -1,5 +1,18 @@
 import { createMusicDirector } from './musicDirector.js';
 
+const gulf = 'al-dhafra';
+const gulfBars = 48;
+const pickup = 0.16;
+// Terrain setup and the first rendered frame can each stall the JS thread
+// for several seconds. The audio thread can play already scheduled bars.
+const launchLookahead = 10;
+/** @param {string} aircraft @param {string} [mission] */
+export function musicTheme(aircraft, mission) {
+    return mission === gulf && aircraft === 'rafale' ? gulf : aircraft;
+}
+/** The two Rafales share handling cues. @param {string} theme */
+const scoredAircraft = (theme) => (theme === gulf ? 'rafale' : theme);
+
 // Bar numbers in the regional phrase banks. Keep anthem pickups and cadences
 // outside the pool of ordinary phrases, even on a long, uneventful flight.
 const solo = {
@@ -102,6 +115,23 @@ function isAnthem(cue) {
  * each bar so a correction cannot leave a stale transition in a queue.
  * @param {string} aircraft */
 export function createPhraseSelector(aircraft) {
+    if (aircraft === gulf) {
+        // A single through-composed arrangement. Keep the written transitions
+        // and ease the level down on quieter legs instead of cutting phrases.
+        let bar = 0;
+        const quiet = new Set([
+            'taxi',
+            'high',
+            'cruise',
+            'descent',
+            'approach'
+        ]);
+        return (/** @type {string} */ cue) => ({
+            cue,
+            offset: bar++ % gulfBars,
+            level: quiet.has(cue) ? 0.82 : 1
+        });
+    }
     const score = scores[aircraft];
     let cue = '',
         first = -1,
@@ -196,7 +226,8 @@ export function createScore(context, output) {
     /** @type {ReturnType<typeof createMusicDirector>} */
     let director;
     let paused = false;
-    let anthemEnd = 0,
+    let launching = false;
+    let continuousEnd = 0,
         resumeDuration = 0;
     function reset() {
         request?.abort();
@@ -205,8 +236,8 @@ export function createScore(context, output) {
         fadeEnd = 0;
         layer.gain.cancelScheduledValues(context.currentTime);
         layer.gain.setValueAtTime(1, context.currentTime);
-        paused = false;
-        anthemEnd = resumeDuration = 0;
+        paused = launching = false;
+        continuousEnd = resumeDuration = 0;
         for (const voice of voices) voice.stop();
         voices.clear();
         aircraft = '';
@@ -242,7 +273,12 @@ export function createScore(context, output) {
     // anthem or replaying a one-shot event while the next aircraft decodes.
     function continueScore() {
         if (scheduledCue === 'menu') schedule('menu');
-        else schedule(scores[aircraft].formation ? 'formation' : 'cruise');
+        else
+            schedule(
+                scores[scoredAircraft(aircraft)].formation
+                    ? 'formation'
+                    : 'cruise'
+            );
     }
     // Keep the old arrangement running while a selection decodes. Only the
     // latest selection may start, and at most two arrangements overlap.
@@ -279,11 +315,11 @@ export function createScore(context, output) {
                 : ['mirage', 'phantom', 'golden-crown'].includes(id)
                   ? 1.875
                   : 2;
-        director = createMusicDirector(id);
+        director = createMusicDirector(scoredAircraft(id));
         select = createPhraseSelector(id);
         levels.length = 0;
         scheduledCue = lastRequest = '';
-        anthemEnd = resumeDuration = 0;
+        continuousEnd = resumeDuration = 0;
         nextBar = start;
     }
     /** @param {AudioBuffer} buffer @param {number} start @param {number} from @param {number} duration @param {number} level */
@@ -316,10 +352,10 @@ export function createScore(context, output) {
         if (!tracks) return;
         const { cue, offset, level } = select(request);
         scheduledCue = cue;
-        const from = 0.16 + bar * offset;
-        // The entire anthem is contiguous in its bank. Remember the audio
-        // position through the last scheduled bar, including any lookahead.
-        anthemEnd = isAnthem(cue) ? from + bar : 0;
+        const from = pickup + bar * offset;
+        // Resume contiguous passages at the beat where they were paused,
+        // including bars scheduled ahead while the scenery was loading.
+        continuousEnd = isAnthem(cue) || aircraft === gulf ? from + bar : 0;
         const mix = [level];
         if (aircraft === 'mirage') {
             // The fast passages already have louder drums and bass. Balance
@@ -342,13 +378,14 @@ export function createScore(context, output) {
         /** @param {string} id @param {number} volume @param {boolean} loading */
         preview(id, volume, loading) {
             const now = context.currentTime;
+            launching = loading;
             prepare(id, true);
             if (!tracks) return;
             bus.gain.setTargetAtTime(volume, now, 0.15);
             // Web Audio keeps running while terrain and shaders block JS.
             // Queue extra bars for launch only, then let flight drive the clock.
             if (nextBar < now + 0.04) nextBar = now + 0.1;
-            const horizon = now + (loading ? 6 : 0.65);
+            const horizon = now + (loading ? launchLookahead : 0.65);
             while (nextBar <= horizon) schedule('menu');
         },
         /** @param {string | undefined} id @param {number} volume
@@ -356,10 +393,11 @@ export function createScore(context, output) {
          * @param {import('./musicDirector.js').Measurements | undefined} flight */
         update(id, volume, active, duck, flight) {
             const now = context.currentTime;
-            if (!volume || !flight || !id || !scores[id]) {
+            if (!volume || !flight || !id || !scores[scoredAircraft(id)]) {
                 if (requested) reset();
                 return 0;
             }
+            if (!active && !requested) return 0;
             prepare(id, false);
             if (!tracks) return 0;
             bus.gain.setTargetAtTime(
@@ -369,7 +407,8 @@ export function createScore(context, output) {
             );
             if (!active) {
                 if (!paused) {
-                    if (anthemEnd) resumeDuration = Math.max(0, nextBar - now);
+                    if (continuousEnd)
+                        resumeDuration = Math.max(0, nextBar - now);
                     for (const voice of voices) voice.stop(now + 0.15);
                     paused = true;
                 }
@@ -378,12 +417,26 @@ export function createScore(context, output) {
             if (paused || nextBar < now + 0.07) {
                 nextBar = now + 0.1;
                 if (resumeDuration > 0.02) {
+                    // A queued Gulf bar can already be in the next cycle.
+                    const from = continuousEnd - resumeDuration;
+                    if (aircraft === gulf && from < pickup) {
+                        const tail = pickup - from;
+                        play(
+                            tracks[0],
+                            nextBar,
+                            from + gulfBars * bar,
+                            tail,
+                            levels[0]
+                        );
+                        nextBar += tail;
+                        resumeDuration -= tail;
+                    }
                     play(
                         tracks[0],
                         nextBar,
-                        anthemEnd - resumeDuration,
+                        continuousEnd - resumeDuration,
                         resumeDuration,
-                        1
+                        levels[0]
                     );
                     nextBar += resumeDuration;
                 }
@@ -402,7 +455,7 @@ export function createScore(context, output) {
                 play(
                     tracks[0],
                     nextBeat(now, 4),
-                    0.16 + 73 * bar,
+                    pickup + 73 * bar,
                     2 * bar,
                     0.8
                 );
@@ -413,12 +466,16 @@ export function createScore(context, output) {
                 play(
                     tracks[1],
                     nextBeat(now, 3),
-                    0.16,
+                    pickup,
                     2.4,
                     marching ? 0.35 : 1
                 );
             }
-            if (nextBar <= now + 0.5) schedule(cue);
+            // Flight takes ownership before the initial render. Top up once
+            // with flight cues, then return to the responsive half-second lead.
+            const horizon = now + (launching ? launchLookahead : 0.5);
+            while (nextBar <= horizon) schedule(cue);
+            launching = false;
             return volume;
         }
     };

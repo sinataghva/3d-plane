@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import * as THREE from 'three';
 import { Batch } from './parisArchitecture.js';
 
@@ -157,6 +158,7 @@ export function createParisTrains(world, routes, regional = []) {
         time += delta;
         const range =
             quality === 'low' ? 1150 : quality === 'balanced' ? 1700 : 2450;
+        setAnchor(mesh.position, camera);
         for (const set of sets) set.count = 0;
         for (const s of services) {
             const cars = sets[Number(s.metro)];
@@ -177,6 +179,7 @@ export function createParisTrains(world, routes, regional = []) {
                     continue;
                 car.position.lerpVectors(front, back, 0.5);
                 car.lookAt(front);
+                car.position.sub(mesh.position);
                 car.updateMatrix();
                 cars.setMatrixAt(cars.count++, car.matrix);
             }

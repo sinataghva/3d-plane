@@ -1,6 +1,6 @@
 import { cityPath } from '../scenery/cityStream.js';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../assets/modelLoader.js';
 import { aircraftCapabilities } from './capabilities.js';
 import { disposeModel } from './modelResources.js';
 import { splitSurface } from './hingedSurface.js';
@@ -233,7 +233,6 @@ function finish(model, compact) {
  * request is shared too. Users must detach their copies before releasing.
  * @param {boolean} compact */
 export function aircraftLibrary(compact) {
-    const loader = new GLTFLoader();
     /** @type {Map<string,{promise:Promise<T.Group>,refs:number}>} */
     const sources = new Map();
     return {
@@ -242,9 +241,8 @@ export function aircraftLibrary(compact) {
             let entry = sources.get(name);
             if (!entry) {
                 const path = compact && name === 'rafale' ? cityPath : asset;
-                const promise = loader
-                    .loadAsync(path + name + '.glb')
-                    .then(({ scene }) => {
+                const promise = loadModel(path + name + '.glb').then(
+                    ({ scene }) => {
                         try {
                             finish(scene, compact);
                             return scene;
@@ -252,7 +250,8 @@ export function aircraftLibrary(compact) {
                             disposeModel(scene);
                             throw error;
                         }
-                    });
+                    }
+                );
                 entry = { promise, refs: 0 };
                 sources.set(name, entry);
             }

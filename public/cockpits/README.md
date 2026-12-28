@@ -6,6 +6,8 @@ Each local origin is at eye height. Blender uses metres, X to the right, Y forwa
 
 Painted parts share vertex colours. Keep the object names for the stick, throttle quadrant and pedals. The display meshes store their ordered tile names in glTF extras. The game paints live instruments into the corresponding UV regions in `src/aircraft/cockpitDisplays.js`. An unavailable GLB leaves the original instruments in place.
 
+In the Al Dhafra Rafale, the left screen shows the aircraft’s radar and the centre screen shows the shared L16 picture. The head-up display carries the search and lock cues. Keep the two screens distinct when editing the cockpit. See the [interception controls](../../docs/full-reference.md#al-dhafra-interception).
+
 ## Layout references
 
 These are original game models. The sources below informed instrument placement and proportions. Panel spacing, secondary systems and the simplified sights are illustrative. No source photographs are embedded in the models.

@@ -112,13 +112,17 @@ it('streams mapped trees in both hemispheres of the local grid and evicts old ce
     update({ x: 0, z: 0 }, 'low');
     expect(group.children).toHaveLength(1);
     const m = new Matrix4();
+    group.updateMatrixWorld(true);
     group.children[0].getMatrixAt(0, m);
+    m.premultiply(group.children[0].matrixWorld);
     expect(m.elements[12]).toBe(-1);
     expect(m.elements[14]).toBe(-1);
     update({ x: 0, z: 0 }, 'high');
     expect(group.children).toHaveLength(2);
     update({ x: 3500, z: 3500 }, 'high');
     expect(group.children).toHaveLength(1);
+    group.updateMatrixWorld(true);
     group.children[0].getMatrixAt(0, m);
+    m.premultiply(group.children[0].matrixWorld);
     expect(m.elements[12]).toBe(3600);
 });

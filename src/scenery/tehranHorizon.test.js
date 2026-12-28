@@ -19,8 +19,8 @@ test('Alborz relief stays outside the flight apron with Damavand at its mapped b
     let summit = 0;
     let gap = Infinity;
     for (const i of index.array) {
-        const x = position.getX(i),
-            z = position.getZ(i);
+        const x = mesh.position.x + position.getX(i),
+            z = mesh.position.z + position.getZ(i);
         gap = Math.min(
             gap,
             Math.max(grid.minX - x, x - grid.maxX, grid.minZ - z)
@@ -30,11 +30,12 @@ test('Alborz relief stays outside the flight apron with Damavand at its mapped b
     expect(gap).toBeGreaterThan(3000);
     expect(position.getY(summit) + baseElevation).toBeGreaterThan(5500);
     const mx = 111320 * Math.cos((data.origin[0] * Math.PI) / 180);
-    expect(data.origin[1] + position.getX(summit) / mx).toBeCloseTo(52.109, 2);
-    expect(data.origin[0] - position.getZ(summit) / 111320).toBeCloseTo(
-        35.951,
-        2
-    );
+    expect(
+        data.origin[1] + (mesh.position.x + position.getX(summit)) / mx
+    ).toBeCloseTo(52.109, 2);
+    expect(
+        data.origin[0] - (mesh.position.z + position.getZ(summit)) / 111320
+    ).toBeCloseTo(35.951, 2);
     expect(color.getW(summit)).toBeGreaterThan(0.7);
     expect(color.getZ(summit)).toBeGreaterThan(color.getX(summit));
 });

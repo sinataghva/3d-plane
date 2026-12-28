@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { flightMix } from './audio.js';
+import { flightMix, musicDuck } from './audio.js';
 import { createPlaneState } from '../flight/physics.js';
 
 describe('flight audio mix', () => {
@@ -32,4 +32,13 @@ describe('flight audio mix', () => {
         );
         expect(flightMix(state, true).cabin).toBeLessThan(1);
     });
+});
+
+it('reserves space for controller and seeker without compounding reductions', () => {
+    expect(musicDuck(1, false, false, false)).toBe(1);
+    expect(musicDuck(1, false, true, false)).toBe(0.25);
+    expect(musicDuck(1, false, false, true)).toBe(0.4);
+    expect(musicDuck(1, false, true, true)).toBe(0.25);
+    expect(musicDuck(0.4, false, false, false)).toBeCloseTo(Math.sqrt(0.4));
+    expect(musicDuck(1, true, false, false)).toBe(0.45);
 });

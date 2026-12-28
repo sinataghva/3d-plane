@@ -161,7 +161,8 @@ export function sportsLayout(venues, height) {
 /** @param {ReturnType<typeof layout>} site @param {boolean} detail */
 function meshFor(site, detail) {
     const { v, surface, plane } = site;
-    const { x, z, angle, pitch, stands, tracks } = v,
+    const { angle, pitch, stands, tracks } = v,
+        base = plane(0, 0),
         c = Math.cos(angle),
         s = Math.sin(angle);
     /** @type {number[]} */ const pos = [];
@@ -170,9 +171,9 @@ function meshFor(site, detail) {
     /** @param {number[]} p @param {number} col */
     function vert([a, b, y], col) {
         pos.push(
-            x + a * c + b * s,
-            y < 0 ? surface(a, b) - 0.7 : plane(a, b) + y,
-            z + b * c - a * s
+            a * c + b * s,
+            (y < 0 ? surface(a, b) - 0.7 : plane(a, b) + y) - base,
+            b * c - a * s
         );
         if (!colors.has(col)) colors.set(col, new THREE.Color(col).toArray());
         rgb.push(...colors.get(col));
@@ -487,7 +488,6 @@ export function sportsMeshes(plan) {
         lod.position.set(site.v.x, site.plane(0, 0), site.v.z);
         for (const detail of [true, false]) {
             const mesh = meshFor(site, detail);
-            mesh.position.copy(lod.position).negate();
             mesh.castShadow = detail;
             lod.addLevel(mesh, detail ? 0 : 1600, 0.08);
         }

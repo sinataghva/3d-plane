@@ -15,7 +15,7 @@ async function holdScenery(page, region = 'tehran') {
 }
 
 for (const mission of readRegions().flatMap((r) =>
-    r.flights.filter((f) => f.preview).map((f) => ({ ...f, title: r.title }))
+    r.flights.filter((f) => f.preview).map((f) => ({ ...f, title: r.title, pack: r.id }))
 )) {
     const region = mission.id;
     const destination = mission.title.split(' · ')[0];
@@ -43,7 +43,7 @@ for (const mission of readRegions().flatMap((r) =>
                     window.loadingStages.push(text);
             }).observe(document, { childList: true, subtree: true });
         });
-        const release = await holdScenery(page, region);
+        const release = await holdScenery(page, mission.pack);
         try {
             await page.goto(`/3d-plane/?mission=${region}`);
             const loading = page.locator('#scenery-loading');
@@ -140,6 +140,7 @@ for (const mission of readRegions().flatMap((r) =>
         });
         const page = await context.newPage();
         const portraitPhoto = {
+            'al-dhafra': 'apron',
             paris: 'rafale-display',
             luxeuil: 'mirage-countryside',
             tehran: 'phantom-mountains'
@@ -150,7 +151,7 @@ for (const mission of readRegions().flatMap((r) =>
             },
             region === 'tehran' ? 0.85 : 0
         );
-        const release = await holdScenery(page, region);
+        const release = await holdScenery(page, mission.pack);
         try {
             await page.goto(`/3d-plane/?mission=${region}`);
             await expect(
@@ -223,7 +224,7 @@ for (const mission of readRegions().flatMap((r) =>
             hasTouch: true
         });
         const page = await context.newPage();
-        const release = await holdScenery(page, region);
+        const release = await holdScenery(page, mission.pack);
         try {
             await page.goto(`/3d-plane/?mission=${region}`);
             await page.getByRole('button', { name: 'Pause slideshow' }).tap();

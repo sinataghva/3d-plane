@@ -74,10 +74,7 @@ for (const [region, cue, muted] of [
     });
 }
 
-test('music crossfades to the latest selection and keeps the same bar clock through Play', async ({
-    page
-}) => {
-    test.setTimeout(80000);
+async function monitorScore(page) {
     await page.addInitScript(() => {
         const labels = new WeakMap();
         const bytes = Response.prototype.arrayBuffer;
@@ -114,6 +111,12 @@ test('music crossfades to the latest selection and keeps the same bar clock thro
         };
         const connect = AudioNode.prototype.connect;
         AudioNode.prototype.connect = function (...args) {
+            if (
+                !window.scoreGain &&
+                this instanceof GainNode &&
+                args[0] instanceof DynamicsCompressorNode
+            )
+                window.scoreGain = this.gain;
             if (this instanceof DynamicsCompressorNode) {
                 window.meter = this.context.createAnalyser();
                 connect.call(args[0], window.meter);
@@ -121,6 +124,13 @@ test('music crossfades to the latest selection and keeps the same bar clock thro
             return connect.apply(this, args);
         };
     });
+}
+
+test('music crossfades to the latest selection and keeps the same bar clock through Play', async ({
+    page
+}) => {
+    test.setTimeout(80000);
+    await monitorScore(page);
     const music = [];
     page.on('request', (r) => {
         if (r.url().endsWith('.mp3')) music.push(r.url().split('/').pop());
@@ -306,3 +316,64 @@ for (const [region, aircraft, bar] of [
         }
     });
 }
+
+test('Al Dhafra keeps one score from preview to flight and ducks under French calls and cockpit lock tones', async ({
+    page
+}) => {
+    test.setTimeout(90000);
+    await monitorScore(page);
+    const music = [];
+    page.on('request', (r) => {
+        if (r.url().includes('/audio/music/'))
+            music.push(r.url().split('/').pop());
+    });
+    const theme = 'al-dhafra.mp3';
+    await page.goto('/3d-plane/');
+    await page.locator('[data-mission=al-dhafra]').click();
+    expect(music).toEqual([]);
+    await page.locator('#menu-mute').click();
+    await page.locator('#menu-music').click();
+    expect(music).toEqual([]);
+    await page.locator('#menu-mute').click();
+    await expect
+        .poll(() => page.evaluate(() => window.bars.at(-1)?.name))
+        .toBe(theme);
+    await page.locator('#fly-button').click();
+    await expect(page.locator('#gulf-range')).toBeVisible({ timeout: 50000 });
+    const gain = () => page.evaluate(() => window.scoreGain.value);
+    await expect.poll(gain, { timeout: 14000 }).toBeCloseTo(0.2, 2);
+    await expect
+        .poll(
+            () =>
+                page.evaluate(() =>
+                    window.bars.some((b) => !b.menu && !b.loading)
+                ),
+            { timeout: 12000 }
+        )
+        .toBe(true);
+    const bars = await page.evaluate(() =>
+        window.bars.map(({ clock, end, from, name }) => ({
+            same: clock === window.bars[0].clock,
+            end,
+            from,
+            name
+        }))
+    );
+    for (const [i, bar] of bars.entries()) {
+        expect(bar.name).toBe(theme);
+        expect(bar.same).toBe(true);
+        expect(bar.from).toBeCloseTo(0.16 + 2 * (1 + (i % 48)), 4);
+        expect(bar.end).toBeCloseTo(bars[0].end + 2 * i, 4);
+    }
+    await page.keyboard.press('v');
+    await expect(page.locator('#cockpit-overlay')).toHaveAttribute(
+        'data-interior',
+        'rafale',
+        { timeout: 15000 }
+    );
+    await page.keyboard.press('Space');
+    await expect.poll(gain, { timeout: 15000 }).toBeCloseTo(0.32, 2);
+    await page.keyboard.press('Escape');
+    await expect.poll(gain, { timeout: 15000 }).toBeCloseTo(0.8, 2);
+    expect(music).toEqual([theme]);
+});

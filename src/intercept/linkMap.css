@@ -1,0 +1,340 @@
+#world-map[open].has-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(222px, 24vw, 290px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'head head' 'map link' 'foot foot';
+}
+.has-link .world-map-header {
+    grid-area: head;
+}
+.has-link #world-map-canvas {
+    grid-area: map;
+    min-width: 0;
+    height: 100%;
+}
+#world-map.has-link footer {
+    grid-area: foot;
+}
+#link-map {
+    grid-area: link;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px;
+    background: #071d27;
+    border: 1px solid #3b5d65;
+    border-radius: 10px;
+    color: #b6d2d7;
+    font:
+        600 13px/1.35 system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+#link-map p {
+    color: inherit;
+}
+#link-map button {
+    background: #193644;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+    min-height: 36px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    border: 1px solid #476770;
+    touch-action: manipulation;
+}
+#link-map button:disabled {
+    opacity: 0.48;
+    cursor: default;
+}
+#link-map button[aria-pressed='true'] {
+    background: #8bf0d8;
+    color: #09262d;
+    border-color: #8bf0d8;
+}
+#link-map button:focus-visible {
+    outline: 2px solid white;
+}
+.link-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #ffda80;
+    font:
+        700 14px ui-monospace,
+        monospace;
+}
+.link-head strong {
+    color: #90ffe0;
+}
+#link-count {
+    color: #ebffff;
+    padding-left: 6px;
+}
+.link-selector {
+    display: grid;
+    gap: 5px;
+    grid-template-columns: 38px 1fr 38px;
+    align-items: center;
+    text-align: center;
+}
+#link-map .link-selector button {
+    font: 22px/1 system-ui;
+    padding-bottom: 4px;
+}
+#link-track {
+    display: block;
+    color: #fff3da;
+    font-size: 17px;
+}
+#link-state {
+    color: #a4d5dc;
+    font-size: 12px;
+}
+.link-data,
+.link-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+.link-data div {
+    padding: 8px;
+    background: #112d39;
+    border-radius: 6px;
+}
+.link-data dt {
+    font-size: 11px;
+}
+.link-data dd {
+    color: #ecfeff;
+    font-size: 15px;
+}
+.link-legend {
+    font-size: 12px;
+}
+.link-legend span:nth-child(-n + 2) {
+    color: #ff9e92;
+}
+.link-legend span:nth-child(3) {
+    color: #ffdb6c;
+}
+.link-legend span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.link-legend canvas {
+    width: 26px;
+    height: 26px;
+}
+.link-help {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+@media (max-height: 620px), (max-width: 640px) {
+    #link-map {
+        padding: 8px;
+        gap: 6px;
+        font-size: 12px;
+    }
+    .link-help,
+    .has-link .world-map-header p,
+    .has-link #world-map-position {
+        display: none;
+    }
+    #world-map.has-link footer {
+        gap: 4px 8px;
+    }
+    #world-map[open].has-link {
+        gap: 5px;
+    }
+    #link-track {
+        font-size: 14px;
+    }
+    .link-data div {
+        padding: 4px;
+    }
+    .link-data dd {
+        font-size: 13px;
+    }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    #world-map[open].has-link {
+        grid-template-columns: minmax(0, 1fr) 218px;
+    }
+    #world-map.has-link footer span {
+        display: none;
+    }
+    #link-map {
+        gap: 4px;
+        padding: 6px;
+    }
+    #link-map .link-data div {
+        display: flex;
+        flex-direction: column;
+        padding: 2px 6px;
+    }
+    #link-map .link-data {
+        gap: 3px;
+    }
+    #link-map button {
+        min-height: 34px;
+    }
+    #link-state {
+        font-size: 11px;
+    }
+    #link-sources {
+        font-size: 11px;
+    }
+    #link-map .link-head {
+        font-size: 12px;
+    }
+    .has-link #clear-destination:disabled {
+        display: none;
+    }
+    .has-link .world-map-header {
+        gap: 4px;
+        flex-wrap: nowrap;
+    }
+    .has-link #map-navigation {
+        order: 2;
+        width: auto;
+    }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+    #world-map[open].has-link {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
+        grid-template-areas: 'head' 'map' 'link' 'foot';
+    }
+    #link-map {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas: 'info data' 'selector data' 'sources sources' 'coverage coverage' 'legend legend';
+        gap: 4px;
+    }
+    #link-map .link-head {
+        grid-area: info;
+        font-size: 12px;
+    }
+    .link-selector {
+        grid-area: selector;
+        grid-template-columns: 34px 1fr 34px;
+        gap: 2px;
+    }
+    .link-data {
+        grid-area: data;
+        gap: 2px;
+    }
+    .link-data div {
+        padding: 2px 4px;
+    }
+    .link-data dd {
+        font-size: 12px;
+    }
+    #link-track {
+        font-size: 12px;
+    }
+    #link-state {
+        font-size: 10px;
+    }
+    #link-sources {
+        grid-area: sources;
+        font-size: 11px;
+    }
+    #link-coverage {
+        grid-area: coverage;
+    }
+    .has-link .world-map-header {
+        gap: 5px;
+    }
+    .has-link .world-map-header h2 {
+        font-size: 17px;
+    }
+    .has-link #clear-destination:disabled {
+        display: none;
+    }
+    #world-map.has-link footer span {
+        display: none;
+    }
+}
+#link-map #link-clear {
+    font: inherit;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    opacity: 1;
+}
+#link-map #link-clear:not(:disabled) #link-track::after {
+    content: ' ×';
+    color: #b6d2d7;
+}
+@media (max-width: 360px) {
+    #link-map .link-data div {
+        padding: 2px;
+    }
+    #link-map .link-data dd {
+        font-size: 11px;
+    }
+    #link-map #link-state {
+        font-size: 9px;
+    }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+    #world-map[open].has-link {
+        gap: 3px;
+    }
+    #link-map {
+        gap: 1px;
+        padding: 3px;
+    }
+    #link-map .link-data div {
+        padding: 1px 5px;
+    }
+    #link-map .link-data dt {
+        font-size: 10px;
+    }
+    #link-map button {
+        min-height: 30px;
+    }
+    #link-map #link-coverage {
+        min-height: 28px;
+    }
+}
+
+@media (max-height: 620px), (max-width: 640px) {
+    .link-legend {
+        gap: 1px 5px;
+        font-size: 11px;
+    }
+    .link-legend canvas {
+        width: 20px;
+        height: 20px;
+    }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+    .link-legend {
+        grid-area: legend;
+        grid-template-columns: repeat(4, 1fr);
+        font-size: 10px;
+        gap: 3px;
+    }
+    .link-legend span {
+        gap: 1px;
+    }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+    .link-legend {
+        font-size: 10px;
+        line-height: 1;
+    }
+    .link-legend canvas {
+        width: 16px;
+        height: 16px;
+    }
+}

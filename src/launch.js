@@ -22,8 +22,13 @@ async function launch() {
         );
         return;
     }
-    const mission = await selectFlight();
-    const startup = beginCityStartup(mission.id);
+    const draft =
+        import.meta.env.DEV &&
+        new URLSearchParams(location.search).get('draft') === 'gulf'
+            ? await import('./automation/draftFlight.js')
+            : null;
+    const mission = draft ? await draft.draftMission() : await selectFlight();
+    const startup = beginCityStartup(mission.id, mission.region);
     if (startup.menu) {
         location.replace(import.meta.env.BASE_URL);
         return;
@@ -32,7 +37,9 @@ async function launch() {
     const loading = element ? createSceneryLoading(element, mission) : null;
     try {
         const { startApp, reportRuntimeError } = await import('./main.js');
-        await startApp(mission, loading, startup).catch(reportRuntimeError);
+        await startApp(mission, loading, startup, draft).catch(
+            reportRuntimeError
+        );
     } catch (error) {
         startup.finish();
         loading?.dispose();

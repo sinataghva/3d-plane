@@ -17,6 +17,18 @@ import { aircraftCapabilities, isJet } from '../aircraft/capabilities.js';
 import { synthesizeSonicBoom } from './sonicBoom.js';
 import { createNearbyAircraftAudio } from './nearbyAircraft.js';
 import { createImpactAudio } from './impactAudio.js';
+import { musicTheme } from './music.js';
+
+/** Leave speech and seeker tones clear in both views. The strongest
+ * reduction wins when foreground sounds overlap.
+ * @param {number} background @param {boolean} touchdown
+ * @param {boolean} radio @param {boolean} seeker */
+export function musicDuck(background, touchdown, radio, seeker) {
+    return Math.min(
+        touchdown ? 0.45 : Math.sqrt(background),
+        radio ? 0.25 : seeker ? 0.4 : 1
+    );
+}
 /** Wind gain is tuned to the original internal speed units of each aircraft.
  * @param {import('../flight/physics.js').PlaneState} state */
 export function flightMix(state, cockpit = false) {
@@ -291,7 +303,7 @@ export function createFlightAudio(displayEngines = []) {
             }
         },
         /** @param {import('../flight/physics.js').PlaneState} state @param {import('../flight/input.js').KeyboardState} keyboard @param {boolean} paused @param {boolean} cockpit
-         * @param {{radio?:boolean, crash?:boolean, wreck?:ReturnType<import('../effects/wreckage.js').createWreckage>['sound']|null, listener?:import('three').Vector3, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
+         * @param {{radio?:boolean, seeker?:boolean, crash?:boolean, wreck?:ReturnType<import('../effects/wreckage.js').createWreckage>['sound']|null, listener?:import('three').Vector3, right?:import('three').Vector3, formation?:import('./musicDirector.js').Formation, remaining?:number}} options */
         update(
             state,
             keyboard,
@@ -299,6 +311,7 @@ export function createFlightAudio(displayEngines = []) {
             cockpit,
             {
                 radio = false,
+                seeker = false,
                 crash = false,
                 wreck = null,
                 listener,
@@ -368,12 +381,15 @@ export function createFlightAudio(displayEngines = []) {
                     ? preferences.musicLevel
                     : 0;
             const music = score.update(
-                state.aircraft,
+                musicTheme(state.aircraft ?? '', state.mission),
                 musicLevel,
                 active,
-                context.currentTime < touchdownUntil
-                    ? 0.45
-                    : Math.sqrt(background),
+                musicDuck(
+                    background,
+                    context.currentTime < touchdownUntil,
+                    radio,
+                    seeker
+                ),
                 musicLevel
                     ? {
                           speed: getSpeedKmh(state.speed, state.aircraft),

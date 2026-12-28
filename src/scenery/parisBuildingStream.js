@@ -1,3 +1,4 @@
+import { batchDistanceSq } from './localBatch.js';
 import * as THREE from 'three';
 
 /** Build nearby city building batches from the resident map. Collision and the
@@ -58,11 +59,11 @@ export function createParisBuildingStream(tiles, build) {
             for (const mesh of meshes.values()) {
                 const sphere = mesh.geometry.boundingSphere;
                 if (!sphere) continue;
-                const d = sphere.center.distanceToSquared({
-                    x: position.x,
-                    y: position.y ?? 0,
-                    z: position.z
-                });
+                const d = batchDistanceSq(
+                    sphere.center,
+                    mesh.position,
+                    position
+                );
                 mesh.visible = d < (range + sphere.radius) ** 2;
                 mesh.castShadow =
                     quality !== 'low' && d < (1500 + sphere.radius) ** 2;

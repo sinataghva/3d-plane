@@ -688,6 +688,10 @@ export function createGroundDetail(world) {
     /** @param {Tile} tile */
     function build(tile) {
         const root = new THREE.Group();
+        // Keep the root untransformed. Late street layers are attached to a
+        // previously published tile. Each mesh carries its own chart offset.
+        const ox = tile.x - TILE / 2,
+            oz = tile.z - TILE / 2;
         let hasAirfield = false;
         const materials = [];
         /** @type {Map<SurfaceKind,{p:number[],uv:number[],water:number[]}>} */ const buckets =
@@ -721,10 +725,10 @@ export function createGroundDetail(world) {
             const triangles = clipToTerrain(corners, world);
             for (const [x, z] of triangles) {
                 bucket.p.push(
-                    x,
+                    x - ox,
                     surfaceElevation(strip.bridge, x, z, height(x, z)) +
                         (overlay ? 0.08 : strip.kind === 'path' ? 0.025 : 0.04),
-                    z
+                    z - oz
                 );
                 if (strip.wear) {
                     // Retain one UV span across all clipped strips, in landing direction.
@@ -742,15 +746,17 @@ export function createGroundDetail(world) {
                                     (len * len))
                     );
                 } else if (strip.kind.startsWith('number')) {
+                    // Across the runway, U increases to the pilot's right
+                    // (-dz, dx) on approach to either threshold.
                     bucket.uv.push(
-                        0.5 -
+                        0.5 +
                             ((x - strip.ax) * (-dz / len) +
                                 (z - strip.az) * (dx / len)) /
                                 strip.width,
                         ((x - strip.ax) * dx + (z - strip.az) * dz) /
                             (len * len)
                     );
-                } else bucket.uv.push(x / 4, z / 4);
+                } else bucket.uv.push((x - ox) / 4, (z - oz) / 4);
             }
         }
         /** @returns {Generator<import('./scenerySurfaces.js').SurfacePatch>} */
@@ -790,7 +796,7 @@ export function createGroundDetail(world) {
                         z,
                         height(x, z)
                     );
-                    bucket.p.push(x, y + (patch.offset ?? 0.035), z);
+                    bucket.p.push(x - ox, y + (patch.offset ?? 0.035), z - oz);
                     if (patch.kind === 'water')
                         bucket.water.push(patch.waterCharacter ?? 0.55);
                     if (
@@ -805,7 +811,7 @@ export function createGroundDetail(world) {
                             0.5 + (-rx * dz + rz * dx) / 3.4,
                             (rx * dx + rz * dz) / 0.75
                         );
-                    } else bucket.uv.push(x / 4, z / 4);
+                    } else bucket.uv.push((x - ox) / 4, (z - oz) / 4);
                 }
             }
         }
@@ -915,6 +921,7 @@ export function createGroundDetail(world) {
                 material.map = numberMaps.get(kind.slice(6)) || null;
             materials.push(material);
             const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(ox, 0, oz);
             mesh.receiveShadow = true;
             // Composite terrain overlays before transparent airborne effects
             // (afterburner, canopy, etc.), while retaining surface/paint order.

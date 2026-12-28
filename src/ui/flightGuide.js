@@ -4,8 +4,9 @@ import { BOMB_CONFIG } from '../flight/bombs.js';
 
 /** Concise controls for only the selected aircraft.
  * @param {string} aircraft
- * @param {import('../aircraft/roster.js').Roster} roster */
-export function updateFlightGuide(aircraft, roster) {
+ * @param {import('../aircraft/roster.js').Roster} roster
+ * @param {boolean} [interception] */
+export function updateFlightGuide(aircraft, roster, interception = false) {
     const { jet, weapon, action, role } = aircraftCapabilities(aircraft);
     const list = document.querySelector('#instructions-panel ul');
     if (!list) return;
@@ -20,6 +21,16 @@ export function updateFlightGuide(aircraft, roster) {
         ['A / D', 'Rudder'],
         ['← / →', 'Bank & turn'],
         ['↓ / ↑', 'Pitch up/down'],
+        ...(interception
+            ? [
+                  ['Q', 'Radar range · 160 / 80 / 20 km'],
+                  [
+                      'Space',
+                      'Search within 16 km · press again when locked'
+                  ],
+                  ['Esc', 'Cancel search or lock']
+              ]
+            : []),
         ...(maneuver ? [['Space', command]] : []),
         ...(atlas
             ? [
@@ -75,7 +86,12 @@ export function updateFlightGuide(aircraft, roster) {
               ]
             : []),
         ['P', 'Settings and pause'],
-        ['Hold M', 'Full map']
+        [
+            'Hold M',
+            interception
+                ? 'L16 · select a track for course and speed'
+                : 'Full map'
+        ]
     ];
     list.replaceChildren(
         ...rows.map(([key, action]) => {
@@ -94,6 +110,17 @@ export function updateFlightGuide(aircraft, roster) {
         })
     );
     document.querySelector('.bomb-guide-note')?.remove();
+    if (interception) {
+        const note = document.createElement('p');
+        note.className = 'bomb-guide-note';
+        note.textContent =
+            'You fly as Provence Six. Follow P5 at 13 km/h, then turn left onto 31L toward the Gulf. Check L16 for your sector. A teammate covers D. The chase arrow points to your nearest unengaged contact. Team includes your kills. Four drones launch at the start and every two minutes after that. All eight missiles reload 30 seconds after the last launch. The eleventh impact ends the mission.';
+        const key = document.createElement('span');
+        key.textContent =
+            'Amber diamond · radar return. Amber ring · nearest available. Red ring · locked. Yellow · missile in flight. Red brackets · enemy. Green P1–P5 · friendly.';
+        note.append(document.createElement('br'), key);
+        list.after(note);
+    }
     if (weapon === 'bomb') {
         const note = document.createElement('p');
         note.className = 'bomb-guide-note';
@@ -102,5 +129,5 @@ export function updateFlightGuide(aircraft, roster) {
     }
     const mobile = document.getElementById('mobile-guide');
     if (mobile)
-        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${atlas ? ' · Drop jumper to release' : ''}${jet && role === 'primary' ? ' · Boost for afterburner' : ''}${maneuver ? ' · ' + command : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · pinch to zoom · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
+        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${interception ? ' · Tap range or left cockpit screen to zoom · Tap minimap for L16 · Lock then Launch' : ''}${atlas ? ' · Drop jumper to release' : ''}${jet && role === 'primary' ? ' · Boost for afterburner' : ''}${maneuver ? ' · ' + command : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · pinch to zoom · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
 }

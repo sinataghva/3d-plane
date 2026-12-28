@@ -31,9 +31,9 @@ export function treeDetail(world, cells, stream, small, budget) {
         M[a] = M[a + 10] = F[j + 5];
         M[a + 2] = -(M[a + 8] = F[j + 6]);
         M[a + 5] = h;
-        M[a + 12] = x;
+        M[a + 12] = x - group.position.x;
         M[a + 13] = y;
-        M[a + 14] = z;
+        M[a + 14] = z - group.position.z;
         C[c] = F[j + 7];
         C[c + 1] = F[j + 8];
         C[c + 2] = F[j + 9];
@@ -50,9 +50,9 @@ export function treeDetail(world, cells, stream, small, budget) {
             cell.j,
             null,
             (x, y, z, h, w, a, key, kind, c, shade) => {
-                F[n++] = x;
+                F[n++] = x - cell.x;
                 F[n++] = y;
-                F[n++] = z;
+                F[n++] = z - cell.z;
                 F[n++] = h;
                 F[n++] = key;
                 F[n++] = Math.cos(a) * w;
@@ -81,6 +81,7 @@ export function treeDetail(world, cells, stream, small, budget) {
             center = cx + ',' + cz;
         const version = stream?.revision ?? 0;
         if (previous !== center || revision !== version) {
+            group.position.set(cx * 400 + 200, 0, cz * 400 + 200);
             previous = center;
             revision = version;
             nearby = [];
@@ -163,9 +164,9 @@ export function treeDetail(world, cells, stream, small, budget) {
             const distant =
                 dx * dx + dz * dz > ((pixels * 19.52 * 1.151) / 7.6 + 300) ** 2;
             for (let j = 0; j < F.length; j += 11) {
-                const u = F[j],
+                const u = F[j] + cell.x,
                     v = F[j + 1],
-                    w = F[j + 2],
+                    w = F[j + 2] + cell.z,
                     h = F[j + 3],
                     key = F[j + 4],
                     kind = F[j + 10];

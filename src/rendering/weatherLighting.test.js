@@ -128,6 +128,20 @@ test('twilight is reversible and does not rescan streamed scenery', () => {
     expect(traverse).not.toHaveBeenCalled();
 });
 
+test('clear air extends visual range without expanding the local page window', () => {
+    const { scene, atmosphere, updateAtmosphere } = setup('gulf');
+    updateAtmosphere({ ...day, ...WEATHER.clear });
+    expect(atmosphere.fog.density).toBeCloseTo(0.000022, 10);
+    expect(scene.userData.groundDensity).toBeCloseTo(0.000165, 10);
+    for (const preset of [WEATHER.haze, WEATHER.rain]) {
+        updateAtmosphere({ ...day, ...preset });
+        expect(atmosphere.fog.density).toBeCloseTo(
+            scene.userData.groundDensity,
+            10
+        );
+        expect(atmosphere.fog.density).toBeGreaterThan(0.000165);
+    }
+});
 test('rain lowers visibility near the field and clears above the deck, including after a quality change', () => {
     const {
         camera,

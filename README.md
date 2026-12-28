@@ -1,12 +1,12 @@
 # Open Skies
 
-Fly four regions in an arcade-style browser simulator built with Three.js and Vite. Start in a Robin DR400, Mirage 2000, F-4 Phantom, or Rafale C. In Tehran and Paris you can also take the lead of a display team already in the air.
+Fly five regions in an arcade-style browser simulator built with Three.js and Vite. Start in a Robin DR400, Mirage 2000, F-4 Phantom, or Rafale C. In Tehran and Paris you can also take the lead of a display team already in the air.
 
 ## Play now
 
-**[Launch Open Skies](https://sinataghva.github.io/3d-plane/)**, select a destination, then press **Play**. Each flight starts in free flight. Open **Flight deck** for guides, landing challenges, sound, or a change of destination. On a phone, turn to landscape to fly.
+**[Launch Open Skies](https://sinataghva.github.io/3d-plane/)**, select a destination, then press **Play**. Al Dhafra starts with an immediate scramble. In Tehran, choose your loadout before flying. Open **Flight deck** for guides, landing challenges, sound, or a change of destination. On a phone, turn to landscape to fly.
 
-![Open Skies flight menu with Saint-Cyr selected, its Play button, and cards for all four destinations](docs/images/flight-menu.webp)
+![Open Skies flight menu with five destination cards and the Play button](docs/images/flight-menu.webp)
 
 ## Saint-Cyr · Versailles
 
@@ -54,6 +54,27 @@ Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or
 
 [See the break from the formation camera](docs/images/patrouille-player-fan.webp)
 
+## Al Dhafra · Gulf
+
+Select **Al Dhafra** or [fly directly](https://sinataghva.github.io/3d-plane/?mission=al-dhafra). You fly Provence Six (P6), a Rafale C of EC 1/7 Provence. Follow the five other jets in the queue, turn left onto runway 31L and wait for takeoff clearance. You control throttle, braking and spacing behind P5. The taxi speed and clearance calls are advisory. Rotate at 230 km/h and raise the gear with **G**. French radio calls include captions.
+
+In this fictional arcade mission, four Shahed drones launch while you’re still on the apron. Another four launch every **two minutes**. Each round of five waves uses all five launch areas in shuffled order. Two drones head for separate targets in their starting sector. The other two head for Al Madam and Al Ain in sector D.
+
+<p>
+  <img src="public/previews/al-dhafra-loading/apron.webp" width="375" alt="Six Provence Rafales in the queue at runway 31L">
+  <img src="public/previews/al-dhafra-loading/departure.webp" width="375" alt="Provence Six banking over a tanker at sunset">
+</p>
+
+Press **Q** or tap the radar range to cycle through 160, 80 and 20 km. Zooming in leaves detection range at 160 km. In the 3D cockpit, tap the left radar screen. The forward radar shows contacts long before you can see them. Red brackets and drone symbols on the minimap require visual contact. Within 16 km, press **Space** or tap **Lock** to search. Press again to fire when the circles turn red in chase view or **LOCK** appears on the cockpit glass. A green arrow points toward a lock outside the glass. **ENG** marks a missile in flight. Tap **Cancel** while searching or press **Esc** to cancel a search or lock. All eight MICA missiles refill 30 seconds after the eighth launch.
+
+Hold **M** or tap the minimap for the shared L16 picture. Opening it cancels a search or lock. Flight continues. Arrows show the direction of travel. Select a diamond to inspect its sources, reporting sector, heading and speed. Grey marks the last sighting for up to ten seconds. The five friendly patrols, three ground stations and one airborne radar contribute reports. Each pilot covers one sector. You draw A, B, C, E or F at random. A teammate always covers D as the inland reserve. Watch the pilot ID on each contact. Responsibility passes to the next pilot when a drone crosses into another sector. Teammates avoid duplicating shots. In the cockpit the left screen follows **Q** and the centre screen shows L16.
+
+An amber circle marks the nearest available local return. A red ring confirms lock. Yellow marks a drone with a missile already in flight. Green brackets show visually spotted friendlies. Selecting a shared report does not lock a weapon.
+
+Civilian tankers and container ships follow fictional routes or lie at anchor. Look for bow waves and stern wash on moving ships, navigation lights at night and reflections on WebGPU. Ships and road vehicles are scenery and stay off the targeting displays.
+
+Your count tracks your own interceptions. The team total includes all six pilots. Ground impacts leave markers on the map. A tenth hit triggers a final warning and the eleventh ends the sortie. **Retry** starts a fresh scramble. [Detailed interception controls](docs/full-reference.md#al-dhafra-interception)
+
 ## Basic controls
 
 | Action | Keyboard | Touch |
@@ -67,16 +88,17 @@ Choose **Fly Patrouille de France** to lead eight Alpha Jets. Press **Space** or
 | Centre the cockpit view | **Home** or double-click | Double-tap the view |
 | Open or close photo mode | **C** | Photo button / Return to flying |
 | Switch aircraft in Paris or Tehran | **F** | Top-right aircraft button |
-| Map | Hold **M** or select the radar | Tap the radar ([map screenshot](docs/images/regional-map.webp)) |
+| Map | Hold **M** or select the minimap | Tap the minimap ([map screenshot](docs/images/regional-map.webp)) |
 | Settings and pause | **P** | Settings button |
 | Jet landing gear | **G** | Gear button |
+| Al Dhafra radar range | **Q** | Tap the range on the radar |
 | Aircraft action | **Space** | Smoke, Fire, Drop bomb, Lock, Launch, Maneuver, Éclatement, or Drop jumper |
 
-In chase view on a phone, the throttle and aircraft action sit on the left. The flight stick and yaw pedals sit on the right, below the radar. Tap the video-camera button to cycle through chase, cockpit, and orbit views.
+In chase view on a phone, the throttle and aircraft action sit on the left. The flight stick and yaw pedals sit on the right, below the minimap. Tap the video-camera button to cycle through chase, cockpit, and orbit views.
 
-![Landscape touch controls in flight, with the throttle and smoke button on the left and the radar, stick and pedals on the right](docs/images/touch-flight.webp)
+![Landscape touch controls in flight, with the throttle and smoke button on the left and the minimap, stick and pedals on the right](docs/images/touch-flight.webp)
 
-**Space** toggles the Robin’s smoke, fires the Mirage cannon while held, operates the F-4’s selected weapon, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
+**Space** toggles the Robin’s smoke, fires the Mirage cannon while held, operates the F-4’s selected weapon, searches and launches in the Provence Rafale, drops one paratrooper from the Atlas, or calls a maneuver while leading a display team. The simulator uses arcade physics. [Full flight controls and camera guide](docs/full-reference.md#controls)
 
 Each of the seven aircraft has its own [3D cockpit](public/cockpits/README.md). From chase view, press **V** once or tap the camera button. Drag up to inspect the controls and double-tap to face forward again. The flight instruments respond to the simulation. The smaller switches are decorative.
 
@@ -132,6 +154,8 @@ after two seconds. **F** also works in Tehran and Paris.
 
 Turn on **Music** beside **Sound** in the flight picker. Selecting another flight crossfades to its theme. Press **Play** and the same music continues through loading and into the cockpit. Music starts off and your choice is saved on this device. On a return visit, select a flight or tap the menu to let your browser start audio.
 
+Al Dhafra opens with **Shamal**, an original Gulf-inspired instrumental with oud, strings and hand percussion. The music softens during radio calls and missile search and lock tones. The Paris Rafale keeps **Tricolore**.
+
 Tehran opens with Iranian style music and Paris with the Rafale theme. Press **F** in flight to switch aircraft. The music crossfades over one bar on the next downbeat once the new theme is ready.
 
 When you lead Golden Crown in steady formation, the music can transition into the Iranian Imperial Anthem. The instrumental melody continues through all eight lines, even during a break or roll.
@@ -157,7 +181,7 @@ Build and preview the production site with `npm run build` and `npm run preview`
 
 ## Development
 
-The picker starts in `src/launch.js`. Choosing a flight loads the simulation in `src/main.js`. Scenario definitions are in `src/ui/missions.js`; flight behavior is in `src/flight/`; scenery and maps are in `src/scenery/` and `src/map/`. Local geographic data and preserved source caches are in `data/`.
+The picker starts in `src/launch.js`. Choosing a flight loads the simulation in `src/main.js`. The picker in `src/ui/missions.js` uses regional definitions from `data/<region>/region.json` via `src/regions.js`. See `src/flight/` for handling, `src/intercept/` for the Gulf mission, and `src/scenery/` and `src/map/` for the world and charts. Local geographic data and preserved source caches are in `data/`.
 
 On first start or build, Vite prepares the Paris and Tehran scenery packs and the Luxeuil and Saint-Cyr vegetation and ground textures from cached geographic data. It reuses unchanged output from `node_modules/.cache/open-skies/`. Restart Vite after changing the source maps or pack generator. In development, add `&stream=off` to a Paris or Tehran mission URL to compare against full-region loading.
 
@@ -177,14 +201,15 @@ See the [full reference](docs/full-reference.md#testing) for Playwright setup, p
 ## Further reading
 
 - [Full flight and development reference](docs/full-reference.md) and [flight automation API](docs/full-reference.md#machine--agent-controls)
-- [Regional scenery and reproduction guide](data/README.md) for [Saint-Cyr](data/saint-cyr/README.md), [Luxeuil](data/luxeuil/README.md), [Tehran](data/tehran/README.md), and [Paris](data/paris/README.md)
+- [Regional scenery and reproduction guide](data/README.md) for [Saint-Cyr](data/saint-cyr/README.md), [Luxeuil](data/luxeuil/README.md), [Tehran](data/tehran/README.md), [Paris](data/paris/README.md), and [Al Dhafra](data/gulf/README.md)
+- [Aircraft and livery sources](public/aircraft/README.md#al-dhafra) and [civilian ships](public/maritime/README.md)
 - [Tehran landmarks](data/tehran/LANDMARKS.md) and [local map detail](data/tehran/MAP-DETAIL.md)
 - [Audio sources and listening checklist](public/audio/README.md)
 - [Flight preview images and capture instructions](public/previews/README.md)
 
 ## Map and terrain credits
 
-The scenery and maps in the game and screenshots use **© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)** data under the Open Database License (ODbL 1.0). The project distributes derived databases for [Saint-Cyr](data/saint-cyr/map.json), [Luxeuil](data/luxeuil/map.json), [Tehran](data/tehran/map.json), and [Paris](data/paris/map.json). The first three regions use cached [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) extracts, with additional OSM API data for Tehran. Paris uses the [Geofabrik Île-de-France extract](https://download.geofabrik.de/europe/france/ile-de-france.html).
+The scenery and maps in the game and screenshots use **© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)** data under the Open Database License (ODbL 1.0). The project distributes derived databases for [Saint-Cyr](data/saint-cyr/map.json), [Luxeuil](data/luxeuil/map.json), [Tehran](data/tehran/map.json), [Paris](data/paris/map.json), and [Al Dhafra](data/gulf/cache/). The first three regions use cached [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) extracts, with additional OSM API data for Tehran. Paris uses the [Geofabrik Île-de-France extract](https://download.geofabrik.de/europe/france/ile-de-france.html). The [Gulf chart](data/gulf/README.md) combines Geofabrik extracts for the [GCC states](https://download.geofabrik.de/asia/gcc-states.html) and [Iran](https://download.geofabrik.de/asia/iran.html).
 
 Tehran also uses [Overture Maps Foundation Buildings](https://docs.overturemaps.org/attribution/#buildings), including Microsoft Global ML Building Footprints and OpenStreetMap. Download the combined ODbL database from the full map in flight. Ground and roof colors use © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Tehran data and processing](data/tehran/README.md#sources-and-reproduction)
 

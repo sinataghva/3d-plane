@@ -1,3 +1,4 @@
+import { anchor } from '../rendering/localOrigin.js';
 import * as THREE from 'three';
 import { parisRoofCoordinates } from './parisMaterials.js';
 
@@ -280,7 +281,7 @@ export function createParisRoofDetails() {
     ]);
     const group = new THREE.Group();
     group.add(dormers, stacks, rails);
-    /** @type {Map<THREE.BufferGeometry,Front[]>} */
+    /** @type {Map<THREE.BufferGeometry,{fronts:Front[],sphere?:THREE.Sphere}>} */
     const batches = new Map();
     const matrix = new THREE.Matrix4();
     /** @param {THREE.InstancedMesh} mesh @param {Front} f @param {number} offset
@@ -292,7 +293,7 @@ export function createParisRoofDetails() {
             nz * width,
             0,
             nx * thickness,
-            x + nz * offset + nx * depth,
+            x - group.position.x + nz * offset + nx * depth,
             0,
             scale,
             0,
@@ -300,7 +301,7 @@ export function createParisRoofDetails() {
             -nx * width,
             0,
             nz * thickness,
-            z - nx * offset + nz * depth,
+            z - group.position.z - nx * offset + nz * depth,
             0,
             0,
             0,
@@ -319,10 +320,12 @@ export function createParisRoofDetails() {
     }
     return {
         group,
-        /** @param {THREE.BufferGeometry} geometry @param {Front[]} fronts */
-        register(geometry, fronts) {
+        /** @param {THREE.BufferGeometry} geometry @param {Front[]} fronts @param {{x:number,y:number,z:number}} [origin] */
+        register(geometry, fronts, origin) {
             if (!fronts.length) return;
-            batches.set(geometry, fronts);
+            const sphere = geometry.boundingSphere?.clone();
+            if (sphere && origin) sphere.center.add(origin);
+            batches.set(geometry, { fronts, sphere });
             geometry.addEventListener('dispose', () =>
                 batches.delete(geometry)
             );
@@ -332,8 +335,8 @@ export function createParisRoofDetails() {
             dormers.count = stacks.count = rails.count = 0;
             if (quality === 'low') return;
             const range = quality === 'high' ? 325 : 205;
-            for (const [geometry, fronts] of batches) {
-                const sphere = geometry.boundingSphere;
+            group.position.set(anchor(p.x), 0, anchor(p.z));
+            for (const [geometry, { fronts, sphere }] of batches) {
                 if (
                     sphere &&
                     sphere.center.distanceToSquared(p) >

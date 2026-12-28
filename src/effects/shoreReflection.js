@@ -87,13 +87,33 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
     // Three builds new WebGPU materials synchronously on the first mirror
     // pass. Keep incomplete passes hidden while the programs enter the cache.
     const warmup = { remaining: 0, deferred: false, charged: new WeakSet() };
-    let ready = false;
+    let ready = false,
+        retryAt = -Infinity;
+    // As in aircraftWarmup, request asynchronous pipeline creation for
+    // hidden draws only. The mirror has a separate target and shader layout.
+    const pipelines = /** @type {any} */ (renderer)._pipelines;
+    function drawMirror() {
+        if (ready || !pipelines) return renderer.render(scene, eye);
+        const update = pipelines.updateForRender;
+        try {
+            pipelines.updateForRender = (/** @type {any} */ record) => {
+                if (record.camera !== eye)
+                    return update.call(pipelines, record);
+                pipelines.getForRender(record, []);
+                if (!pipelines.isReady(record)) warmup.deferred = true;
+            };
+            renderer.render(scene, eye);
+        } finally {
+            pipelines.updateForRender = update;
+        }
+    }
     const position = new T.Vector3(),
         pose = new T.Quaternion();
     /** @type {T.Object3D[]} */
     const hidden = [];
     function render(level = 0) {
         eye.copy(camera, false);
+        eye.userData.shorePass = true;
         if (!ready) {
             warmup.remaining = WARMUP_MS;
             warmup.deferred = false;
@@ -127,7 +147,7 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
                 }
             });
             renderer.setRenderTarget(target);
-            renderer.render(scene, eye);
+            drawMirror();
         } finally {
             renderer.setRenderTarget(active);
             for (const o of hidden) o.visible = true;
@@ -169,14 +189,20 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
                     base,
                     Math.min(210, base * reflectionIntervalScale(scene))
                 );
-                if (now - last >= interval) {
+                if (now - last >= interval && now >= retryAt) {
                     if (
                         now - last > 300 ||
                         Math.abs(uniforms.level.value - water.level) > 5
                     )
                         uniforms.gain.value = 0;
                     render(water.level);
-                    if (warmup.deferred) return;
+                    if (warmup.deferred) {
+                        // A wider view can reveal several batches together.
+                        // Space out partial passes instead of repeating all
+                        // prior mirror draws on successive animation frames.
+                        if (pipelines) retryAt = now + 85;
+                        return;
+                    }
                     ready = true;
                     position.copy(camera.position);
                     pose.copy(camera.quaternion);

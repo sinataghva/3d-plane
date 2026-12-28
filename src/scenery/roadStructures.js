@@ -1,3 +1,4 @@
+import { batchDistanceSq, localBatch } from './localBatch.js';
 import { DRY_ROAD_PAINT, LOCAL_ROAD_ALBEDO } from './roadSurface.js';
 import { crossingProfiles } from './bridgeApproaches.js';
 import { applyBridgeClearance } from './bridgeClearance.js';
@@ -1329,9 +1330,10 @@ export function* prepareRoadStructureTile(world, cell, shared) {
             triangles = 0;
         for (const c of chunks.values()) {
             let geo = new THREE.BufferGeometry();
+            const local = localBatch(c.positions);
             geo.setAttribute(
                 'position',
-                new THREE.Float32BufferAttribute(c.positions, 3)
+                new THREE.BufferAttribute(local.position, 3)
             );
             geo.setAttribute(
                 'color',
@@ -1343,6 +1345,7 @@ export function* prepareRoadStructureTile(world, cell, shared) {
             geo = indexed;
             geo.computeBoundingSphere();
             const mesh = new THREE.Mesh(geo, material);
+            mesh.position.set(local.x, 0, local.z);
             mesh.name = 'Road structure batch';
             mesh.receiveShadow = true;
             group.add(mesh);
@@ -1380,8 +1383,12 @@ export function* prepareRoadStructureTile(world, cell, shared) {
                     const mesh = /** @type {THREE.Mesh} */ (child);
                     if (!mesh.geometry.boundingSphere) continue;
                     const distance =
-                        mesh.geometry.boundingSphere.center.distanceTo(
-                            position
+                        Math.sqrt(
+                            batchDistanceSq(
+                                mesh.geometry.boundingSphere.center,
+                                mesh.position,
+                                position
+                            )
                         ) - mesh.geometry.boundingSphere.radius;
                     mesh.visible = distance < range;
                     mesh.castShadow = quality !== 'low' && distance < 1500;

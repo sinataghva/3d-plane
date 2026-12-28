@@ -1,0 +1,615 @@
+#gulf-hud {
+    --glass: rgba(6, 27, 34, 0.91);
+    --mint: #89ffdc;
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    overflow: hidden;
+    user-select: none;
+    color: #f1fffb;
+    font:
+        600 13px/1.26 system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+#gulf-hud [hidden],
+#gulf-hud[hidden],
+.has-runtime-error #gulf-hud,
+body.settings-open #gulf-hud,
+body:has(#world-map[open]) #gulf-hud {
+    display: none;
+}
+#gulf-strip,
+#gulf-caption,
+#gulf-result,
+#gulf-scope {
+    position: absolute;
+    background: var(--glass);
+    border: 1px solid #9eddd669;
+    box-shadow: 0 2px 6px #03131825;
+    border-radius: 8px;
+}
+#gulf-strip,
+#gulf-caption,
+#gulf-result {
+    left: 50%;
+    translate: -50% 0;
+}
+#gulf-strip {
+    z-index: 1;
+    top: max(16px, var(--safe-top));
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    gap: 2px;
+    min-height: 46px;
+}
+#gulf-strip > div {
+    padding: 0 10px;
+    color: #c0d8dd;
+    white-space: nowrap;
+    font-size: 12px;
+    border-radius: 4px;
+}
+#gulf-strip > div b {
+    color: white;
+    font-size: 15px;
+    margin-left: 4px;
+}
+#gulf-strip #gulf-down b,
+#gulf-strip #gulf-rack b {
+    color: var(--mint);
+}
+#gulf-strip #gulf-sector b {
+    color: #ffdc90;
+}
+#gulf-hud.critical #gulf-hits:not(.confirmed) b {
+    color: #ff9279;
+}
+#gulf-next.imminent b {
+    color: #ffd373;
+}
+#gulf-down.confirmed,
+#gulf-team.confirmed {
+    background: #136851;
+}
+#gulf-hits.confirmed {
+    background: #973528;
+    color: white;
+}
+#gulf-action,
+#gulf-cancel,
+#gulf-retry {
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    color: #fff;
+    font: inherit;
+    background: #204450;
+    border: 1px solid #86e4da88;
+    border-radius: 6px;
+    padding: 7px 10px;
+    white-space: nowrap;
+}
+#gulf-action:disabled kbd {
+    display: none;
+}
+#gulf-action:disabled {
+    cursor: default;
+    color: #c7e9ed;
+    background: #16323e;
+}
+#gulf-cancel:active,
+#gulf-action:active,
+#gulf-retry:active {
+    background: #417a88;
+}
+:is(#gulf-action, #gulf-cancel) kbd {
+    font: bold 12px system-ui;
+    border: 1px solid #a6cac8;
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-right: 8px;
+}
+#gulf-cancel {
+    background: #563f20;
+    border-color: #ffd373;
+}
+#gulf-hud[data-lock='locked'] #gulf-action {
+    background: #b12a21;
+    border-color: #ffc1a8;
+}
+#gulf-caption {
+    z-index: 1;
+    top: 70px;
+    width: max-content;
+    max-width: min(510px, 48vw);
+    text-align: center;
+    padding: 7px 12px;
+    text-wrap: pretty;
+    font-weight: 500;
+    border-left: 3px solid var(--mint);
+}
+#gulf-scope {
+    width: 202px;
+    /* Leave room for a multi-line radio call above the desktop scope. */
+    height: clamp(110px, 100dvh - 390px, 160px);
+    bottom: 230px;
+    right: 20px;
+}
+#gulf-hud.cockpit #gulf-scope {
+    background: #021817f2;
+    border-color: #6ed1b794;
+    border-radius: 4px;
+}
+#gulf-search,
+#gulf-track,
+#gulf-markers i {
+    position: absolute;
+    translate: -50% -50%;
+    box-shadow:
+        0 0 2px #001721,
+        inset 0 0 2px #001721;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    color: white;
+}
+#gulf-markers i {
+    color: #ff392d;
+    width: 16px;
+    height: 12px;
+    border-radius: 3px;
+    border-top: 0;
+    border-bottom: 0;
+    box-shadow: none;
+    filter: drop-shadow(0 1px 1px #001721);
+}
+#gulf-markers i.engaged {
+    color: #ffef4e;
+}
+#gulf-markers i.friendly {
+    display: grid;
+    place-items: start center;
+    width: max-content;
+    min-width: 30px;
+    padding-inline: 5px;
+    white-space: nowrap;
+    height: 34px;
+    color: #67ff9d;
+    font:
+        800 12px/1 ui-monospace,
+        monospace;
+    text-shadow:
+        0 1px 2px #001721,
+        0 0 3px #001721;
+}
+#gulf-cue {
+    position: absolute;
+    top: 70px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 4px 8px;
+    background: var(--glass);
+    border-radius: 5px;
+    border: 1px solid #ffdc9075;
+    color: #ffdc90;
+    font:
+        700 12px/1.2 ui-monospace,
+        monospace;
+    white-space: pre;
+}
+#gulf-hud:has(#gulf-caption:not([hidden])) #gulf-cue,
+body:has(:is(#guide-card, #flight-feedback, #warning-banner):not([hidden]))
+    #gulf-cue {
+    display: none;
+}
+#gulf-search {
+    left: 50%;
+    top: 50%;
+    width: var(--diameter);
+    height: var(--diameter);
+}
+#gulf-track {
+    width: clamp(22px, 3.8vmin, 36px);
+    aspect-ratio: 1;
+}
+#gulf-track span {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    translate: -50% 0;
+    white-space: pre;
+    border-radius: 4px;
+    font:
+        bold 12px/1.3 ui-monospace,
+        monospace;
+    padding: 2px 5px;
+    background: #071d27c9;
+    color: white;
+}
+#gulf-hud[data-lock='seeking'] #gulf-track span {
+    top: auto;
+    bottom: calc(100% + 6px);
+}
+#gulf-hud[data-lock='idle'] :is(#gulf-search, #gulf-track) {
+    display: none;
+}
+#gulf-hud[data-lock='locked'] :is(#gulf-search, #gulf-track) {
+    color: #ff392d;
+    border-width: 3px;
+}
+#gulf-hud[data-lock='locked'] #gulf-track span {
+    background: #951e18;
+}
+@keyframes seeker-pulse {
+    50% {
+        opacity: 0.34;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    #gulf-hud[data-lock='seeking'] :is(#gulf-search, #gulf-track) {
+        animation: seeker-pulse 0.72s ease-in-out infinite;
+    }
+}
+#gulf-result {
+    top: 50%;
+    translate: -50% -50%;
+    text-align: center;
+    padding: 18px 26px;
+    min-width: 225px;
+    pointer-events: auto;
+}
+#gulf-result small {
+    display: block;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--mint);
+}
+#gulf-result strong {
+    font-size: 20px;
+}
+#gulf-result div {
+    margin: 5px 0 12px;
+    color: #c0d8dd;
+}
+#gulf-retry {
+    width: 100%;
+    min-height: 44px;
+    background: #9be7ce;
+    color: #062730;
+}
+#gulf-hud.ended :is(#gulf-action, #gulf-markers, #gulf-next) {
+    display: none;
+}
+#gulf-hud.ended.compact #gulf-wave {
+    display: none;
+}
+body:has(#gulf-hud:not([hidden]))
+    :is(#guide-card, #flight-feedback, #warning-banner) {
+    top: 70px;
+}
+/* Flight data already shows thrust. Keep transient readouts off the target. */
+body:has(#gulf-hud[data-lock='locked']:not([hidden]))
+    :is(#flight-feedback, #warning-banner[data-level='info']),
+body:has(#gulf-hud:not([hidden]) #gulf-caption:not([hidden]))
+    :is(#guide-card, #flight-feedback, #warning-banner[data-level='info']) {
+    visibility: hidden;
+}
+body:has(
+        #warning-banner:not([hidden]):is(
+                [data-level='danger'],
+                [data-level='caution']
+            )
+    )
+    #gulf-caption {
+    visibility: hidden;
+}
+@media (orientation: portrait) and (max-width: 900px) {
+    #gulf-hud {
+        display: none;
+    }
+}
+@media (pointer: coarse), (max-width: 900px) and (max-height: 500px) {
+    /* A four-digit speed can wrap km/h and push the gear line into the
+       radar. Reserve a stable row for each unit through acceleration. */
+    body:has(#gulf-hud) #flight-data .instrument-readout {
+        padding: 2px 4px;
+        line-height: 1;
+    }
+    body:has(#gulf-hud) #flight-data .instrument-unit {
+        display: block;
+        margin-top: 1px;
+    }
+    #gulf-hud {
+        --left: max(8px, var(--safe-left));
+        --edge: calc(var(--left) + min(225px, 34vw) + 6px);
+        --end: calc(276px + var(--safe-right));
+        --room: calc(100vw - var(--edge) - var(--end));
+    }
+    #gulf-strip {
+        left: calc(var(--edge) + var(--room) / 2);
+        top: calc(8px + var(--safe-top));
+        translate: none;
+        margin-left: calc(-0.5 * min(var(--room), 280px));
+        width: min(var(--room), 280px);
+        min-height: 44px;
+        justify-content: space-evenly;
+        padding: 2px;
+    }
+    #gulf-strip > div {
+        font-size: 11px;
+        text-align: center;
+        padding: 0 2px;
+    }
+    #gulf-strip > div b {
+        display: block;
+        font-size: 14px;
+        margin: 0;
+    }
+    :is(#gulf-action, #gulf-cancel) {
+        position: fixed;
+        left: calc(var(--left) + 168px);
+        bottom: calc(29px + var(--safe-bottom));
+        padding: 6px;
+        min-width: 76px;
+        min-height: 48px;
+        font-weight: bold;
+        font-size: 13px;
+    }
+    :is(#gulf-action, #gulf-cancel) kbd {
+        display: none;
+    }
+    #gulf-cue {
+        top: calc(var(--safe-top) + 57px);
+        left: var(--hud-center, 50%);
+        font-size: 10px;
+        padding: 3px 5px;
+    }
+    #gulf-caption {
+        top: calc(var(--safe-top) + 57px);
+        left: var(--hud-center, 50%);
+        max-width: var(--hud-width, 44vw);
+        font-size: 11px;
+        padding: 4px 8px;
+        line-height: 1.16;
+    }
+    #gulf-scope {
+        left: var(--left);
+        bottom: calc(125px + var(--safe-bottom));
+        height: clamp(
+            67px,
+            100dvh - 245px - var(--safe-bottom) - var(--safe-top),
+            152px
+        );
+        width: min(190px, 32vw);
+    }
+    body:has(#flight-data.mobile-expanded) #gulf-scope {
+        visibility: hidden;
+    }
+    #gulf-result {
+        padding: 10px 18px;
+        font-size: 12px;
+    }
+    #gulf-result strong {
+        font-size: 16px;
+    }
+    #gulf-track span {
+        font-size: 10px;
+    }
+    @media (max-width: 740px) {
+        #gulf-strip > div {
+            font-size: 10px;
+            padding: 0 1px;
+        }
+        #gulf-strip > div b {
+            font-size: 12px;
+        }
+        :is(#gulf-action, #gulf-cancel) {
+            min-width: 62px;
+            font-size: 11px;
+        }
+    }
+    #gulf-hud.compact :is(#gulf-wave, #gulf-next) {
+        position: fixed;
+        bottom: calc(84px + var(--safe-bottom));
+        left: calc(var(--left) + 168px);
+        min-width: 33px;
+        padding: 4px 2px;
+        background: var(--glass);
+    }
+    #gulf-hud.compact #gulf-next {
+        left: calc(var(--left) + 203px);
+    }
+    /* At the narrowest widths, keep the sector, hits and missile count
+       at the top and the two kill counters together beneath Lock. */
+    #gulf-hud.narrow :is(#gulf-down, #gulf-team) {
+        position: fixed;
+        left: calc(var(--left) + 168px);
+        bottom: calc(26px + var(--safe-bottom));
+        width: 30px;
+        padding: 4px 0;
+    }
+    #gulf-hud.narrow :is(#gulf-down, #gulf-team):not(.confirmed) {
+        background: var(--glass);
+    }
+    #gulf-hud.narrow #gulf-team {
+        left: calc(var(--left) + 200px);
+    }
+    @media (max-width: 665px) {
+        #gulf-hits:not([hidden]) ~ #gulf-study {
+            display: none;
+        }
+        #gulf-hud.compact :is(#gulf-wave, #gulf-next) {
+            bottom: calc(120px + var(--safe-bottom));
+        }
+        #gulf-strip > div {
+            font-size: 9px;
+            padding: 0;
+        }
+        #gulf-strip > div b {
+            font-size: 11px;
+        }
+        #gulf-caption {
+            font-size: 10px;
+            line-height: 1.15;
+            padding: 4px;
+            max-width: calc(var(--hud-width, 44vw) - 8px);
+        }
+        #gulf-hud.ended #gulf-result {
+            top: 55%;
+            min-width: 195px;
+        }
+        #gulf-hud.ended #gulf-retry {
+            min-width: 90px;
+        }
+        #gulf-hud.ended #gulf-result div {
+            margin-bottom: 5px;
+        }
+        #gulf-scope {
+            width: min(155px, 28vw);
+        }
+        :is(#gulf-action, #gulf-cancel) {
+            bottom: calc(66px + var(--safe-bottom));
+        }
+        #gulf-hud[data-lock='locked'] #gulf-action {
+            min-width: 56px;
+        }
+
+        #gulf-strip {
+            padding: 0;
+            gap: 0;
+        }
+        #gulf-strip > div b {
+            letter-spacing: -0.3px;
+        }
+    }
+}
+@media (max-width: 1200px) and (pointer: fine) {
+    #gulf-strip > div {
+        padding-inline: 5px;
+    }
+}
+/* Narrow desktop windows still have the flight guide on the left and
+   photo and settings on the right. Keep Launch inside that gap. */
+@media (pointer: fine) and (max-width: 1120px) and (min-height: 501px) {
+    body:has(#gulf-hud) #settings-button {
+        top: 16px;
+        right: 16px;
+    }
+    #gulf-strip {
+        left: 228px;
+        right: 120px;
+        translate: none;
+        justify-content: space-evenly;
+    }
+    #gulf-strip > div {
+        text-align: center;
+        font-size: 11px;
+        padding-inline: 1px;
+    }
+    #gulf-strip > div b {
+        display: block;
+        margin: 0;
+    }
+    @media (max-width: 740px) {
+        :is(#gulf-action, #gulf-cancel) kbd {
+            display: none;
+        }
+    }
+}
+
+#gulf-radar {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+/* The label sits in the scope header. Extend its hit area down into the
+   unoccupied corner of the fan without moving any flight controls. */
+#gulf-range {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 78px;
+    min-height: 21px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #164944;
+    border: 1px solid #68dabc;
+    color: #eefff6;
+    font:
+        600 11px/1 ui-monospace,
+        monospace;
+    pointer-events: auto;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+#gulf-range::after {
+    content: '';
+    position: absolute;
+    inset: -4px -4px auto;
+    height: 44px;
+}
+#gulf-range kbd {
+    color: var(--mint);
+    background: none;
+    padding: 0;
+    border: 0;
+    font: inherit;
+}
+#gulf-range span {
+    font:
+        700 14px/1 system-ui,
+        sans-serif;
+}
+#gulf-range:focus-visible {
+    outline: 2px solid #ffd373;
+    outline-offset: 1px;
+}
+#gulf-range:hover,
+#gulf-range:active {
+    background: #23635d;
+}
+@media (pointer: coarse), (max-width: 900px) and (max-height: 500px) {
+    #gulf-range {
+        font-size: 10px;
+        min-width: 55px;
+        min-height: 17px;
+        top: 1px;
+        right: 2px;
+        gap: 2px;
+        padding: 0 2px;
+    }
+    #gulf-range kbd {
+        display: none;
+    }
+    #gulf-range::after {
+        inset: -1px -2px auto;
+    }
+}
+
+/* Passing contacts should stay behind the flight readouts and minimap. */
+body:has(#gulf-hud:not(.ended)) :is(#flight-data, #mini-map) {
+    z-index: 5;
+}
+
+/* Keep the floating instruments available if the 3D cockpit cannot load. */
+#gulf-hud.glass :is(#gulf-search, #gulf-track, #gulf-scope),
+body:has(#gulf-hud.glass) #flight-data {
+    display: none;
+}
+@media (pointer: coarse), (max-width: 900px) and (max-height: 500px) {
+    #gulf-hud.glass #gulf-caption {
+        top: calc(8px + var(--safe-top));
+        left: var(--left);
+        translate: none;
+        max-width: min(225px, 34vw);
+        text-align: left;
+    }
+}

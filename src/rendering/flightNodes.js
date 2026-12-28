@@ -1,3 +1,19 @@
+import {
+    FADE_START,
+    FADE_END,
+    RELIEF_START,
+    RELIEF_END
+} from './visibility.js';
+import {
+    windowXZ,
+    installViewPrecision,
+    fromEye,
+    localEye,
+    projectView,
+    texturePhase,
+    sunShadow
+} from './viewPrecision.js';
+import { oceanSurface, oceanHorizon } from './oceanNodes.js';
 import { groundPages } from '../scenery/groundPages.js';
 import { aircraftWarmup } from './aircraftWarmup.js';
 import { FACADE } from '../scenery/facadeFamily.js';
@@ -77,10 +93,7 @@ function effects(m) {
         const eye = live(u.observer),
             span = u.span.value;
         const relative = positionGeometry.xz.add(live(u.windOffset)).sub(eye);
-        const xz = N.fract(relative.div(span).add(0.5))
-            .sub(0.5)
-            .mul(span)
-            .add(eye);
+        const xz = N.fract(relative.div(span).add(0.5)).sub(0.5).mul(span);
         const center = vec3(xz.x, positionGeometry.y, xz.y);
         const view = modelViewMatrix.mul(vec4(center, 1));
         mat.vertexNode = cameraProjectionMatrix.mul(
@@ -126,7 +139,7 @@ function effects(m) {
         );
         // Anchor billows to the smoke history so they follow the trail
         // through a camera turn and stop when simulation time is paused.
-        const center = N.varying(positionGeometry);
+        const center = N.varying(positionGeometry).add(live(u.ribbonOrigin));
         const point = center
             .mul(0.19)
             .add(vec3(age.mul(5), edge.mul(2.4), age.mul(9)));
@@ -241,9 +254,7 @@ function effects(m) {
     } else if (u.power) {
         const stretch = live(u.stretch),
             pulse = live(u.pulse);
-        const origin = N.modelWorldMatrixInverse.mul(
-            vec4(cameraPosition, 1)
-        ).xyz;
+        const origin = localEye();
         const ray = positionLocal.sub(origin);
         // Local -X points aft. A rear view can project the brightest
         // point of the plume through the exit plane and onto the petals.
@@ -293,11 +304,7 @@ function effects(m) {
  * @param {any} range */
 function roadFade(range) {
     return oneMinus(
-        smoothstep(
-            range.mul(ROAD_BLEND_START),
-            range,
-            positionWorld.distance(cameraPosition)
-        )
+        smoothstep(range.mul(ROAD_BLEND_START), range, N.positionView.length())
     );
 }
 
@@ -307,22 +314,21 @@ function roadFade(range) {
 function coarseColor(map, fallback) {
     const p = groundPages(map);
     if (!p?.parent) return fallback;
-    const xy = positionWorld.xz;
     /** @param {typeof p.near} w */
     const get = (w) => {
         const rect = uniform(w.rect),
-            coord = xy.sub(rect.xy).div(rect.zw);
+            coord = windowXZ(w.rect).div(rect.zw);
         return texture(w.texture, vec2(coord.x, oneMinus(coord.y))).rgb;
     };
     const box = uniform(p.near.rect),
-        inner = xy.sub(box.xy);
+        inner = windowXZ(p.near.rect);
     const edge = N.min(inner, box.zw.sub(inner));
     const safe = smoothstep(80, 1150, N.min(edge.x, edge.y));
     // Keep the entire blend inside the smallest possible window overlap.
-    const byRange = oneMinus(
-        smoothstep(9000, 11000, positionWorld.xz.distance(cameraPosition.xz))
+    const byRange = oneMinus(smoothstep(9000, 11000, fromEye.xz.length()));
+    const projected = oneMinus(
+        smoothstep(70, 170, N.length(N.fwidth(fromEye.xz)))
     );
-    const projected = oneMinus(smoothstep(70, 170, N.length(N.fwidth(xy))));
     return mix(get(p.parent), get(p.near), safe.mul(byRange).mul(projected));
 }
 
@@ -348,13 +354,7 @@ function terrain(mat, data) {
     if (data.ridgeLight) {
         const ridge = N.varying(
             smoothstep(220, 1500, positionWorld.y)
-                .mul(
-                    smoothstep(
-                        6000,
-                        13500,
-                        positionWorld.distance(cameraPosition)
-                    )
-                )
+                .mul(smoothstep(6000, 13500, N.positionView.length()))
                 .mul(normalWorld.x.mul(0.45).add(1))
         );
         const tint = vec3(0.49, 0.39, 0.27)
@@ -379,15 +379,15 @@ function terrain(mat, data) {
             meters
         } = data.metric;
         const cameraMetric = uniform(view);
-        const dist = positionWorld.distance(cameraPosition);
+        const dist = N.positionView.length();
         const fogStrength = oneMinus(
             smoothstep(0.86, 1.76, dist.mul(cameraMetric.y))
         );
-        const span = N.length(N.fwidth(xz));
+        const span = N.length(N.fwidth(fromEye.xz));
         for (let l = 0; l < meters.length; l++) {
             const unit = meters[l],
                 s = unit * 256;
-            const grid = xz.div(s).sub(uniform(origins[l]));
+            const grid = windowXZ(origins[l], s).div(s);
             const f = N.fract(grid);
             const inside = N.min(grid, vec2(count).sub(grid));
             const boundary = smoothstep(0, 0.15, N.min(inside.x, inside.y));
@@ -433,7 +433,9 @@ function terrain(mat, data) {
             weight = float(0);
         for (let i = 0; i < 9; i++) {
             const tile = uniform(u.fineGroundTiles.value[i]),
-                local = xz.sub(tile.xy).div(N.max(1, tile.z));
+                local = windowXZ(u.fineGroundTiles.value[i]).div(
+                    N.max(1, tile.z)
+                );
             const inside = local.x
                 .greaterThanEqual(0)
                 .and(local.y.greaterThanEqual(0))
@@ -477,7 +479,7 @@ function terrain(mat, data) {
         const flight = live(v.closeGroundFlight),
             bounds = live(v.closeGroundBounds),
             grid = live(v.closeGroundGrid);
-        const local = xz.sub(grid.xy).div(grid.z),
+        const local = windowXZ(v.closeGroundGrid.value).div(grid.z),
             margin = N.min(xz.sub(bounds.xy), bounds.zw.sub(xz));
         const strength = flight.z
             .mul(live(v.closeGroundFade))
@@ -498,7 +500,7 @@ function terrain(mat, data) {
         );
     }
     // Band-limit both detail scales at grazing angles and in distant terrain.
-    const footprint = N.length(N.fwidth(xz));
+    const footprint = N.length(N.fwidth(fromEye.xz));
     if (data.rural) {
         const o = data.rural,
             p = xz.div(PAGE);
@@ -517,30 +519,23 @@ function terrain(mat, data) {
         // a missing border, including diagonals, until its neighbour arrives.
         const ready = texture(o.readiness, p.div(SLOTS)).level(0).r;
         const blend = smoothstep(0.75, 1, ready)
-            .mul(
-                oneMinus(
-                    smoothstep(
-                        2200,
-                        3420,
-                        cameraPosition.distance(positionWorld)
-                    )
-                )
-            )
+            .mul(oneMinus(smoothstep(2200, 3420, N.positionView.length())))
             .mul(oneMinus(smoothstep(7, 22, footprint)));
         color = color.mul(mix(base, detail.r, blend).mul(255 / 153));
         if (o.grain) {
-            const direction = vec2(0.83, 0.558);
             const map = detail.gb;
             const crop = map.x.mul(2).sub(1.004);
             const grass = smoothstep(0.3, 0.93, map.y),
                 field = smoothstep(0.3, 0.93, crop.abs());
-            const axis = vec2(
-                xz.dot(direction),
-                xz.dot(vec2(-0.558, 0.83))
-            ).div(108);
-            const a = texture(o.grain, axis),
-                b = texture(o.grain, axis.yx.mul(0.932)),
-                fine = texture(o.grain, xz.div(29));
+            const a = texture(
+                    o.grain,
+                    texturePhase(1 / 108, 0.83, 0.558, -0.558, 0.83)
+                ),
+                b = texture(
+                    o.grain,
+                    texturePhase(0.932 / 108, -0.558, 0.83, 0.83, 0.558)
+                ),
+                fine = texture(o.grain, texturePhase(1 / 29));
 
             const rows = mix(b, a, smoothstep(-0.26, 0.26, crop));
             /** @param {number} lo @param {number} hi */
@@ -598,15 +593,22 @@ function river(mat, water) {
     const t = live(water.waterTime),
         xz = positionWorld.xz;
     const curl = N.mx_noise_float(vec3(xz.mul(0.025), t.mul(0.09)));
-    const p = xz.add(vec2(curl.mul(6), curl.mul(4)));
+    const displacement = vec2(curl.mul(6), curl.mul(4));
 
     const wave = texture(
         water.waterRipples.value,
-        p.mul(0.018).add(t.mul(vec2(0.011, -0.014)))
+        texturePhase(0.018)
+            .add(displacement.mul(0.018))
+            .add(t.mul(vec2(0.011, -0.014)))
     )
         .rg.sub(0.5)
         .add(
-            texture(water.waterRipples.value, p.mul(0.065).sub(t.mul(0.021)))
+            texture(
+                water.waterRipples.value,
+                texturePhase(0.065)
+                    .add(displacement.mul(0.065))
+                    .sub(t.mul(0.021))
+            )
                 .rg.sub(0.5)
                 .mul(0.5)
         );
@@ -614,9 +616,7 @@ function river(mat, water) {
     const slope = wave.mul(mix(0.12, 0.21, flow));
     const normal = vec3(slope.x, 1, slope.y).normalize();
     const fresnel = oneMinus(
-        N.abs(
-            N.dot(normal, cameraPosition.sub(positionWorld).normalize())
-        ).saturate()
+        N.abs(N.dot(normal, fromEye.negate().normalize())).saturate()
     ).pow(3);
     mat.normalNode = N.cameraViewMatrix.mul(vec4(normal, 0)).xyz.normalize();
     mat.roughnessNode = float(0.16).add(wave.x.abs().mul(0.25));
@@ -633,10 +633,7 @@ function river(mat, water) {
     const reflection = water.reflection;
     if (!reflection?.sky) return;
     const sky = reflection.sky;
-    const reflected = N.reflect(
-        positionWorld.sub(cameraPosition).normalize(),
-        normal
-    );
+    const reflected = N.reflect(fromEye.normalize(), normal);
     const h = reflected.y.max(0);
     const light = mix(
         mix(live(sky.horizon), live(sky.middle), smoothstep(0, 0.32, h)),
@@ -646,14 +643,29 @@ function river(mat, water) {
     const shine = light
         .mul(fresnel.mul(0.24).add(0.08))
         .mul(mix(1, 0.65, flow));
-    // Project the water into the reflected camera. Sample a small, soft
-    // footprint so the reflection breaks up into moving streaks.
-    const clip = live(reflection.projection).mul(vec4(positionWorld, 1));
-    const st = clip.xy.div(clip.w.max(0.001)).mul(vec2(0.5, -0.5)).add(0.5);
     const fine = texture(
         water.waterRipples.value,
-        xz.mul(0.37).add(t.mul(0.1))
+        texturePhase(0.37).add(t.mul(0.1))
     ).rg.sub(0.5);
+    waterMirrors(mat, reflection, wave, fine, flow, fresnel, shine);
+}
+
+/** @param {any} mat @param {any} reflection @param {any} wave @param {any} fine
+ * @param {any} flow @param {any} fresnel @param {any} shine */
+function waterMirrors(
+    mat,
+    reflection,
+    wave,
+    fine,
+    flow,
+    fresnel,
+    shine,
+    ocean = false
+) {
+    // Project the water into the reflected camera. Sample a small, soft
+    // footprint so the reflection breaks up into moving streaks.
+    const clip = projectView(reflection.projection.value);
+    const st = clip.xy.div(clip.w.max(0.001)).mul(vec2(0.5, -0.5)).add(0.5);
     const uvw = st.add(
         fine
             .mul(0.35)
@@ -683,7 +695,7 @@ function river(mat, water) {
         .add(blurred.rgb.mul(weight).mul(0.83));
     const shore = reflection.shore;
     if (!shore) return;
-    const q = live(shore.projection).mul(vec4(positionWorld, 1));
+    const q = projectView(shore.projection.value);
     const coord = q.xy.div(q.w.max(0.0001)).mul(vec2(0.5, -0.5)).add(0.5);
     const ripple = wave
         .mul(vec2(0.004, 0.016))
@@ -702,7 +714,7 @@ function river(mat, water) {
     const plane = oneMinus(
         smoothstep(1.5, 6, positionWorld.y.sub(live(shore.level)).abs())
     );
-    const blend = float(0.32)
+    const blend = float(ocean ? 0.075 : 0.32)
         .add(fresnel.mul(0.52))
         .mul(oneMinus(coverage))
         .mul(border)
@@ -719,7 +731,7 @@ function river(mat, water) {
 /** @param {any} mat @param {any} data */
 function buildings(mat, data) {
     const window = attribute('buildingWindow', 'vec3'),
-        dist = cameraPosition.sub(positionWorld).length();
+        dist = N.positionView.length();
     const fac = N.fract(window.xy.div(vec2(3.45, 3.15)));
     const pane = smoothstep(0.22, 0.26, fac.x)
         .mul(oneMinus(smoothstep(0.71, 0.76, fac.x)))
@@ -1037,7 +1049,7 @@ export function releaseEvictedDraws(renderer) {
 // Each distinct mask graph makes Three rebuild the WebGPU shader. Share
 // coverage across panels and aircraft, but read the current rig's fade at draw time.
 /** @param {any} amount */
-function aircraftMasks(amount) {
+function detailMasks(amount) {
     const grain = N.fract(
         N.screenCoordinate.xy
             .dot(vec2(0.06711056, 0.00583715))
@@ -1052,16 +1064,19 @@ function aircraftMasks(amount) {
 
 /** @param {any} renderer */
 export function installFlightNodes(renderer) {
+    installViewPrecision(renderer);
+    const raisedReceivers = new WeakSet();
     releaseEvictedDraws(renderer);
     const aircraft = aircraftWarmup(renderer);
     /** @type {import('three').Camera | undefined} */
     let mainCamera;
-    const flyingMasks = aircraftMasks(
+    const flyingMasks = detailMasks(
         N.materialReference('userData.aircraftFade.change.value', 'float')
     );
-    const parkedMasks = aircraftMasks(
+    const parkedMasks = detailMasks(
         N.varying(attribute('aircraftDetail', 'float'))
     );
+    const shipMasks = detailMasks(N.varying(attribute('shipDetail', 'float')));
     // Surface overlays share a shader in both the main and shoreline passes.
     // The streamer still controls each material's range and arrival opacity.
     const roadOpacity = N.materialOpacity.mul(
@@ -1076,11 +1091,14 @@ export function installFlightNodes(renderer) {
     );
     const skyline = skylineLighting();
     const contacts = buildingContacts();
-    const origin = uniform(contacts.origin);
+    const contactOffset = windowXZ(contacts.origin);
     const offset = uniform(new GPU.Vector3()),
         eye = uniform(new GPU.Vector3());
     const ramp = uniform(0.57);
-    const cache = new WeakMap();
+    const materials = new WeakMap();
+    // Reflected terrain cannot sample its own render target. Cache that
+    // pass separately while keeping the same rolling geometry and albedo.
+    const reflectedTerrain = new WeakMap();
     const prepared = new WeakSet();
     // Adjacent street cells share the same pack-wide vertex attributes.
     // Avoid widening and uploading the entire pack once per visible cell.
@@ -1169,8 +1187,10 @@ export function installFlightNodes(renderer) {
         if (
             !source.isNodeMaterial &&
             (source.isShaderMaterial ||
+                data.oceanSky ||
                 data.paintedMarking ||
                 data.aircraftFade ||
+                data.shipDetail ||
                 data.roadBlend ||
                 data.edgeCells ||
                 data.water ||
@@ -1187,6 +1207,8 @@ export function installFlightNodes(renderer) {
                 data.foliage ||
                 data.rural)
         ) {
+            const mirror = data.ocean && camera.userData.shorePass;
+            const cache = mirror ? reflectedTerrain : materials;
             let entry = cache.get(source);
             if (
                 !entry ||
@@ -1199,11 +1221,22 @@ export function installFlightNodes(renderer) {
                 // Three copies enumerable properties, including the original's
                 // dispose listeners. A replaced node must not dispose itself.
                 if (!source.isShaderMaterial) delete m._listeners;
+                if (data.shipDetail) {
+                    const coverage = data.shipDetail.inverse
+                        ? shipMasks.far
+                        : shipMasks.near;
+                    // The mirror views the ship from below the waterline.
+                    m.maskNode = coverage.and(
+                        positionGeometry.y.greaterThan(-0.15)
+                    );
+                }
                 if (data.aircraftFade) {
                     const { far, change } = data.aircraftFade;
                     const masks = change ? flyingMasks : parkedMasks;
                     m.maskNode = far ? masks.far : masks.near;
                 }
+                if (data.oceanSky)
+                    oceanHorizon(m, N.materialColor.rgb, data.oceanSky);
                 if (data.paintedMarking) m.colorNode = paintedMarking;
                 if (data.cloudAge) machVapor(m, data);
                 if (data.patrouilleBadge || data.rafaleBelly) livery(m, data);
@@ -1212,7 +1245,7 @@ export function installFlightNodes(renderer) {
                 if (data.edgeCells) farCity(m, data, skyline);
                 if (data.water) river(m, data.water);
                 if (data.foliage) {
-                    const dist = positionWorld.distance(cameraPosition);
+                    const dist = N.positionView.length();
                     const canopy = N.mx_noise_float(positionWorld.mul(1.1)).mul(
                         0.39
                     );
@@ -1229,8 +1262,40 @@ export function installFlightNodes(renderer) {
                 }
                 if (data.metric || data.fine || data.ground || data.rural) {
                     terrain(m, data);
-                    const coord = positionWorld.xz
-                        .sub(origin)
+                    if (data.relief) {
+                        const { map, span, eye } = data.relief;
+                        const at = uv();
+                        const range = vec2(at.x, oneMinus(at.y))
+                            .mul(uniform(span))
+                            .sub(uniform(eye))
+                            .length();
+                        const blend = smoothstep(
+                            RELIEF_START,
+                            RELIEF_END,
+                            range
+                        );
+                        m.positionNode = vec3(
+                            positionLocal.x,
+                            mix(
+                                positionLocal.y,
+                                attribute('reliefHeight', 'float'),
+                                blend
+                            ),
+                            positionLocal.z
+                        );
+                        m.colorNode = mix(
+                            m.colorNode,
+                            texture(map, at).rgb,
+                            smoothstep(
+                                RELIEF_START,
+                                RELIEF_END,
+                                fromEye.xz.length()
+                            )
+                        );
+                    }
+                    if (data.ocean && !mirror)
+                        oceanSurface(m, data.ocean, waterMirrors);
+                    const coord = contactOffset
                         .div(contacts.map.image.width)
                         .add(0.5);
                     const contact = texture(contacts.map, coord).r;
@@ -1243,9 +1308,7 @@ export function installFlightNodes(renderer) {
                     (data.buildingClock && !data.blockRange)
                 ) {
                     // Bias only upward-facing receivers. Silhouettes and geometry stay fixed.
-                    m.receivedShadowPositionNode = positionWorld.add(
-                        offset.mul(smoothstep(0.72, 0.96, normalWorld.y.abs()))
-                    );
+                    raisedReceivers.add(m);
                 }
                 if (
                     data.townNightIntensity &&
@@ -1275,7 +1338,7 @@ export function installFlightNodes(renderer) {
                     m.opacityNode = attribute('trafficFade', 'float');
                 if (data.treeRange) {
                     const r = live(data.treeRange);
-                    const d = positionWorld.sub(cameraPosition).length();
+                    const d = N.positionView.length();
                     m.maskNode = oneMinus(
                         smoothstep(r.mul(0.82), r, d)
                     ).greaterThan(
@@ -1342,10 +1405,21 @@ export function installFlightNodes(renderer) {
     return {
         contacts,
         aircraft,
+        /** @param {any} scene */
+        installFog(scene) {
+            const distance = N.positionView.length();
+            const density = N.reference('density', 'float', scene.fog);
+            const haze = oneMinus(N.exp(distance.mul(density).pow(2).negate()));
+            scene.fogNode = N.fog(
+                N.reference('color', 'color', scene.fog),
+                mix(haze, 1, smoothstep(FADE_START, FADE_END, distance))
+            );
+        },
         /** @param {any} light @param {import('three').Camera} camera */
         attach(light, camera) {
             mainCamera = camera;
             eye.value = camera.position;
+            light.shadow.shadowNode = sunShadow(light, raisedReceivers, offset);
             light.shadow.filterNode = (/** @type {any} */ input) => {
                 // Fade the last PCF samples inside the light frustum on all six faces.
                 const d = input.shadowCoord.sub(0.5).abs().mul(2);
@@ -1397,9 +1471,7 @@ export function installFlightNodes(renderer) {
 }
 
 function contactFade() {
-    return oneMinus(
-        smoothstep(165, 325, positionWorld.distance(cameraPosition))
-    );
+    return oneMinus(smoothstep(165, 325, N.positionView.length()));
 }
 
 /** @param {any} xz @param {any} data */

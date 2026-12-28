@@ -1,3 +1,4 @@
+import { CLEAR_FACTOR } from './visibility.js';
 import {
     Color,
     MathUtils,
@@ -186,9 +187,13 @@ export function createWeatherLighting({
             .lerp(b.zenith, f)
             .lerp(horizon, 0.12 * murk)
             .lerp(skyFill.multiplyScalar(0.67), grey * 0.84);
-        fog.density =
-            lerp(a.density, b.density, f) *
-            (1 + murk * 2.7 + 0.6 * grey + rain * 2.95);
+        // Preserve the local page window and full-strength weather presets.
+        // Only thin the clear-air contribution as the aircraft leaves the layer.
+        const base = lerp(a.density, b.density, f);
+        const weatherDensity = base * (murk * 2.7 + 0.6 * grey + rain * 2.95);
+        data.groundDensity = base + weatherDensity;
+        const layer = smoothstep(Math.max(murk, grey, rain), 0, 0.6);
+        fog.density = lerp(base * CLEAR_FACTOR, base, layer) + weatherDensity;
 
         // followSun applies these vectors to the snapped shadow anchor and
         // sky sprite, independently of the aircraft's world position.

@@ -6,9 +6,10 @@ function setup(gpu, prepare, type = 'robin') {
     const geometry = new T.BoxGeometry(),
         material = new T.MeshLambertMaterial();
     const rows = new T.InstancedMesh(geometry, material, 3);
-    const spots = [-120, -30, -600].map((z, i) => {
-        rows.setMatrixAt(i, new T.Matrix4().makeTranslation(0, 0, z));
-        return { x: 0, z };
+    const stands = [-120, -30, -600].map((z, i) => {
+        const matrix = new T.Matrix4().makeTranslation(0, 0, z);
+        rows.setMatrixAt(i, matrix);
+        return { center: new T.Vector3(0, 0, z), matrix };
     });
     const group = new T.Group().add(rows);
     const model = new T.Group().add(
@@ -17,7 +18,7 @@ function setup(gpu, prepare, type = 'robin') {
     const release = vi.fn(),
         acquire = vi.fn(async () => ({ model, release }));
     const layer = streamParking(
-        { type, group, geometry, material, spots },
+        { type, group, geometry, material, stands },
         { acquire },
         gpu,
         prepare
@@ -123,3 +124,93 @@ it.each(['mirage', 'f5'])(
         expect(release).toHaveBeenCalledOnce();
     }
 );
+
+it('keeps canonical world bounds with local GPU poses through pooling and eviction', async () => {
+    const { createParkedAircraft } =
+        await import('../scenery/parkedAircraft.js');
+    const x = 500000.123456,
+        z = -500000.256789;
+    const ring = (r) =>
+        [
+            [0, 0],
+            [180, 0],
+            [180, 100],
+            [0, 100],
+            [0, 0]
+        ].map(([u, v]) => [x + u * r, z + v * r]);
+    const height = () => 1000.135;
+    const world = {
+        data: {
+            features: [
+                { kind: 'airfield', points: ring(2), holes: [] },
+                {
+                    kind: 'taxiway',
+                    aeroway: 'apron',
+                    points: ring(1),
+                    holes: [],
+                    id: 'A'
+                }
+            ]
+        },
+        spawn: { x: x + 500, z: z + 500 },
+        height,
+        elevationStream: { height }
+    };
+    const fleet = createParkedAircraft(world);
+    const [batch] = fleet.batches;
+    const { stands, group } = batch;
+    expect(stands.length).toBeGreaterThan(0);
+    const farEye = new T.Vector3(0, 0, 0),
+        eye = new T.Vector3(x + 25, 1002, z + 150);
+    fleet.update(farEye, 'high');
+    expect(group.children.every((m) => !m.visible)).toBe(true);
+    fleet.update(eye, 'low');
+    expect(group.children.every((m) => m.visible)).toBe(true);
+    const point = new T.Vector3(),
+        pose = new T.Matrix4();
+    function check() {
+        group.updateMatrixWorld(true);
+        let i = 0;
+        for (const mesh of group.children.filter((m) => m.visible)) {
+            for (let j = 0; j < mesh.count; j++) {
+                mesh.getMatrixAt(j, pose);
+                point.setFromMatrixPosition(pose);
+                expect(point.length()).toBeLessThan(250);
+                point.applyMatrix4(mesh.matrixWorld);
+                const center = stands[i++].center;
+                expect(fleet.spots).toContainEqual(
+                    expect.objectContaining({ x: center.x, z: center.z })
+                );
+                expect(point.distanceTo(center)).toBeLessThan(0.00002);
+            }
+        }
+        expect(i).toBe(stands.length);
+    }
+    check();
+    const model = new T.Group().add(new T.Mesh(new T.BoxGeometry()));
+    const acquire = vi.fn(async () => ({ model, release() {} }));
+    const layer = streamParking(batch, { acquire }, true);
+    const camera = new T.PerspectiveCamera(70, 1.4, 0.1, 10000);
+    camera.position.copy(eye);
+    camera.updateMatrixWorld();
+    const frustum = new T.Frustum().setFromProjectionMatrix(
+        new T.Matrix4().multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse
+        )
+    );
+    for (const t of [0, 6]) {
+        layer.update(camera, frustum, 1500, t);
+        check();
+        await layer.settle();
+        layer.update(camera, frustum, 1500, t + 0.2);
+        check();
+        camera.position.copy(farEye);
+        layer.update(camera, frustum, 1500, t + 1);
+        layer.update(camera, frustum, 1500, t + 5);
+        expect(group.children.every((m) => !m.visible)).toBe(true);
+        camera.position.copy(eye);
+    }
+    expect(acquire).toHaveBeenCalledTimes(2);
+    layer.dispose();
+});

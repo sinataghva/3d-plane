@@ -37,6 +37,7 @@ import {
  * @property {{x:number,y:number,z:number,w:number}} [attitude]
  * @property {ReturnType<typeof import('./rafale.js').createRafaleControls>} [rafale]
  * @property {{remaining:number,reloadSeconds:number,active:number,prediction:{x:number,y:number,z:number,kind:string}|null}} [bombs]
+ * @property {boolean} [taxiSteering]
  * @property {boolean} [elevatorManeuver]
  * @property {number} [airbrakeExtension]
  * @property {number} [gearExtension]

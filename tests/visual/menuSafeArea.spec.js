@@ -168,7 +168,7 @@ test('map reuses HUD margins when modal insets resolve to zero', async ({
         expect(box.x + box.width).toBeLessThanOrEqual(803);
     }
     await page.locator('#map-zoom-in').tap();
-    await expect(page.locator('#map-zoom-level')).toContainText('120%');
+    await expect(page.locator('#map-zoom-level')).toHaveText('1.2×');
     await page.screenshot({ path: info.outputPath('map-matches-hud.png') });
     await page.locator('#close-world-map').tap();
     await expect(page.locator('#world-map')).not.toBeVisible();

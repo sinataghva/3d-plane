@@ -13,6 +13,8 @@ export function createTehranHorizon(world) {
     const mx = 111320 * Math.cos((lat * Math.PI) / 180);
     const xs = longitudes.map((v) => (v - lon) * mx);
     const zs = latitudes.map((v) => (lat - v) * 111320);
+    const ox = (xs[0] + xs[cols - 1]) / 2,
+        oz = (zs[0] + zs[rows - 1]) / 2;
     const geometry = new THREE.BufferGeometry();
     const pos = new THREE.BufferAttribute(new Float32Array(rows * cols * 3), 3);
     geometry.setAttribute('position', pos);
@@ -39,7 +41,7 @@ export function createTehranHorizon(world) {
         const fade = smoothstep(beyond, 3100, 8700) * smoothstep(edge, 0, 8000);
         const height = offset + step * values[i] - world.baseElevation;
         strength[i] = fade * smoothstep(height * fade, 360, 2500);
-        pos.setXYZ(i, x, Math.max(0, height) * fade, z);
+        pos.setXYZ(i, x - ox, Math.max(0, height) * fade, z - oz);
     }
     // Visit the nearest rows first and work out from the city in each
     // direction. The nearer slopes write depth before the ones behind
@@ -102,6 +104,7 @@ export function createTehranHorizon(world) {
         depthFunc: THREE.LessDepth
     });
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(ox, 0, oz);
     mesh.name = 'Alborz with snow-capped Damavand';
     return mesh;
 }

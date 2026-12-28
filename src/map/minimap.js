@@ -124,7 +124,8 @@ export function createMiniMap() {
     }
 
     const radarContext = context;
-    const centerX = canvas.width / 2;
+    const size = canvas.width;
+    const centerX = size / 2;
     const centerY = canvas.height / 2;
 
     const gradient = radarContext.createRadialGradient(
@@ -260,10 +261,26 @@ export function createMiniMap() {
          */
         update({ planeState, contacts = [], primary = planeState }) {
             const world = getGeography();
+            const stream = world?.data.buildingStream ?? world?.data.city;
+            const ratio = stream?.minimap
+                ? Math.min(window.devicePixelRatio || 1, 2)
+                : 1;
+            const pixels = Math.round(size * ratio);
+            if (canvas.width !== pixels) {
+                canvas.width = canvas.height = pixels;
+                radarContext.setTransform(
+                    pixels / size,
+                    0,
+                    0,
+                    pixels / size,
+                    0,
+                    0
+                );
+            }
             if (world) {
                 drawRadar(
                     radarContext,
-                    canvas.width,
+                    size,
                     planeState,
                     world,
                     contacts,

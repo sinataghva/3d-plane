@@ -1,3 +1,4 @@
+import { localBatch } from './localBatch.js';
 import { azadiLayout } from './azadiLayout.js';
 import { subtractConvex } from './scenerySurfaces.js';
 import * as THREE from 'three';
@@ -216,9 +217,10 @@ export function createAzadiSquare(world) {
     for (const [kind, positions] of Object.entries(buffers)) {
         if (!positions.length) continue;
         const geometry = new THREE.BufferGeometry();
+        const local = localBatch(positions, ring[0][0], ring[0][1]);
         geometry.setAttribute(
             'position',
-            new THREE.Float32BufferAttribute(positions, 3)
+            new THREE.BufferAttribute(local.position, 3)
         );
         geometry.computeVertexNormals();
         const material = new THREE.MeshLambertMaterial({
@@ -229,6 +231,7 @@ export function createAzadiSquare(world) {
             polygonOffsetUnits: kind === 'lawn' ? -1 : -2
         });
         const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(local.x, 0, local.z);
         mesh.name = `Azadi ${kind}`;
         mesh.receiveShadow = true;
         group.add(mesh);
@@ -268,12 +271,13 @@ export function createAzadiSquare(world) {
             new THREE.MeshLambertMaterial({ color: 0x526d42 }),
             spots.length
         );
+        shrubs.position.set(center[0], 0, center[1]);
         shrubs.name = 'Azadi perimeter shrubs';
         const matrix = new THREE.Matrix4();
         spots.forEach(([x, z], i) => {
             matrix
                 .makeScale(1.25, 0.7, 1.25)
-                .setPosition(x, height(x, z) + 0.65, z);
+                .setPosition(x - center[0], height(x, z) + 0.65, z - center[1]);
             shrubs.setMatrixAt(i, matrix);
         });
         shrubs.castShadow = shrubs.receiveShadow = true;

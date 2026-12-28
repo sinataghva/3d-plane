@@ -32,6 +32,7 @@ function terrainCuts(world, data, terrain) {
         index = /** @type {THREE.BufferAttribute} */ (geometry.index);
     if (!index) throw new Error('Terrain must be indexed');
     const positions = geometry.getAttribute('position');
+    const { x: ox, z: oz } = terrain.position;
     /** @type {Map<number,{signature:string,mesh:THREE.Mesh,cut:NonNullable<ReturnType<typeof cutGridCell>>}>} */
     const patches = new Map();
     const segments = world.terrainSegments ?? 256;
@@ -101,7 +102,10 @@ function terrainCuts(world, data, terrain) {
                 let pieces = [
                     Array.from({ length: 3 }, (_, j) => {
                         const id = cut.ids[t * 3 + j];
-                        return [positions.getX(id), positions.getZ(id)];
+                        return [
+                            positions.getX(id) + ox,
+                            positions.getZ(id) + oz
+                        ];
                     })
                 ];
                 for (const mask of value.masks)
@@ -113,7 +117,7 @@ function terrainCuts(world, data, terrain) {
                             polygon[j],
                             polygon[j + 1]
                         ]) {
-                            vertices.push(x, data.height(x, z), z);
+                            vertices.push(x - ox, data.height(x, z), z - oz);
                             uvs.push(
                                 (x - world.minX) / world.width,
                                 1 - (z - world.minZ) / world.depth

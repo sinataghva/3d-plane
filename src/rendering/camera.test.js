@@ -41,6 +41,21 @@ it('keeps chase and orbit distance stable during straight flight', () => {
                 .sub(airplane.position)
                 .distanceTo(initialOffset)
         ).toBeLessThan(0.00001);
+        if (mode === 'orbit') {
+            // A zoomed orbit must survive both a long simulation step and
+            // a position change between paused renders.
+            const zoomed = initialOffset.clone().multiplyScalar(1.5);
+            camera.position.copy(airplane.position).add(zoomed);
+            for (const delta of [0.8, 0]) {
+                airplane.position.x += 400;
+                updateCamera({ camera, airplane, cameraMode, controls, delta });
+                expect(
+                    camera.position.distanceTo(
+                        airplane.position.clone().add(zoomed)
+                    )
+                ).toBeLessThan(0.00001);
+            }
+        }
     }
 });
 
@@ -83,6 +98,10 @@ it('jet chase stays upright while banked and lags a heading change', () => {
     });
     expect(camera.position.x).toBeLessThan(-20);
     expect(camera.position.z).toBeGreaterThan(0);
+    camera.updateMatrixWorld();
+    const projected = airplane.position.clone().project(camera);
+    expect((1 - projected.y) / 2).toBeCloseTo(0.65, 8);
+    expect(Math.abs(projected.x)).toBeGreaterThan(0); // Keep look-ahead yaw.
     for (let i = 0; i < 180; i++)
         updateCamera({
             camera,
@@ -126,6 +145,9 @@ it.each([
             updateCamera({ camera, airplane, controls, cameraMode });
             camera.updateMatrixWorld();
             expect(camera.fov).toBe(fov);
+            expect(
+                (1 - airplane.position.clone().project(camera).y) / 2
+            ).toBeCloseTo(0.65, 8);
             const wing = new THREE.Vector3(...tip);
             widths.push(Math.abs(wing.project(camera).x * 1920));
             mode = 'cockpit';
@@ -139,3 +161,27 @@ it.each([
         expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(0.1);
     }
 );
+
+it('holds the chase height during formation changes and climbs far from origin', () => {
+    const camera = new THREE.PerspectiveCamera(60, 9 / 16);
+    const airplane = new THREE.Object3D();
+    const cameraMode = {
+        getMode: () => 'chase',
+        isOrbitMode: () => false,
+        setMode() {}
+    };
+    const controls =
+        /** @type {import('three/addons/controls/OrbitControls.js').OrbitControls} */ ({});
+    airplane.position.set(312000, 2400, -235000);
+    for (const pitch of [0, 0.4, Math.PI / 2, -0.5]) {
+        airplane.rotation.set(0.8, 1.1 + pitch, pitch, 'YZX');
+        airplane.position.x += 3;
+        airplane.userData.chaseDistance = 100 + 50 * Math.abs(pitch);
+        airplane.userData.chaseHeight = 8;
+        airplane.userData.chaseReference = [-52, 0];
+        updateCamera({ camera, airplane, controls, cameraMode, delta: 1 / 60 });
+        camera.updateMatrixWorld();
+        const projected = airplane.position.clone().project(camera);
+        expect((1 - projected.y) / 2).toBeCloseTo(0.65, 8);
+    }
+});

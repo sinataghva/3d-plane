@@ -217,7 +217,15 @@ export function vectorPageSource(world, api, tint, coast) {
         return page.toBuffer('image/webp', 97);
     };
 }
-export function bakeGroundPages(root, world, sheet, api, tint, coast) {
+export function bakeGroundPages(
+    root,
+    world,
+    sheet,
+    api,
+    tint,
+    coast,
+    renderPage
+) {
     const {
         minX,
         minZ,
@@ -236,10 +244,11 @@ export function bakeGroundPages(root, world, sheet, api, tint, coast) {
         images.push(bytes);
     }
     const render =
-        Math.max(grid.width, grid.height) > 4096
+        renderPage ??
+        (Math.max(grid.width, grid.height) > 4096
             ? vectorPageSource(world, api, tint, coast)
-            : undefined;
-    for (const level of grid.whole ? [0] : [1, 0]) {
+            : undefined);
+    for (const level of grid.whole ? [0] : renderPage ? [0, 1] : [1, 0]) {
         const g = groundGrid(bounds, level),
             start = g.target(bounds.spawn);
         let source;

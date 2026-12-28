@@ -1,3 +1,5 @@
+import { VIEW_FAR } from './visibility.js';
+import { installWebGLPrecision } from './webglPrecision.js';
 import {
     createAtmosphere,
     shadowRadius,
@@ -82,13 +84,14 @@ export async function createScene({
         75,
         window.innerWidth / window.innerHeight,
         0.1,
-        18000
+        VIEW_FAR
     );
     camera.position.set(10, 5, -120);
 
     const { renderer, gpu, legacy, shadows } = await flightBackend(() => {
         scene.userData.beforeRestart?.();
     });
+    shadows?.installFog(scene);
     const originalLight =
         legacy ||
         new URLSearchParams(location.search).get('lighting') === 'original';
@@ -131,7 +134,7 @@ export async function createScene({
     const hemisphereLight = new THREE.HemisphereLight(0xcfe8ff, 0x496238, 1.15);
     scene.add(hemisphereLight);
 
-    let directionalLight = new THREE.DirectionalLight(0xfff2c7, 1.75);
+    const directionalLight = new THREE.DirectionalLight(0xfff2c7, 1.75);
     directionalLight.position.set(70, 110, -80);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.width = 2048;
@@ -147,8 +150,14 @@ export async function createScene({
     directionalLight.shadow.camera.bottom = -140;
     scene.add(directionalLight, directionalLight.target);
     shadows?.attach(directionalLight, camera);
+    if (!gpu) installWebGLPrecision(renderer, directionalLight);
     const sunOffset = new THREE.Vector3(70, 110, -80);
     const sunDirection = new THREE.Vector3();
+    scene.userData.solar = {
+        direction: sunDirection,
+        sprite: sunSprite,
+        sky: atmosphere.uniforms
+    };
     scene.userData.followSun = (
         /** @type {THREE.Vector3} */ position,
         /** @type {THREE.Vector3} */ cameraPosition = camera.position
@@ -193,7 +202,6 @@ export async function createScene({
         sunOffset,
         sunDirection,
         sunSprite,
-        // Changing WebGPU shadow resolution can replace the light.
         sun: () => directionalLight
     });
     scene.userData.setTimeOfDay = lighting.setTimeOfDay;
@@ -306,15 +314,10 @@ export async function createScene({
             });
         }
         if (directionalLight.shadow.mapSize.width !== settings.shadowSize) {
-            // WebGPU bind groups keep references to their light's depth
-            // texture. Give a new shadow size a fresh light and render target.
-            if (gpu && directionalLight.shadow.map) {
-                const previous = directionalLight;
-                directionalLight = previous.clone();
-                scene.remove(previous, previous.target);
-                scene.add(directionalLight, directionalLight.target);
-                previous.dispose();
-            } else if (!gpu) {
+            // ShadowNode resizes its own target before drawing on WebGPU.
+            // Retain the light and depth texture identities so the receivers
+            // keep their compiled graphs. WebGL needs a new render target.
+            if (!gpu) {
                 directionalLight.shadow.map?.dispose();
                 directionalLight.shadow.map = null;
             }

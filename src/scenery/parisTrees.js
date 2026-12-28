@@ -57,7 +57,7 @@ export function parisTrees(world, cells, stream) {
                 '#include <begin_vertex>',
                 `
             #include <begin_vertex>
-            float d = distance(cameraPosition,instanceMatrix[3].xyz);
+            float d = length((modelViewMatrix * instanceMatrix[3]).xyz);
             transformed *= 1.0-smoothstep(treeRadius*.7,treeRadius,d);
         `
             );
@@ -113,7 +113,11 @@ export function parisTrees(world, cells, stream) {
                     continue;
                 keep.add(key);
                 if (active.has(key)) continue;
-                const mesh = pool.acquire(cell.length);
+                const mesh = pool.acquire(
+                    cell.length,
+                    i * 400 + 200,
+                    j * 400 + 200
+                );
                 let n = 0;
                 for (const raw of cell) {
                     const code = raw & CODE_MASK;
@@ -138,7 +142,13 @@ export function parisTrees(world, cells, stream) {
                                 : raw & WOOD && seed % 4 === 0
                                   ? 0.51
                                   : 0.77 + (seed % 31) * 0.01);
-                    matrix.makeScale(w, h, w).setPosition(u, y - 0.22, v);
+                    matrix
+                        .makeScale(w, h, w)
+                        .setPosition(
+                            u - mesh.position.x,
+                            y - 0.22,
+                            v - mesh.position.z
+                        );
                     mesh.setMatrixAt(n, matrix);
                     mesh.setColorAt(
                         n++,

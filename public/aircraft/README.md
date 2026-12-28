@@ -28,3 +28,21 @@ Append `-- mirage` or a space-separated list of asset names without extensions t
 The source sections use metres with +X forward, +Y up and +Z starboard. Each exported mesh stores its aircraft ID in `airframe` and its animation target in `joint`. Keep both custom properties on export. The simulator binds the meshes by joint name, including a quarter turn for the Atlas. Check control deflection, propeller movement, view switching and formation markings after changing pivots.
 
 See the [Paris aircraft and display references](../../data/paris/README.md#aircraft-and-air-show) and the [main project](../../README.md).
+
+## Al Dhafra
+
+The six EC 1/7 Provence Rafales use two original interpretations of
+escadrille markings, three aircraft in each. The references for A and B
+are [SPA 15 Casque de Bayard](https://www.traditions-air.fr/unit/photo/015.htm)
+and [III/7(6) Tête de Furie](https://www.traditions-air.fr/unit/photo/003-7-6.htm),
+respectively. Provence Six flies B. The Paris display Rafale keeps its own
+model and paint.
+
+The local Blender exports under `provence/` serve the following roles.
+
+| Directory | In flight |
+| --- | --- |
+| `rafale/` | `b-full.glb` and `b-compact.glb` share the player’s station layout. |
+| `parking/` | The five teammates use `near.glb` and `far.glb` from the taxi queue through airborne patrol. |
+| `mica/` | The generic arcade missile uses two levels of detail. Keep `stations.json` aligned with the wing stores when changing the rig. |
+| `shahed/` | `full.glb` and `compact.glb` supply the drone models. |

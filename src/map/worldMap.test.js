@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { mapProjection } from './worldMap.js';
+import { formatMapZoom, mapProjection } from './worldMap.js';
 
 it('fits the whole world and keeps north up in desktop and mobile viewports', () => {
     for (const [width, height] of [
@@ -14,4 +14,15 @@ it('fits the whole world and keeps north up in desktop and mobile viewports', ()
         expect(map.point(2100, 2600).y).toBeLessThanOrEqual(height - 29.99);
         expect(map.point(0, -100).y).toBeLessThan(map.point(0, 100).y);
     }
+});
+
+it('formats zoom as a compact multiplier for buttons, wheel and pinch', () => {
+    expect([1, 1.2, 1.64872127, 16, 131.7, 132].map(formatMapZoom)).toEqual([
+        '1×',
+        '1.2×',
+        '1.65×',
+        '16×',
+        '131.7×',
+        '132×'
+    ]);
 });

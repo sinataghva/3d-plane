@@ -29,7 +29,11 @@ export function cutGridCell(geometry, cell) {
 // Partition the grid once. Only the index prefix changes in flight. Extra
 // vertices from polygon cuts stay in every draw, with their original winding.
 /** @param {THREE.BufferGeometry} geometry @param {number} segments */
-export function terrainVisibility(geometry, segments) {
+export function terrainVisibility(
+    geometry,
+    segments,
+    origin = new THREE.Vector3()
+) {
     const index = geometry.getIndex();
     if (!index) return () => {};
     const position = geometry.getAttribute('position'),
@@ -78,7 +82,7 @@ export function terrainVisibility(geometry, segments) {
             } else sorted[extra++] = i;
         }
     }
-    for (const p of patches) p.box.expandByScalar(0.03);
+    for (const p of patches) p.box.translate(origin).expandByScalar(0.03);
     // Keep version-driven uploads. Three's WebGPU backend re-uploads the
     // entire dynamic index even when the visible patch set hasn't changed.
     let dirty = true;

@@ -1,3 +1,4 @@
+import { localBatch } from './localBatch.js';
 import { elevatedMetro, railDeck } from './parisRailBridges.js';
 import { createBridgeLandmark } from './parisBridgeLandmarks.js';
 import * as THREE from 'three';
@@ -230,9 +231,10 @@ export function createSeineBridges(spans, upper, water) {
     }
     for (const { positions, colors } of regions.values()) {
         const geometry = new THREE.BufferGeometry();
+        const local = localBatch(positions);
         geometry.setAttribute(
             'position',
-            new THREE.Float32BufferAttribute(positions, 3)
+            new THREE.BufferAttribute(local.position, 3)
         );
         geometry.setAttribute(
             'color',
@@ -240,6 +242,7 @@ export function createSeineBridges(spans, upper, water) {
         );
         geometry.computeVertexNormals();
         const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(local.x, 0, local.z);
         mesh.castShadow = mesh.receiveShadow = true;
         group.add(mesh);
     }

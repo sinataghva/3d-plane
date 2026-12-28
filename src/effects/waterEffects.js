@@ -75,32 +75,58 @@ export function createWaterEffects() {
         /** @param {THREE.MeshStandardMaterial} material */
         attach(material) {
             material.userData.water = uniforms;
+            // Both ripple patterns repeat after 500 texture periods (8 km).
+            // Preserve a small interpolant even far from the chart origin.
+            const eyePhase = new THREE.Vector2();
+            const previous = material.onBeforeRender;
+            material.onBeforeRender = function (
+                renderer,
+                scene,
+                camera,
+                geometry,
+                object,
+                group
+            ) {
+                previous.call(
+                    this,
+                    renderer,
+                    scene,
+                    camera,
+                    geometry,
+                    object,
+                    group
+                );
+                const m = camera.matrixWorld.elements;
+                eyePhase.set(m[12] % 8000, m[14] % 8000);
+            };
             material.roughness = 0.34;
             material.onBeforeCompile = (shader) => {
                 Object.assign(shader.uniforms, uniforms);
+                shader.uniforms.waterEyePhase = { value: eyePhase };
                 shader.vertexShader =
                     `attribute float waterCharacter;
-                    varying vec3 vWaterWorld;
+                    varying vec2 vWaterXZ;
                     varying float vWaterCharacter;\n` + shader.vertexShader;
                 shader.vertexShader = shader.vertexShader.replace(
-                    '#include <begin_vertex>',
-                    `#include <begin_vertex>
-                     vWaterWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+                    '#include <project_vertex>',
+                    `#include <project_vertex>
+                     vWaterXZ = (mvPosition.xyz * mat3(viewMatrix)).xz;
                      vWaterCharacter = waterCharacter;`
                 );
                 shader.fragmentShader =
-                    `uniform float waterTime;
+                    `uniform vec2 waterEyePhase;
+                    uniform float waterTime;
                     uniform float waterHigh;
                     uniform float waterEnabled;
                     uniform sampler2D waterRipples;
-                    varying vec3 vWaterWorld;
+                    varying vec2 vWaterXZ;
                     varying float vWaterCharacter;\n` + shader.fragmentShader;
                 shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <normal_fragment_maps>',
                     `#include <normal_fragment_maps>
                     float waterDistance = length(vViewPosition);
                     float waterFade = (1.0 - smoothstep(80.0, mix(350.0, 700.0, waterHigh), waterDistance)) * waterEnabled;
-                    vec2 waterUV = vWaterWorld.xz / 16.0;
+                    vec2 waterUV = (vWaterXZ + waterEyePhase) / 16.0;
                     // Slow east/north drift follows the cloud wind orientation.
                     vec2 waterDrift = vec2(0.025, -0.0083) * waterTime;
                     vec3 ripple = texture2D(waterRipples, waterUV - waterDrift).rgb * 2.0 - 1.0;

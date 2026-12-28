@@ -14,7 +14,7 @@ export function regionalCrossings(data, height) {
     const group = new THREE.Group();
     /** @type {Map<number,{ax:number,az:number,dx:number,dz:number,length:number,profile:number[],rail:boolean,r:number,pier:boolean}[]>} */
     const cells = new Map();
-    /** @type {Map<number,Batch>} */
+    /** @type {Map<number,{batch:Batch,ox:number,oz:number}>} */
     const batches = new Map();
     const key = (x = 0, z = 0) =>
         Math.floor(x / 200) * 10000 + Math.floor(z / 200);
@@ -53,9 +53,17 @@ export function regionalCrossings(data, height) {
             }
             f.points = knots;
             const r = rail ? 2.12 : (f.width || 4) / 2 + 0.24;
-            const tile = key(first[0] / 5, first[1] / 5),
-                b = batches.get(tile) || new Batch();
-            batches.set(tile, b);
+            const tile = key(first[0] / 5, first[1] / 5);
+            let block = batches.get(tile);
+            if (!block) {
+                block = {
+                    batch: new Batch(),
+                    ox: (Math.floor(first[0] / 1000) + 0.5) * 1000,
+                    oz: (Math.floor(first[1] / 1000) + 0.5) * 1000
+                };
+                batches.set(tile, block);
+            }
+            const { batch: b, ox, oz } = block;
             for (let i = 1; i < knots.length; i++) {
                 const [ax, az] = knots[i - 1],
                     [bx, bz] = knots[i],
@@ -66,14 +74,14 @@ export function regionalCrossings(data, height) {
                 const y = surfaceElevation(profile, ax, az, height(ax, az)),
                     v = surfaceElevation(profile, bx, bz, height(bx, bz));
                 const a = (s = 0, k = 0) => [
-                        ax - (s * dz) / length,
+                        ax - ox - (s * dz) / length,
                         y + k,
-                        az + (s * dx) / length
+                        az - oz + (s * dx) / length
                     ],
                     q = (s = 0, k = 0) => [
-                        bx - (s * dz) / length,
+                        bx - ox - (s * dz) / length,
                         v + k,
-                        bz + (s * dx) / length
+                        bz - oz + (s * dx) / length
                     ];
                 b.quad(a(-r), q(-r), q(r), a(r), rail ? 0x867c6f : 0x85827b);
                 b.quad(
@@ -89,7 +97,8 @@ export function regionalCrossings(data, height) {
                     b.bar(a(s), a(s, 0.51), 0.13, 0x636661);
                 }
                 const pier = span > 40 && i % 8 === 0 && i < knots.length - 3;
-                if (pier) b.column(ax, y - 6, az, 0.69, 5.55, 0xaaa090);
+                if (pier)
+                    b.column(ax - ox, y - 6, az - oz, 0.69, 5.55, 0xaaa090);
                 const seg = { ax, az, dx, dz, length, profile, rail, r, pier };
                 for (
                     let x = Math.floor((Math.min(ax, bx) - r) / 200);
@@ -112,8 +121,9 @@ export function regionalCrossings(data, height) {
         vertexColors: true,
         side: THREE.DoubleSide
     });
-    for (const batch of batches.values()) {
+    for (const { batch, ox, oz } of batches.values()) {
         const mesh = new THREE.Mesh(regionalGeometry(batch), paint);
+        mesh.position.set(ox, 0, oz);
         mesh.receiveShadow = mesh.castShadow = true;
         group.add(mesh);
     }

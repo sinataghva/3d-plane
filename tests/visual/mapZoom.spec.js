@@ -7,6 +7,7 @@ test('wheel zoom, drag, selection, fit and reopening work together', async ({
     await page.waitForFunction(() => Boolean(window.planeAutomation));
     await page.getByRole('button', { name: 'Open full map' }).click();
     const canvas = page.locator('#world-map-canvas');
+    await expect(page.locator('#map-zoom-level')).toHaveText('1×');
     const box = await canvas.boundingBox();
     await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
     const first = JSON.parse(await canvas.getAttribute('data-destination'));
@@ -84,6 +85,7 @@ test.describe('touch zoom', () => {
         await expect
             .poll(async () => Number(await canvas.getAttribute('data-zoom')))
             .toBe(8);
+        await expect(page.locator('#map-zoom-level')).toHaveText('8×');
         await expect(canvas).toHaveAttribute('data-detail-level', '1');
         await expect
             .poll(
@@ -95,6 +97,7 @@ test.describe('touch zoom', () => {
         await expect(canvas).toHaveAttribute('data-destination', '');
         await page.screenshot({ path: info.outputPath('touch-zoom.png') });
         await page.locator('#map-fit').tap();
+        await expect(page.locator('#map-zoom-level')).toHaveText('1×');
         await expect(canvas).toHaveAttribute('data-zoom', '1');
     });
 });

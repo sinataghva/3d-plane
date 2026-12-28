@@ -8,7 +8,7 @@ import {
 } from './tehranGroundStyle.js';
 import { isStructuredBridge } from '../scenery/roadStructures.js';
 import { structureSurfaceReady } from '../scenery/roadStructureStream.js';
-import { paintCloseFeature } from './closeMapStyle.js';
+import { paintCloseFeature, traceSea } from './closeMapStyle.js';
 import {
     LAND_COLORS,
     TEMPERATE_SOIL,
@@ -19,7 +19,7 @@ import { isSurfaceFeature, runwayStripe } from '../scenery/surfaceFeatures.js';
 import poiData from '../../data/tehran/map-pois.json';
 
 /** @typedef {import('../scenery/geography.js').GeoFeature} Feature */
-/** @typedef {{minX:number,minZ:number,width:number,depth:number,data?:{city?:import('../scenery/cityStream.js').CityStream,buildingStream?:import('../scenery/cityStream.js').CityStream}}} Bounds */
+/** @typedef {{minX:number,minZ:number,width:number,depth:number,data?:{airfield?:string,landscape?:string,city?:import('../scenery/cityStream.js').CityStream,buildingStream?:import('../scenery/cityStream.js').CityStream}}} Bounds */
 /** @typedef {{name:string,point:number[],priority:number,icon?:string}} DetailLabel */
 export const DETAIL_WIDTH = 4096;
 export const FINE_DETAIL_WIDTH = 8192;
@@ -34,6 +34,8 @@ const ORDER = [
     'urban',
     'forest',
     'airfield',
+    'stripArea',
+    'apron',
     'water',
     'building',
     'road',
@@ -96,6 +98,33 @@ export function detailRegion(world) {
     if (world.data?.landscape === 'temperate') return TEMPERATE_PALETTE;
     return undefined;
 }
+// Paged charts grow in 512 px columns as their geographic extent grows.
+// At maximum zoom two columns span a nominal 1,024 px viewport. Keep
+// the detail thresholds and the viewport limit on the same scale.
+/** @param {number | undefined} mapWidth @param {number} [fallback]
+ * @param {number[]} [regional] Additional column counts from the chart compiler. */
+export function mapZoomSettings(mapWidth, fallback = 4, regional = []) {
+    const finest = Math.max(CLOSE_DETAIL_WIDTH, mapWidth ?? 0);
+    const scale = finest / CLOSE_DETAIL_WIDTH;
+    const resolutions = [
+        ...regional.map((n) => n * TILE_SIZE),
+        finest / 4,
+        finest / 2,
+        finest
+    ];
+    return {
+        resolutions,
+        scale,
+        maxZoom: mapWidth ? Math.max(4, mapWidth / (2 * TILE_SIZE)) : fallback,
+        /** @param {number} zoom */
+        level(zoom) {
+            const local = detailLevel(zoom / scale);
+            if (local) return regional.length + local;
+            return regional.filter((n) => zoom > n / 2 + 1e-8).length;
+        }
+    };
+}
+
 /** @param {number} zoom */
 export const detailLevel = (zoom) =>
     zoom > 12 + 1e-8 ? 3 : zoom > 8 + 1e-8 ? 2 : zoom > 4 + 1e-8 ? 1 : 0;
@@ -176,6 +205,7 @@ export function createDetailIndex(
     }
     const sparse = columns * rows > 2048;
     const city = world.data?.buildingStream ?? world.data?.city;
+    const arid = detailRegion(world) === ARID_PALETTE;
     // The offline compiler reads buckets directly. Only defer population
     // for the live, streaming map and flight consumers that call ensure().
     const owners = sparse && city ? sparseOwners() : undefined;
@@ -187,7 +217,7 @@ export function createDetailIndex(
     ];
     // Local geometry is held only while painting. Keep the much cheaper
     // finished canvas and street labels in the existing map cache.
-    /** @type {Map<number,{lengths:number[],cost:number}>} */
+    /** @type {Map<number,{lengths:number[],cost:number,dropRoads?:()=>void}>} */
     const loaded = new Map();
     // Three ground scales often share the same roads. Keep recent inputs
     // under both a count limit and a conservative decoded size estimate.
@@ -215,6 +245,7 @@ export function createDetailIndex(
         buckets[id].forEach((list, k) => (list.length = entry.lengths[k]));
         if (owners || (sparse && entry.lengths.every((n) => n === 0)))
             delete buckets[id];
+        entry.dropRoads?.();
         roadBytes -= entry.cost;
         if (ground && sparse) delete streets[id];
         loaded.delete(id);
@@ -297,7 +328,11 @@ export function createDetailIndex(
                     if (ground) cost += 256 + 64 * f.points.length;
                 }
                 roadBytes += cost;
-                loaded.set(id, { lengths, cost });
+                const dropRoads =
+                    ground && city.laneIndex && features.length
+                        ? city.groundRoads(features)
+                        : undefined;
+                loaded.set(id, { lengths, cost, dropRoads });
                 while (
                     loaded.size > (ground ? 64 : 6) ||
                     (loaded.size > 16 && roadBytes > 16 * 1024 * 1024)
@@ -340,7 +375,17 @@ export function createDetailIndex(
         streets,
         /** @param {Feature} f @param {number} [target] */
         add(f, target) {
-            const order = ORDER.indexOf(f.kind);
+            // Buffered strip polygons can arrive after the resident airport.
+            // Keep them below tagged pavement on both chart and terrain, or
+            // their missing surface tags paint sand over the asphalt as the
+            // close-up runway meshes fade out.
+            const area =
+                arid &&
+                !f.line &&
+                (f.kind === 'runway' || f.kind === 'taxiway');
+            const order = ORDER.indexOf(
+                area ? (f.aeroway === 'apron' ? 'apron' : 'stripArea') : f.kind
+            );
             if (
                 order < 0 ||
                 !f.points.length ||
@@ -464,9 +509,24 @@ export function paintFeature(
     const paved =
         palette === TEHRAN || palette === LUXEUIL || palette === PARIS;
     const strip = f.kind === 'runway' || f.kind === 'taxiway';
+    const aridChart = !ground && palette === ARID_PALETTE;
+    // Chart symbols stay legible even when a clipped footprint carries no
+    // material tag. Leave physical ground materials intact.
+    const stripColor =
+        aridChart && strip
+            ? f.aeroway === 'apron'
+                ? '#979d9c'
+                : f.kind === 'runway'
+                  ? '#475b67'
+                  : '#78878b'
+            : undefined;
     if (ground && (f.kind === 'building' || !isSurfaceFeature(f))) return;
     ctx.beginPath();
     for (const ring of [f.points, ...f.holes]) {
+        if (f.waterType === 'sea') {
+            traceSea(ctx, ring, scale, minX, minZ);
+            continue;
+        }
         if (ground && f.line && isStructuredBridge(f)) {
             for (let i = 1; i < ring.length; i++) {
                 const a = ring[i - 1],
@@ -510,7 +570,9 @@ export function paintFeature(
         ctx.fillStyle =
             LAND_COLORS[/** @type {keyof typeof LAND_COLORS} */ (f.kind)] ||
             '#899e67';
-        if (strip || f.kind === 'airfield')
+        if (aridChart && f.kind === 'airfield') ctx.fillStyle = '#c2af90';
+        else if (stripColor) ctx.fillStyle = stripColor;
+        else if (strip || f.kind === 'airfield')
             ctx.fillStyle = airfieldPaint(f, paved, dry);
         if (
             (ground === LUXEUIL || ground === TEMPERATE_PALETTE) &&
@@ -525,7 +587,7 @@ export function paintFeature(
     }
     // Match the distant terrain and the square ends of the runway mesh.
     ctx.lineCap =
-        ground && f.kind === 'runway' && f.aeroway !== 'helipad'
+        (ground || aridChart) && f.kind === 'runway' && f.aeroway !== 'helipad'
             ? 'butt'
             : 'round';
     ctx.lineJoin = 'round';
@@ -540,7 +602,7 @@ export function paintFeature(
             (f.kind === 'road' ? roadWidth(f) : f.width || 4) * scale
         );
     }
-    if (strip) ctx.strokeStyle = airfieldPaint(f, paved, dry);
+    if (strip) ctx.strokeStyle = stripColor ?? airfieldPaint(f, paved, dry);
     else if (f.kind === 'waterway') ctx.strokeStyle = LAND_COLORS.water;
     else if (f.kind === 'rail') ctx.strokeStyle = '#756e63';
     else if (!ground) ctx.strokeStyle = major ? '#f0d9a5' : '#e5ddc9';
@@ -580,17 +642,21 @@ export function paintFeature(
 
 /** Incremental, on-demand local tile generation. Work only advances while the
  * detailed map is visible; abandoned partial tiles are discarded on panning.
- * @param {Bounds & {data:{airfield?:string,features:Feature[]}}} world @param {'classic'|'rich'} [style] */
+ * @param {Bounds & {data:{airfield?:string,mapLevels?:number[],features:Feature[]}}} world @param {'classic'|'rich'} [style] */
 export function createDetailMap(world, style = 'classic') {
     const region = detailRegion(world);
     const paris = parisCartography(world);
     // Lazily build each level's index on first use; all share source geometry.
     const directory = (world.data.buildingStream ?? world.data.city)?.index;
-    const finest = Math.max(CLOSE_DETAIL_WIDTH, directory?.mapWidth ?? 0);
-    const resolutions = [finest / 4, finest / 2, finest];
+    const settings = mapZoomSettings(
+        directory?.mapWidth,
+        region?.maxZoom,
+        world.data.mapLevels
+    );
+    const { resolutions } = settings;
     /** @type {(ReturnType<typeof createDetailIndex>|undefined)[]} */
     const indexes = [];
-    const cursors = [0, 0, 0];
+    const cursors = resolutions.map(() => 0);
     const richPasses = ORDER.flatMap((kind, layer) =>
         kind === 'road'
             ? [
@@ -644,9 +710,9 @@ export function createDetailMap(world, style = 'classic') {
         release,
         /** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {{left:number,top:number,scale:number}} projection @param {number} zoom */
         draw(ctx, width, height, projection, zoom) {
-            zoom /= finest / CLOSE_DETAIL_WIDTH;
-            const level = Math.max(1, detailLevel(zoom));
-            const rich = level === 3 && style === 'rich';
+            const level = Math.max(1, settings.level(zoom));
+            zoom /= settings.scale;
+            const rich = level === resolutions.length && style === 'rich';
             const resolution = resolutions[level - 1];
             const index = (indexes[level - 1] ||= createDetailIndex(
                 world,
@@ -659,6 +725,15 @@ export function createDetailMap(world, style = 'classic') {
                 : ORDER.map((_, layer) => ({ layer, pass: 'surface' }));
             metrics.ready = cursors[level - 1] === world.data.features.length;
             metrics.style = rich ? 'rich' : 'classic';
+            if (
+                world.data.mapLevels &&
+                metrics.level &&
+                metrics.level !== level
+            ) {
+                // Keep rendered tiles underneath, but drop the previous
+                // scale's decoded geometry and in-flight requests.
+                indexes[metrics.level - 1]?.releaseLocal();
+            }
             metrics.level = level;
             metrics.resolution = resolution;
             const { left, top, scale } = projection;

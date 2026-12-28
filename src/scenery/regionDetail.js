@@ -1,3 +1,4 @@
+import { batchDistanceSq } from './localBatch.js';
 import { CLOSE_BUILDING_RANGES } from './closeBuildingDetail.js';
 /** Outer limits for local building detail across regions. */
 export const REGIONAL_BUILDING_RANGES = Object.freeze({
@@ -118,7 +119,9 @@ export function updateRegionDetail(terrain, position, quality, time) {
         uniform.value = range;
         const sphere = mesh.geometry.boundingSphere;
         if (!sphere) continue;
-        const distance = sphere.center.distanceTo(position) - sphere.radius;
+        const distance =
+            Math.sqrt(batchDistanceSq(sphere.center, mesh.position, position)) -
+            sphere.radius;
         mesh.visible = distance < range;
         mesh.castShadow = quality !== 'low' && distance < 1500;
     }

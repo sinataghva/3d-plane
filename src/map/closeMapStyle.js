@@ -7,11 +7,34 @@ const major = (f) => /^(motorway|trunk|primary)(?:_link)?$/.test(f.class || '');
 const path = (f) =>
     /^(footway|path|steps|cycleway|bridleway)$/.test(f.class || '');
 
+// Ocean polygons share clipped edges. Two independently antialiased
+// half-pixels would leave a strip of soil showing through. Snap the
+// straight cuts to the same pixel boundary while keeping curved coasts.
+/** @param {CanvasRenderingContext2D} ctx @param {number[][]} ring
+ * @param {number} scale @param {number} minX @param {number} minZ */
+export function traceSea(ctx, ring, scale, minX, minZ) {
+    for (let i = 0; i < ring.length; i++) {
+        const [x, z] = ring[i];
+        const prev = ring[i - 1] ?? ring[ring.length - 2];
+        const next = ring[i + 1] ?? ring[1];
+        const u = (x - minX) * scale + 2,
+            v = (z - minZ) * scale + 2;
+        const a = x === prev[0] || x === next[0] ? Math.round(u) : u;
+        const b = z === prev[1] || z === next[1] ? Math.round(v) : v;
+        if (i) ctx.lineTo(a, b);
+        else ctx.moveTo(a, b);
+    }
+    ctx.closePath();
+}
+
 /** Each road casing is painted before all road fills, keeping junctions open.
  * @param {CanvasRenderingContext2D} ctx @param {Feature} f
  * @param {number} scale @param {number} minX @param {number} minZ
  * @param {'surface'|'casing'|'symbols'} pass */
 export function paintCloseFeature(ctx, f, scale, minX, minZ, pass = 'surface') {
+    // The surface pass already filled the sea. Outlining it here would
+    // also outline the internal boundaries of every clipped ocean page.
+    if (f.waterType === 'sea') return;
     const x = (/** @type {number} */ value) => (value - minX) * scale + 2;
     const y = (/** @type {number} */ value) => (value - minZ) * scale + 2;
     const width = Math.max(1.2, (f.width || 4) * scale);

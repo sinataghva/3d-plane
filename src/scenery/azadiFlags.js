@@ -1,3 +1,4 @@
+import { anchor } from '../rendering/localOrigin.js';
 import * as THREE from 'three';
 import { createRenderedHeight } from './groundDetail.js';
 
@@ -66,6 +67,9 @@ export function createAzadiFlags(world) {
         metal,
         AZADI_FLAGS.length
     );
+    const ox = anchor(AZADI_FLAGS[0].x),
+        oz = anchor(AZADI_FLAGS[0].z);
+    for (const mesh of [poles, bases, caps]) mesh.position.set(ox, 0, oz);
     poles.name = 'Azadi flag poles';
     bases.name = 'Azadi flag bases';
     caps.name = 'Azadi flag finials';
@@ -73,7 +77,10 @@ export function createAzadiFlags(world) {
         typeof document === 'undefined'
             ? null
             : new THREE.TextureLoader().load(
-                  new URL('../assets/lion-sun-flag-reference.jpg', import.meta.url).href
+                  new URL(
+                      '../assets/lion-sun-flag-reference.jpg',
+                      import.meta.url
+                  ).href
               );
     if (texture) {
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -89,12 +96,15 @@ export function createAzadiFlags(world) {
         const y = height(x, z) + 0.13;
         poles.setMatrixAt(
             index,
-            matrix.makeTranslation(x, y + AZADI_FLAG_HEIGHT / 2, z)
+            matrix.makeTranslation(x - ox, y + AZADI_FLAG_HEIGHT / 2, z - oz)
         );
-        bases.setMatrixAt(index, matrix.makeTranslation(x, y + 0.45, z));
+        bases.setMatrixAt(
+            index,
+            matrix.makeTranslation(x - ox, y + 0.45, z - oz)
+        );
         caps.setMatrixAt(
             index,
-            matrix.makeTranslation(x, y + AZADI_FLAG_HEIGHT + 0.3, z)
+            matrix.makeTranslation(x - ox, y + AZADI_FLAG_HEIGHT + 0.3, z - oz)
         );
         const flag = new THREE.Mesh(cloth, material);
         flag.name = `Azadi Lion and Sun flag ${index + 1}`;

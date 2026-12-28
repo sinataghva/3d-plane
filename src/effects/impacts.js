@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import { weaponImpacts } from './weaponImpacts.js';
 import * as THREE from 'three';
 
@@ -524,8 +525,14 @@ export function createImpacts(scene) {
         if (crash) draw(crash);
         for (const e of bombs) draw(e);
         queue.sort((a, b) => b.depth - a.depth);
+        setAnchor(batch.position, camera.position);
         queue.forEach((v, i) => {
-            centers.setXYZ(i, v.x, v.y, v.z);
+            centers.setXYZ(
+                i,
+                v.x - batch.position.x,
+                v.y - batch.position.y,
+                v.z - batch.position.z
+            );
             shapes.setXYZW(i, v.w, v.h, v.angle, 0);
             effects.setXYZW(i, v.k, v.time, v.alpha, v.phase);
         });

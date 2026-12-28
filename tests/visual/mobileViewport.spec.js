@@ -253,14 +253,14 @@ test(
                 landscape.width * 2,
                 landscape.height * 2
             ]);
-            expect(initial.y).toBeGreaterThan(landscape.height * 0.4);
-            expect(initial.y).toBeLessThan(landscape.height * 0.6);
+            expect(initial.y).toBe(Math.round(landscape.height * 0.65));
             const container = page.locator('#canvas-container');
             for (const height of [portrait.height, 320]) {
                 await page.setViewportSize(portrait);
                 await expect.poll(framing).toMatchObject({
                     ...portrait,
-                    aspect: portrait.width / portrait.height
+                    aspect: portrait.width / portrait.height,
+                    y: Math.round(portrait.height * 0.65)
                 });
                 // Model a late dynamic viewport update. The window has rotated
                 // while the flight container still reports an intermediate height.

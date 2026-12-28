@@ -130,6 +130,7 @@ it('spreads even small first draws across frames and finishes after a brief glim
         domElement: { width: 1440 },
         getRenderTarget: () => null,
         setRenderTarget: vi.fn(),
+        contextNode: { value: {} },
         setRenderObjectFunction: vi.fn(),
         renderObject: vi.fn(() => {
             time += 0.75;
@@ -171,5 +172,47 @@ it('spreads even small first draws across frames and finishes after a brief glim
     effect.update();
     expect(renderer.renderObject).toHaveBeenCalledTimes(4 + 8 + 10);
     expect(effect.uniforms.gain.value).toBeGreaterThan(0);
+    effect.dispose();
+});
+
+it('waits for the asynchronous mirror pipeline and restores the normal draw path', () => {
+    let time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const update = vi.fn();
+    const pipelines = {
+        updateForRender: update,
+        getForRender: vi.fn(),
+        isReady: vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+    };
+    const camera = view();
+    const renderer = {
+        _pipelines: pipelines,
+        domElement: { width: 1440 },
+        getRenderTarget: () => null,
+        setRenderTarget: vi.fn(),
+        render: vi.fn((_, eye) => {
+            pipelines.updateForRender({ camera });
+            pipelines.updateForRender({ camera: eye });
+        })
+    };
+    const effect = shoreReflection(
+        new T.Scene(),
+        /** @type {any} */ (renderer),
+        camera,
+        new T.Group(),
+        /** @type {any} */ (surface())
+    );
+    effect.update();
+    expect(pipelines.getForRender).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
+    expect(pipelines.updateForRender).toBe(update);
+    expect(effect.uniforms.gain.value).toBe(0);
+    time += 16;
+    effect.update();
+    expect(renderer.render).toHaveBeenCalledOnce();
+    time += 90;
+    effect.update();
+    expect(effect.uniforms.gain.value).toBeGreaterThan(0);
+    expect(pipelines.updateForRender).toBe(update);
     effect.dispose();
 });

@@ -63,7 +63,7 @@ condensation depends on atmospheric conditions.
 
 ## Flight music
 
-The instrumental score uses locally rendered performances with original synthesis and piano, percussion and orchestral samples from [Versilian Studios Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) by Sam Gossner and contributors (CC0).
+The locally rendered scores use performances with original synthesis and piano, percussion and orchestral samples from [Versilian Studios Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE) by Sam Gossner and contributors (CC0).
 
 | Aircraft | Arrangement | Music files under `music/` |
 | --- | --- | --- |
@@ -71,15 +71,20 @@ The instrumental score uses locally rendered performances with original synthesi
 | Mirage 2000 | Overdrive, with synchronized backing, lead and rhythm parts | `mirage.mp3`, `mirage-lead.mp3`, `mirage-beat.mp3` |
 | F-4 Phantom | Iranian style music | `phantom.mp3` |
 | Golden Crown | Iranian style music that can transition into the Iranian Imperial Anthem | `golden-crown.mp3`, `opposed-roll.mp3` |
-| Rafale C | Tricolore | `rafale.mp3` |
+| Rafale C (Al Dhafra) | Shamal | `al-dhafra.mp3` |
+| Rafale C (Paris) | Tricolore | `rafale.mp3` |
 | Patrouille de France | Tricolore, with a possible transition into La Marseillaise | `alpha-jet.mp3` |
 | A400M Atlas | Tricolore, half-time arrangement | `atlas.mp3` |
 
 Grand Canal, Overdrive and Tricolore are original Open Skies themes.
 
+Shamal is an original instrumental created with OpenAI Sound for Al Dhafra. The stereo 48 kHz MP3 includes a 160 ms pickup before 48 consecutive bars at 120 BPM. The last bar blends back into the opening. The Rafale flight director adjusts the level between 82% on quiet legs and 100% in active flight, preserving the order of the music.
+
+Radio calls reduce the music bus to 25% of normal and missile seeker sounds reduce it to 40%. When they overlap the lower level wins.
+
 The formation passages use new instrumental performances of the [Iranian Imperial Anthem](https://commons.wikimedia.org/wiki/File:Imperial_Anthem_of_Iran.gif) in C and Claude Joseph Rouget de Lisle’s [La Marseillaise](https://www.mfiles.co.uk/scores/la-marseillaise.pdf) in D. The linked French score is arranged by Jim Paterson. No existing anthem recordings are bundled.
 
-With Music enabled, the picker and loading screen use the default aircraft’s theme, including the F-4 for Tehran and the Rafale for Paris. The current theme keeps playing until the next is ready, then the two crossfade over 1.6 seconds starting on a beat. Rapid selections cancel outdated requests. Play keeps the same audio clock and queues extra bars while scenery loads. The flight takes over at the next unscheduled bar. The launch sound is quieter when music is enabled.
+With Music enabled, the picker and loading screen use the default aircraft’s theme, including the F-4 for Tehran and the Rafale for Paris. The current theme keeps playing until the next is ready, then the two crossfade over 1.6 seconds starting on a beat. Rapid selections cancel outdated requests. Play keeps the same audio clock and queues ten seconds of music while scenery loads, then fills the queue again before the first render. Normal flight schedules half a second ahead. The launch sound is quieter when music is enabled.
 
 The player reads bars from the audio files on a shared audio clock. Routine changes such as a sustained turn or climb need three seconds of consistent flying. The current phrase then finishes, usually after four bars in total. Small changes around speed or altitude thresholds keep the current arrangement. A low descent in a steep turn does not count as an approach.
 
@@ -98,3 +103,11 @@ Each line was recorded once with [OpenAI.fm](https://www.openai.fm/) and mixed
 locally with synthesized push-to-talk clicks, static, bandwidth filtering,
 compression, carrier variation and squelch. The simulator plays local MP3 files.
 No text or audio is sent to a speech service during flight.
+
+## Al Dhafra radio
+
+The 33 French calls in `provence/` use a single AI-generated metropolitan
+French controller voice created with OpenAI Sound. The recordings were
+edited locally for timing and pronunciation, then mixed with radio filtering,
+push-to-talk clicks, static and squelch. Each caption uses the corresponding
+WAV duration. Playback runs locally without a speech service during flight.

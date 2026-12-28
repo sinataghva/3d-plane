@@ -108,8 +108,12 @@ it('keeps baked footpaths off the replacement Trocadéro terraces', async () => 
                     removed++;
                     continue;
                 }
-                const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3,
-                    z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
+                const x =
+                        cell.position.x +
+                        (p.getX(a) + p.getX(b) + p.getX(c)) / 3,
+                    z =
+                        cell.position.z +
+                        (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
                 if (trocadero.height(x, z) !== undefined)
                     throw Error('Path crosses fountain');
                 kept++;

@@ -38,7 +38,11 @@ export function groundTextureStrength(altitude, quality) {
 function createGroundLayer(world, material, baseRelief, renderer) {
     const region = detailRegion(world);
     const paris = parisCartography(world);
-    const resolution = FINE_DETAIL_WIDTH;
+    // The Gulf chart stores the ground vectors at the finest map level.
+    // Match that grid while keeping the nine WebGL atlas slots unchanged.
+    const resolution =
+        (world.data.landscape === 'arid' && world.data.city?.index?.mapWidth) ||
+        FINE_DETAIL_WIDTH;
     const index = region
         ? createDetailIndex(world, resolution, false, true)
         : null;

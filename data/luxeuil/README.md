@@ -36,8 +36,8 @@ For the playable Mirage and its controls, see the [Luxeuil flight overview](../.
 
 ## Map and ground detail
 
-The full map uses a 2,048-pixel overview through 400% zoom. Above 400% and
-up to the 800% cap, it redraws visible tiles at 4,096-pixel equivalent width
+The full map uses a 2,048-pixel overview through 4× zoom. Above 4× and
+up to the 8× cap, it redraws visible tiles at 4,096-pixel equivalent width
 (6.21 m/pixel). Labels come from local place and street names. The radar
 keeps the overview.
 

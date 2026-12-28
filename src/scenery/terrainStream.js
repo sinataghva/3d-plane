@@ -1,3 +1,4 @@
+import { SHORE_BYTES, SHORE_LIMIT, seaAt, splitShore } from './shoreMask.js';
 import { schedulePage } from './pageScheduler.js';
 import { contactDemand } from './collisionPages.js';
 import { PACK } from './spatial.js';
@@ -16,8 +17,16 @@ import {
 /** @typedef {import('./collisionPages.js').Actor} Actor */
 /** @typedef {import('./pageScheduler.js').Priority} Priority */
 /** @typedef {{level:number,x:number,z:number,priority:Priority}} Request */
-/** @typedef {{values:Float32Array,revision:number,lease:NonNullable<import('./sceneryBudget.js').Lease>}} Page */
+/** @typedef {import('./sceneryBudget.js').Lease} Lease */
+/** @typedef {{lease:NonNullable<Lease>,shoreLease:Lease}} Reservations */
+/** @typedef {Reservations & {values:Float32Array,mask?:Uint8Array,revision:number}} Page */
 /** @typedef {ReturnType<typeof createTerrainStream>} TerrainStream */
+/** @param {Reservations} page */
+function release(page) {
+    page.lease.release();
+    page.shoreLease?.release();
+}
+
 /** @param {string} url @param {AbortSignal} signal @param {number} limit */
 async function read(url, signal, limit) {
     const res = await fetch(url, { signal });
@@ -29,7 +38,26 @@ async function read(url, signal, limit) {
         await res.body?.cancel();
         throw Error('Invalid terrain response');
     }
-    const reader = res.body.getReader(),
+    const bytes = await readBounded(res.body, limit);
+    // Small flat packets stay raw. The terrain header always starts with
+    // YKS1, so a gzip signature unambiguously identifies a packed page.
+    if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+    signal.throwIfAborted();
+    const stream = new ReadableStream({
+        start(controller) {
+            controller.enqueue(bytes);
+            controller.close();
+        }
+    });
+    return readBounded(
+        stream.pipeThrough(new DecompressionStream('gzip'), { signal }),
+        limit
+    );
+}
+
+/** @param {ReadableStream<Uint8Array>} stream @param {number} limit */
+async function readBounded(stream, limit) {
+    const reader = stream.getReader(),
         data = new Uint8Array(limit);
     let offset = 0;
     for (;;) {
@@ -141,19 +169,40 @@ export function createTerrainStream(url, grid, budget) {
     function pump() {
         if (closed) return;
         for (const [key, r] of wanted) {
-            if (loading.size >= 8) break;
+            // Allow urgent contact reads to reach the scheduler’s two reserved slots.
+            if (loading.size >= (r.priority === 'safety' ? 10 : 8)) break;
             if (
                 pages.has(key) ||
                 loading.has(key) ||
                 (retry.get(key) ?? 0) > performance.now()
             )
                 continue;
+            const shore = grid.shore && r.level === 1;
+            const limit = shore ? SHORE_LIMIT : TERRAIN_BYTES;
+            // Hold space for both the wire packet and decoded bytes until
+            // the terrain and shoreline checks have finished.
             const lease = budget.terrain.reserve(
                 POST_BYTES,
-                TERRAIN_BYTES,
+                2 * TERRAIN_BYTES,
                 r.priority === 'safety'
             );
             if (!lease) break;
+            // Both height windows must fit even on a wholly mixed coast.
+            // Charge the extra packet bytes and decoded mask to the page
+            // budget, then shrink the mask to its actual length on arrival.
+            const shoreLease = shore
+                ? budget.reserve(
+                      SHORE_BYTES,
+                      2 * (SHORE_LIMIT - TERRAIN_BYTES),
+                      r.priority === 'safety'
+                  )
+                : null;
+            if (shore && !shoreLease) {
+                lease.release();
+                // Parent coverage can still load without shoreline bytes.
+                continue;
+            }
+            const reservations = { lease, shoreLease };
             const controller = new AbortController(),
                 start = performance.now();
             loading.set(key, controller);
@@ -164,21 +213,39 @@ export function createTerrainStream(url, grid, budget) {
                 const bytes = await read(
                     url + 'elevation/' + key + '.bin',
                     signal,
-                    TERRAIN_BYTES
+                    limit
                 );
-                return decodeTerrain(bytes, grid.revision, r.level, r.x, r.z);
+                const { heights, mask } = shore
+                    ? splitShore(bytes)
+                    : { heights: bytes, mask: undefined };
+                return {
+                    values: decodeTerrain(
+                        heights,
+                        grid.revision,
+                        r.level,
+                        r.x,
+                        r.z
+                    ),
+                    mask
+                };
             })
-                .then((values) => {
+                .then(({ values, mask }) => {
                     if (
                         closed ||
                         controller.signal.aborted ||
                         !wanted.has(key)
                     ) {
-                        lease.release();
+                        release(reservations);
                         return;
                     }
                     lease.ready();
-                    pages.set(key, { values, revision: grid.revision, lease });
+                    shoreLease?.ready(mask?.length);
+                    pages.set(key, {
+                        values,
+                        mask,
+                        revision: grid.revision,
+                        ...reservations
+                    });
                     retry.delete(key);
                     loads++;
                     peak = Math.max(peak, pages.size);
@@ -186,7 +253,7 @@ export function createTerrainStream(url, grid, budget) {
                         0.85 * latency + 0.15 * (performance.now() - start);
                 })
                 .catch(() => {
-                    lease.release();
+                    release(reservations);
                     if (
                         !closed &&
                         !controller.signal.aborted &&
@@ -254,13 +321,12 @@ export function createTerrainStream(url, grid, budget) {
                 }
             }
             actorsAt(demand.required, 'safety');
-            actorsAt(demand.predicted, 'flight');
-            actorsAt(demand.nearby, 'flight');
             // Union both windows by page key. Only actor safety data can
-            // hold physics. The pilot moves even while the camera is away.
-            /** @param {number} cx @param {number} cz */
-            function windowAt(cx, cz) {
-                for (let d = 0; d <= 5; d++)
+            // hold physics. Cover both with parents before loading detail.
+            /** @param {number} cx @param {number} cz @param {number} level */
+            function windowAt(cx, cz, level) {
+                const radius = level === PARENT ? 5 : 4;
+                for (let d = 0; d <= radius; d++)
                     for (let z = cz - d; z <= cz + d; z++)
                         for (let x = cx - d; x <= cx + d; x++) {
                             if (
@@ -268,18 +334,25 @@ export function createTerrainStream(url, grid, budget) {
                                 d
                             )
                                 continue;
-                            add(PARENT, x, z, 'flight');
-                            if (d <= 4)
-                                add(1, x, z, d <= 1 ? 'flight' : 'detail');
+                            add(
+                                level,
+                                x,
+                                z,
+                                level === PARENT || d <= 1 ? 'flight' : 'detail'
+                            );
                         }
             }
-            windowAt(viewX, viewZ);
-            if (pilotX >= 0 && (pilotX !== viewX || pilotZ !== viewZ))
-                windowAt(pilotX, pilotZ);
+            const dual = pilotX >= 0 && (pilotX !== viewX || pilotZ !== viewZ);
+            windowAt(viewX, viewZ, PARENT);
+            if (dual) windowAt(pilotX, pilotZ, PARENT);
+            actorsAt(demand.predicted, 'flight');
+            actorsAt(demand.nearby, 'flight');
+            windowAt(viewX, viewZ, 1);
+            if (dual) windowAt(pilotX, pilotZ, 1);
             for (const [k, p] of pages)
                 if (!wanted.has(k)) {
                     pages.delete(k);
-                    p.lease.release();
+                    release(p);
                     evictions++;
                 }
             for (const [k, c] of loading) if (!wanted.has(k)) c.abort();
@@ -315,7 +388,7 @@ export function createTerrainStream(url, grid, budget) {
     function dispose() {
         closed = true;
         for (const c of loading.values()) c.abort();
-        for (const p of pages.values()) p.lease.release();
+        for (const p of pages.values()) release(p);
         pages.clear();
         wanted.clear();
         history.clear();
@@ -331,6 +404,20 @@ export function createTerrainStream(url, grid, budget) {
         parent,
         covered,
         coarseTerrainHeight,
+        /** @param {number} x @param {number} z */
+        sea(x, z) {
+            const i = column(x),
+                j = row(z);
+            const mask = page(i, j)?.mask;
+            return (
+                mask &&
+                seaAt(
+                    mask,
+                    (x - grid.minX) / span - i,
+                    (z - grid.minZ) / span - j
+                )
+            );
+        },
         height,
         prepare,
         update,

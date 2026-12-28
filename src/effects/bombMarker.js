@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import * as THREE from 'three';
 
 /** Ground-draped geometry scaled for readability, never turned toward the camera.
@@ -120,6 +121,7 @@ export function createBombMarker(scene, surfaces) {
             samples = 0;
             const start = performance.now();
             if (!sameGeometry) {
+                setAnchor(mesh.position, point);
                 // Normalize the longest screen dimension, retaining foreshortening.
                 let radius = Math.max(
                     1,
@@ -179,7 +181,12 @@ export function createBombMarker(scene, surfaces) {
                         const y =
                             (a + (b - a) * tx) * (1 - tz) +
                             (c + (d - c) * tx) * tz;
-                        positions.setXYZ(i, x, y, z);
+                        positions.setXYZ(
+                            i,
+                            x - mesh.position.x,
+                            y - mesh.position.y,
+                            z - mesh.position.z
+                        );
                         projected.set(x, y, z).project(camera);
                         minX = Math.min(minX, projected.x);
                         maxX = Math.max(maxX, projected.x);

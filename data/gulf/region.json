@@ -1,0 +1,55 @@
+{
+    "id": "gulf",
+    "title": "Al Dhafra · UAE",
+    "airport": "Al Dhafra",
+    "icao": "OMAM",
+    "import": {
+        "bounds": [
+            24.061872541549626,
+            53.76544383296034,
+            27.483791334219408,
+            57.973952049917415
+        ],
+        "origin": [
+            25.77283193788452,
+            55.828838638361624
+        ],
+        "size": 257,
+        "zoom": 10
+    },
+    "sources": {
+        "map": "map.json",
+        "elevation": "elevation.json",
+        "credits": "README.md"
+    },
+    "departure": {
+        "runwayRef": "13R/31L",
+        "reverse": false
+    },
+    "near": 2,
+    "compact": true,
+    "delivery": {
+        "root": "cities",
+        "version": "4dcdc285c85964209f007df55dbde1d197dfaab36aec7f8b095cbd6784da1fda",
+        "terrain": true,
+        "rural": false
+    },
+    "flights": [
+        {
+            "id": "al-dhafra",
+            "aircraft": "rafale",
+            "name": "Rafale C · 1/7 Provence",
+            "description": "Scramble from the apron and intercept incoming drones in a fictional arcade challenge.",
+            "traits": [
+                "Interception",
+                "Radar",
+                "Gulf coast"
+            ],
+            "order": 5,
+            "badge": "french",
+            "image": "al-dhafra.webp",
+            "preview": "gulf-patrol",
+            "portraitPreview": "gulf-patrol-portrait"
+        }
+    ]
+}

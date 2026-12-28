@@ -616,7 +616,10 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
             );
             const density =
                 scene.fog instanceof THREE.FogExp2
-                    ? scene.fog.density
+                    ? Math.max(
+                          scene.fog.density,
+                          scene.userData.groundDensity ?? 0
+                      )
                     : 0.00015;
             view.set(focal, density);
             altitude = Math.max(0, p.y - world.height(p.x, p.z));

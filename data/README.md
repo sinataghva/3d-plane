@@ -2,10 +2,10 @@
 
 Geographic sources are downloaded during data preparation and reused from
 preserved caches. Development scripts can download missing source files;
-gameplay never calls external map or elevation APIs. Vite packages all four
-regions’ processed map, elevation and scenery JSON files, the Paris ground layer, Tehran's POIs and elevation credits
-in the production build. Players load these bundled files from the game's own
-website. This is not a guarantee of browser caching or offline play: the app
+gameplay never calls external map or elevation APIs. Vite packages five
+regions, including the Gulf’s paged chart, the Paris ground layer, Tehran’s
+POIs and elevation credits. Players load these bundled files from the game’s
+own website. This is not a guarantee of browser caching or offline play: the app
 does not include an offline cache.
 
 ## Preparing a new region
@@ -22,6 +22,7 @@ Only put a region definition in this directory when it is intended to ship.
 | Luxeuil · Haute-Saône | Overpass layers | [Luxeuil cache and import commands](luxeuil/README.md) |
 | Tehran · Mehrabad | Overpass, OSM API, Overture and ESA WorldCover | [Tehran sources and reproduction](tehran/README.md#sources-and-reproduction) |
 | Paris Air Show · Le Bourget | Geofabrik Île-de-France PBF | [Paris sources and offline reproduction](paris/README.md#sources-and-offline-reproduction) |
+| Al Dhafra · UAE | Geofabrik GCC states and Iran PBF | [Gulf chart and offline build](gulf/README.md) |
 
 ## Adding a prepared region
 
@@ -60,7 +61,7 @@ The offline import scripts read the same bounds, origin and resolution.
   declared ICAO code.
 - The default flight uses the region ID and the Robin. Add `flights` to offer
   multiple aircraft on one map. Each entry needs a unique URL `id`, a display
-  `name` and an `aircraft` key. The existing four files show supported choices
+  `name` and an `aircraft` key. The existing region files show supported choices
   and optional picker images. A custom loading slideshow is optional.
 - Each flight starts in its declared primary aircraft. An optional ordered
   `companions` list supplies airborne takeovers. Omitting it keeps the
@@ -221,6 +222,15 @@ source cache, reproduction steps and measurement procedure.
 ## Paris Air Show / Le Bourget
 
 The Paris region covers 50.5 × 37.8 km. It uses a cached regional extract, a local ground image and distance-based building meshes. The three airports, city and Versailles share one projection. [Bounds, sources and reproduction instructions](paris/README.md)
+
+## Al Dhafra / Gulf
+
+The [Gulf chart](gulf/README.md) spans 421.888 × 380.928 km. The map beside
+the region definition covers the departure area. The [archive](gulf/cache/)
+contains the full regional pages and the index used by development and
+production builds. Keep the road permissions in `traffic.json` on the same
+revision as the chart. The civilian [shipping routes](../src/scenery/gulfShipping.js)
+and drone assignments are fictional game data.
 
 ## Surface buildings
 

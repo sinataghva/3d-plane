@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
+import { enableTouch } from './quality.js';
 
 test.setTimeout(120000);
 const stats = (page) =>
@@ -107,6 +108,7 @@ for (const mobile of [false, true])
             hasTouch: mobile,
             isMobile: mobile
         });
+        if (mobile) await enableTouch(page);
         const errors = [],
             external = [];
         page.on('pageerror', (e) => errors.push(e.message));

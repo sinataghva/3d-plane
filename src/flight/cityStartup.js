@@ -6,9 +6,8 @@ import { isIosDevice } from './recovery.js';
 const key = 'open-skies.city-start';
 const expiry = 120000;
 
-/** @param {string} mission */
-export function beginCityStartup(mission) {
-    const region = MISSIONS[mission]?.region;
+/** @param {string} mission @param {import('../regions.js').Region} [region] */
+export function beginCityStartup(mission, region = MISSIONS[mission]?.region) {
     const compact = !!region?.compact && isIosDevice();
     const version = region?.version;
     const normal = { compact, menu: false, finish() {} };

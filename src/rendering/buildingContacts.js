@@ -66,7 +66,10 @@ export function buildingContacts() {
                     const b = g.boundingSphere;
                     if (
                         !b ||
-                        Math.hypot(x - b.center.x, z - b.center.z) >
+                        Math.hypot(
+                            x - mesh.position.x - b.center.x,
+                            z - mesh.position.z - b.center.z
+                        ) >
                             b.radius + SIZE / 2 + 8
                     )
                         continue;

@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import { roadWidth } from './roadSurface.js';
 import structureAccess from '../../data/tehran/structure-access.json';
 const restrictedRoads = new Set(structureAccess.excludedWayIds);
@@ -420,6 +421,7 @@ export function createRoadTraffic(world) {
         0xe6e3d8, 0x9bafb3, 0xa34739, 0x405e7f, 0x89927b, 0x555963
     ].map((c) => new THREE.Color(c));
     const dummy = new THREE.Object3D();
+    const first = new THREE.Vector3();
     /** @type {TrafficCar[]} */
     let cars = [];
     // Instance indices change as the camera moves. Keep a stable reference
@@ -441,6 +443,8 @@ export function createRoadTraffic(world) {
     // Paths and outgoing turns use stable global indices. A long edge may
     // belong to several adjacent packs, but is sampled only once.
     const references = new Map();
+    /** @type {Map<number,NonNullable<import('./sceneryBudget.js').Lease>>} */
+    const laneLeases = new Map();
     const permanent = new Map(
         world.data.city
             ? world.data.features
@@ -448,92 +452,179 @@ export function createRoadTraffic(world) {
                   .map((road) => [road.id, road])
             : []
     );
-    world.data.city?.register(
-        't',
-        (/** @type {import('./cityStream.js').Lanes} */ pack) => {
-            const touched = new Set();
-            for (const [
-                id,
-                roadId,
-                start,
-                end,
-                reverse,
-                spacing,
-                points,
-                roundabout
-            ] of pack.edges) {
-                references.set(id, (references.get(id) || 0) + 1);
-                if (network.edges[id]) continue;
-                const road = permanent.get(roadId) ?? {
-                    id: roadId,
-                    kind: 'road',
-                    name: '',
-                    line: true,
-                    points,
-                    ...(roundabout && { junction: 'roundabout' }),
-                    holes: []
-                };
-                const edge = {
-                    road,
+    const city = world.data.city,
+        laneIndex = city?.laneIndex;
+    /** @param {number} id @param {TrafficEdge} edge @param {Set<string>} touched */
+    function addLane(id, edge, touched) {
+        network.edges[id] = edge;
+        if (!network.outgoing.has(edge.start))
+            network.outgoing.set(edge.start, []);
+        const exits = network.outgoing.get(edge.start);
+        exits?.push(id);
+        exits?.sort((a, b) => a - b);
+        indexEdge(edge, id, touched);
+    }
+    /** @param {number[]} ids */
+    function dropLanes(ids) {
+        let changed = false;
+        for (const id of ids) {
+            const remaining = references.get(id) - 1;
+            if (remaining) {
+                references.set(id, remaining);
+                continue;
+            }
+            changed = true;
+            references.delete(id);
+            laneLeases.get(id)?.release();
+            laneLeases.delete(id);
+            const { start } = network.edges[id];
+            const others = network.outgoing.get(start)?.filter((n) => n !== id);
+            if (others?.length) network.outgoing.set(start, others);
+            else network.outgoing.delete(start);
+            delete network.edges[id];
+        }
+        if (!changed) return;
+        for (const [key, bucket] of cells) {
+            let active = 0;
+            for (const point of bucket)
+                if (references.has(point.edge)) bucket[active++] = point;
+            if (!active) cells.delete(key);
+            else bucket.length = active;
+        }
+        cars = cars.filter(
+            (car) =>
+                references.has(car.edge) &&
+                (!car.joining || references.has(car.previousEdge))
+        );
+    }
+    if (laneIndex && city) {
+        // The same mapped road can occur in several overlapping paint pages.
+        // Reuse its original direction and offset it once, in local metres.
+        city.register(
+            'r',
+            (/** @type {import('./geography.js').GeoFeature[]} */ features) => {
+                if (override === 0) return () => {};
+                /** @type {number[]} */
+                const ids = [];
+                const touched = new Set();
+                for (const road of features) {
+                    if (
+                        road.kind !== 'road' ||
+                        roadWidth(road) < 10 ||
+                        !suitableTrafficRoad(road, true)
+                    )
+                        continue;
+                    const tag = laneIndex(road.id);
+                    if (!tag) continue;
+                    const { first, oneway } = tag;
+                    const count = oneway === 'no' ? 2 : 1;
+                    if (!references.has(first)) {
+                        const local = buildTrafficNetwork(
+                            [{ ...road, oneway }],
+                            true
+                        );
+                        if (local.edges.length !== count) continue;
+                        const spacing = road.class === 'motorway' ? 76 : 106;
+                        // Charge paths, retained coordinates and seed buckets
+                        // only once even when several ground pages own a road.
+                        const bytes = local.edges.reduce(
+                            (n, { path }) =>
+                                n +
+                                1536 +
+                                path.points.length * 224 +
+                                Math.ceil(path.length / spacing) * 160,
+                            0
+                        );
+                        const lease = city.budget?.reserve(bytes);
+                        if (city.budget && !lease) continue;
+                        if (lease) {
+                            lease.ready();
+                            laneLeases.set(first, lease);
+                        }
+                        for (let i = 0; i < count; i++) {
+                            const edge = local.edges[i];
+                            if (edge.reverse !== -1) edge.reverse += first;
+                            edge.spacing = spacing;
+                            addLane(first + i, edge, touched);
+                        }
+                    }
+                    for (let i = 0; i < count; i++) {
+                        ids.push(first + i);
+                        references.set(
+                            first + i,
+                            (references.get(first + i) || 0) + 1
+                        );
+                    }
+                }
+                sortCells(touched);
+                if (touched.size) initialized = false;
+                return () => dropLanes(ids);
+            }
+        );
+    } else
+        city?.register(
+            't',
+            (/** @type {import('./cityStream.js').Lanes} */ pack) => {
+                const touched = new Set();
+                /** @type {number[]} */
+                const ids = [];
+                for (const [
+                    id,
+                    roadId,
                     start,
                     end,
                     reverse,
                     spacing,
-                    path: trafficPath(points)
-                };
-                network.edges[id] = edge;
-                if (!network.outgoing.has(start))
-                    network.outgoing.set(start, []);
-                const exits = network.outgoing.get(start);
-                exits?.push(id);
-                // Preserve the original deterministic turn order across packs.
-                exits?.sort((a, b) => a - b);
-                indexEdge(edge, id, touched);
+                    points,
+                    roundabout
+                ] of pack.edges) {
+                    ids.push(id);
+                    references.set(id, (references.get(id) || 0) + 1);
+                    if (network.edges[id]) continue;
+                    const road = permanent.get(roadId) ?? {
+                        id: roadId,
+                        kind: 'road',
+                        name: '',
+                        line: true,
+                        points,
+                        ...(roundabout && { junction: 'roundabout' }),
+                        holes: []
+                    };
+                    addLane(
+                        id,
+                        {
+                            road,
+                            start,
+                            end,
+                            reverse,
+                            spacing,
+                            path: trafficPath(points)
+                        },
+                        touched
+                    );
+                }
+                sortCells(touched);
+                if (!cars.length) initialized = false;
+                return () => dropLanes(ids);
             }
-            sortCells(touched);
-            if (!cars.length) initialized = false;
-            return () => {
-                for (const [id] of pack.edges) {
-                    const remaining = references.get(id) - 1;
-                    if (remaining) {
-                        references.set(id, remaining);
-                        continue;
-                    }
-                    references.delete(id);
-                    const { start } = network.edges[id];
-                    const others = network.outgoing
-                        .get(start)
-                        ?.filter((n) => n !== id);
-                    if (others?.length) network.outgoing.set(start, others);
-                    else network.outgoing.delete(start);
-                    delete network.edges[id];
-                }
-                for (const [key, bucket] of cells) {
-                    const active = bucket.filter((p) => references.has(p.edge));
-                    if (!active.length) cells.delete(key);
-                    else if (active.length !== bucket.length)
-                        cells.set(key, active);
-                }
-                cars = cars.filter(
-                    (car) =>
-                        references.has(car.edge) &&
-                        (!car.joining || references.has(car.previousEdge))
-                );
-            };
-        }
-    );
+        );
     return {
         mesh,
         get paths() {
             return network.edges.filter(Boolean).map((e) => e.path);
         },
         visibleCars,
+        // The preview uses the same unrounded pose as contacts and culling.
+        firstVisible() {
+            return count ? first.clone() : null;
+        },
         preview() {
             const bucket = cells.values().next().value;
             return bucket?.[0] || null;
         },
         reset() {
             visibleCars.length = 0;
+            mesh.count = count = 0;
             cars = [];
             nextId = 1;
             initialized = false;
@@ -570,7 +661,7 @@ export function createRoadTraffic(world) {
         },
         /** @param {import('three').Vector3|{x:number,y:number,z:number}} position @param {string} quality @param {number} delta @param {THREE.Camera} [camera] */
         update(position, quality, delta, camera) {
-            if (tehran && camera) {
+            if ((tehran || laneIndex) && camera) {
                 camera.updateMatrixWorld();
                 frustum.setFromProjectionMatrix(
                     viewProjection.multiplyMatrices(
@@ -662,29 +753,77 @@ export function createRoadTraffic(world) {
                           .sort((a, b) => distanceTo(a) - distanceTo(b))
                           .slice(0, Math.floor(limit * 0.4))
                     : [];
+                // The first decoded page can be behind the camera and fill
+                // the entire pool. Let newly arrived forward lanes take only
+                // off-screen slots, preserving cars the pilot can already see.
+                /** @type {number[]} */
+                const hidden = [];
+                if (laneIndex && initial && camera) {
+                    /** @param {{x:number,z:number}} p */
+                    const inView = (p) => {
+                        sphere.center.set(p.x, height(p.x, p.z) + 1, p.z);
+                        return frustum.intersectsSphere(sphere);
+                    };
+                    occupied.forEach((p, index) => {
+                        if (!inView(p)) hidden.push(index);
+                    });
+                    if (hidden.length || cars.length < limit) {
+                        const forward = buckets.flat().filter(inView);
+                        // Give the motorway under the flight path a head
+                        // start while keeping nearby arterials competitive.
+                        const score = (
+                            /** @type {typeof forward[number]} */ p
+                        ) =>
+                            distanceTo(p) -
+                            (network.edges[p.edge].road.class === 'motorway'
+                                ? 350
+                                : 0);
+                        forward.sort((a, b) => score(a) - score(b));
+                        preferred.push(...forward.slice(0, limit));
+                    }
+                }
                 // Reserve a bounded share for the busy avenue, then retain the
                 // normal interleaved coverage. Occupancy rejects duplicate seeds.
                 const order = [...preferred];
                 for (let pass = 0; buckets.some((b) => b.length > pass); pass++)
                     for (const bucket of buckets)
                         if (bucket[pass]) order.push(bucket[pass]);
-                for (const p of order) {
-                    if (cars.length >= limit) break;
+                for (const [rank, p] of order.entries()) {
+                    if (
+                        cars.length >= limit &&
+                        (!hidden.length || rank >= preferred.length)
+                    )
+                        break;
                     if (
                         occupied.some(
                             (q) =>
                                 Math.hypot(p.x - q.x, p.z - q.z) <
-                                (tehran ? 14 : rural ? 100 : 65)
+                                (tehran
+                                    ? 14
+                                    : laneIndex
+                                      ? 26
+                                      : rural
+                                        ? 100
+                                        : 65)
                         )
                     )
                         continue;
                     const edge = network.edges[p.edge];
+                    if (cars.length >= limit) {
+                        const slot = hidden.pop();
+                        if (slot === undefined) break;
+                        cars.splice(slot, 1);
+                        occupied.splice(slot, 1);
+                    }
                     cars.push({
                         id: nextId++,
                         edge: p.edge,
                         path: edge.path,
                         distance: p.distance,
-                        speed: 7 + random(p.seed) * 5,
+                        speed: laneIndex
+                            ? (edge.road.class === 'motorway' ? 23 : 15) +
+                              random(p.seed) * 5
+                            : 7 + random(p.seed) * 5,
                         color: tehran
                             ? Math.floor(random(p.seed + 29) * 6)
                             : p.seed % 6,
@@ -698,6 +837,7 @@ export function createRoadTraffic(world) {
                 lastZ = position.z;
                 lastLimit = limit;
             }
+            setAnchor(mesh.position, position);
             count = 0;
             for (const car of cars) {
                 const p = sampleTrafficPath(car.path, car.distance),
@@ -756,6 +896,14 @@ export function createRoadTraffic(world) {
                       : 0.08;
                 const y = roadHeight(p) + clearance,
                     y2 = roadHeight(q) + clearance;
+                const range = laneIndex
+                    ? Math.hypot(distance, position.y - y)
+                    : distance;
+                if (
+                    laneIndex &&
+                    (range >= 1500 || world.elevationStream?.sea(p.x, p.z))
+                )
+                    continue;
                 if (tehran) {
                     const contact = (car.contact ??= {
                         id: car.id,
@@ -766,12 +914,13 @@ export function createRoadTraffic(world) {
                     contact.position.set(p.x, y + 0.9, p.z);
                     contact.available = true;
                 }
-                if (tehran && camera) {
+                if ((tehran || laneIndex) && camera) {
                     sphere.center.set(p.x, y + 1, p.z);
                     if (!frustum.intersectsSphere(sphere)) continue;
                 }
                 if (car.contact) visibleCars.push(car.contact);
-                dummy.position.set(p.x, y, p.z);
+                if (count === 0) first.set(p.x, y, p.z);
+                dummy.position.set(p.x, y, p.z).sub(mesh.position);
                 dummy.rotation.set(
                     0,
                     -Math.atan2(q.z - back.z, q.x - back.x),
@@ -792,10 +941,14 @@ export function createRoadTraffic(world) {
                 dummy.updateMatrix();
                 mesh.setMatrixAt(count, dummy.matrix);
                 mesh.setColorAt(count, palette[car.color]);
-                fades.setX(
-                    count,
-                    Math.max(0, Math.min(1, (1500 - distance) / 300))
-                );
+                let fade = Math.max(0, Math.min(1, (1500 - range) / 300));
+                if (
+                    laneIndex &&
+                    !car.joining &&
+                    !network.outgoing.has(edge.end)
+                )
+                    fade *= Math.min(1, (car.path.length - car.distance) / 35);
+                fades.setX(count, fade);
                 count++;
             }
             mesh.count = count;
@@ -807,10 +960,13 @@ export function createRoadTraffic(world) {
             return {
                 trafficCars: count,
                 trafficActive: cars.length,
-                trafficCandidates: candidates
+                trafficCandidates: candidates,
+                ...(laneIndex && { trafficLanes: references.size })
             };
         },
         dispose() {
+            for (const lease of laneLeases.values()) lease.release();
+            laneLeases.clear();
             geometry.dispose();
             material.dispose();
         }

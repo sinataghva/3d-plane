@@ -36,12 +36,12 @@ test('the temperate default preserves Paris and regional overrides stay local', 
     const rural = createAtmosphere('luxeuil');
     const other = createAtmosphere('future-region');
     expect(paris.fog.color.getHex()).toBe(0xa9bfd2);
-    expect(paris.fog.density).toBe(0.000165);
+    expect(paris.fog.density).toBeCloseTo(0.000022, 10);
     expect(other.fog.density).toBe(paris.fog.density);
     expect(rural.fog.density).toBeLessThan(paris.fog.density);
     for (const atmosphere of [paris, rural, other]) {
         atmosphere.setTime('night');
-        expect(atmosphere.fog.density).toBe(0.000135);
+        expect(atmosphere.fog.density).toBeCloseTo(0.000018, 10);
         atmosphere.sky.geometry.dispose();
         atmosphere.sky.material.dispose();
     }

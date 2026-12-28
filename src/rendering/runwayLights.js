@@ -35,7 +35,7 @@ function halo() {
 /** Geometry follows mapped edges. Threshold colours describe direction,
  * not a surveyed lighting plan. @param {Lane} lane @param {Height} height
  * @param {Clear} clear @param {boolean} glow */
-export function runwayGeometry(lane, height, clear, glow) {
+export function runwayGeometry(lane, height, clear, glow, ox = 0, oz = 0) {
     const { points, width, paved } = lane;
     const a = points[0],
         b = points[points.length - 1];
@@ -61,9 +61,9 @@ export function runwayGeometry(lane, height, clear, glow) {
             for (const i of [0, 1, 2, 0, 2, 3]) {
                 const side = (i === 1 || i === 2 ? 1 : -1) * facing;
                 positions.push(
-                    x - v * side * half,
+                    x - ox - v * side * half,
                     y + (i >= 2 ? top : bottom),
-                    z + u * side * half
+                    z - oz + u * side * half
                 );
                 colors.push(...color);
                 if (glow) uv.push(side * 0.5 + 0.5, i >= 2 ? 1 : 0);
@@ -144,10 +144,15 @@ export function createRunwayLights(height, clear) {
                       transparent: true,
                       depthWrite: false
                   });
+            const a = lane.points[0],
+                b = lane.points[lane.points.length - 1],
+                ox = (a[0] + b[0]) / 2,
+                oz = (a[1] + b[1]) / 2;
             mesh = new THREE.Mesh(
-                runwayGeometry(lane, height, clear, glow),
+                runwayGeometry(lane, height, clear, glow, ox, oz),
                 material
             );
+            mesh.position.set(ox, 0, oz);
             mesh.renderOrder = glow ? 2 : 1;
             mesh.receiveShadow = !glow;
             group.add(mesh);

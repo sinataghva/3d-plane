@@ -324,3 +324,37 @@ body.settings-open
         padding-block: 0;
     }
 }
+#settings-dialog .sortie-brief {
+    grid-column: 1 / -1;
+    margin: 8px 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #233e48;
+}
+/* Keep Resume visible below the interception briefing on short screens. */
+@media (orientation: landscape) and (max-height: 390px),
+    (orientation: landscape) and (min-height: 501px) and (max-height: 610px) {
+    #settings-dialog:has(.sortie-brief) {
+        padding-block: 4px;
+    }
+    #settings-dialog:has(.sortie-brief) .deck-stamp {
+        display: none;
+    }
+    #settings-dialog:has(.sortie-brief) h2 {
+        font-size: 26px;
+        margin: 0;
+    }
+    #settings-dialog .sortie-brief {
+        margin: 3px 0;
+        font-size: 12px;
+        line-height: 1.25;
+    }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 640px) {
+    #settings-dialog:has(.sortie-brief) .settings-field {
+        gap: 2px;
+    }
+    #settings-dialog:has(.sortie-brief) .settings-field label {
+        font-size: 13px;
+    }
+}

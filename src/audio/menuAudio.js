@@ -1,4 +1,4 @@
-import { createScore } from './music.js';
+import { createScore, musicTheme } from './music.js';
 
 /** Flight and menu audio share the user's gesture, device volume and mute setting.
  * @type {{volume: number, muted: boolean, music:boolean, musicLevel:number, engineLevel:number} | undefined} */
@@ -92,14 +92,14 @@ function tickPreview() {
     );
     if (audible) score.preview(previewId, prefs.musicLevel, loading);
 }
-/** @param {string} id */
-export function previewMusic(id, launching = false) {
+/** @param {{aircraft:string,id:string}} flight */
+export function previewMusic(flight, launching = false) {
     const prefs = audioSettings();
     if (!context || !prefs.music || !prefs.musicLevel || !prefs.volume) {
         stopMenuMusic();
         return;
     }
-    previewId = id;
+    previewId = musicTheme(flight.aircraft, flight.id);
     loading = launching;
     if (!timer) {
         timer = window.setInterval(tickPreview, 100);

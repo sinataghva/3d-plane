@@ -1,3 +1,4 @@
+import { localBatch } from './localBatch.js';
 import { Color, ShapeUtils, Vector2 } from 'three';
 import { parisBuildingStyle } from './parisMaterials.js';
 
@@ -120,7 +121,7 @@ export function districtGeometry(rows, grid, excluded) {
     }
     offsets[rows.length] = size.length;
     return {
-        position: new Float32Array(position),
+        ...localBatch(position),
         color: new Uint8Array(color),
         size: new Float32Array(size),
         indices:

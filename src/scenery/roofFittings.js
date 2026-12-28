@@ -172,13 +172,17 @@ export function roofFittings(dry = false) {
                     keep.add(id);
                     if (live.has(id)) continue;
                     const cell = [...bucket].flat();
-                    const mesh = pool.acquire(cell.length / 7);
+                    const mesh = pool.acquire(
+                        cell.length / 7,
+                        a * 500 + 250,
+                        b * 500 + 250
+                    );
                     for (let k = 0; k < cell.length; k += 7) {
                         matrix.makeScale(cell[k + 3], cell[k + 5], cell[k + 4]);
                         matrix.setPosition(
-                            cell[k],
+                            cell[k] - mesh.position.x,
                             cell[k + 2] + cell[k + 5] * 0.5,
-                            cell[k + 1]
+                            cell[k + 1] - mesh.position.z
                         );
                         mesh.setMatrixAt(k / 7, matrix);
                         mesh.setColorAt(k / 7, color.setHex(cell[k + 6]));

@@ -69,6 +69,7 @@ import {
     updateAirplaneCockpitVisibility,
     updateAirplaneControlSurfaces
 } from './aircraft/airplane.js';
+import { createOcean, webglOcean } from './effects/ocean.js';
 import { primeWater } from './effects/waterEffects.js';
 import { aircraftReflection } from './effects/aircraftReflection.js';
 import { addWeatherClouds } from './effects/clouds.js';
@@ -122,8 +123,9 @@ window.addEventListener('unhandledrejection', (event) => {
 
 /** @param {ReturnType<import('./ui/missions.js').missionFor>} mission
  * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading
- * @param {{compact:boolean,finish:()=>void}} startup */
-export async function startApp(mission, sceneryLoading, startup) {
+ * @param {{compact:boolean,finish:()=>void}} startup
+ * @param {typeof import('./automation/draftFlight.js')|null} [draft] */
+export async function startApp(mission, sceneryLoading, startup, draft) {
     const { compact } = startup;
     let loadingFinished = false;
     /** @type {(()=>void)|undefined} */
@@ -198,16 +200,11 @@ export async function startApp(mission, sceneryLoading, startup) {
         }
     }
     document.title = `${mission.title} · Open Skies`;
-    updateFlightGuide(roster.primary, roster);
+    const interception = mission.id === 'al-dhafra';
+    updateFlightGuide(roster.primary, roster, interception);
     const mapCaption = document.querySelector('#world-map p');
     if (mapCaption)
         mapCaption.textContent = `${mission.title} · north up · live position`;
-    const dataLink = document.querySelector('#world-map a[download]');
-    if (dataLink)
-        dataLink.setAttribute(
-            'href',
-            `${import.meta.env.BASE_URL}data/${spec.id}/${spec.sources.map}`
-        );
     let closed = false;
     let disposeFlight = () => {};
     let clearRecovery = () => {};
@@ -235,13 +232,23 @@ export async function startApp(mission, sceneryLoading, startup) {
                 import.meta.env.DEV &&
                 new URLSearchParams(location.search).get('stream') === 'off'
             ));
-    if (dataLink && spec.delivery?.terrain) {
-        dataLink.setAttribute('href', packPath(spec) + 'map.gz');
-        dataLink.setAttribute('download', spec.id + '-map.json.gz');
+    const dataLink = document.querySelector('#world-map a[download]');
+    const overture = streamCity && spec.provider === 'overture';
+    if (dataLink) {
+        const packed =
+            import.meta.env.PROD || spec.delivery?.terrain || overture;
+        const archive = import.meta.env.PROD ? 'map.gz.bin' : 'map.gz';
+        const source = `${import.meta.env.BASE_URL}data/${spec.id}/${spec.sources.map}`;
+        dataLink.setAttribute(
+            'href',
+            packed ? packPath(spec) + archive : source
+        );
+        dataLink.setAttribute(
+            'download',
+            packed ? spec.id + '-map.json.gz' : ''
+        );
     }
-    if (dataLink && streamCity && spec.provider === 'overture') {
-        dataLink.setAttribute('href', packPath(spec) + 'map.gz');
-        dataLink.setAttribute('download', spec.id + '-map.json.gz');
+    if (dataLink && overture) {
         dataLink.textContent = '© OpenStreetMap · Overture · ODbL data';
         const sources = document.createElement('a');
         sources.href =
@@ -294,6 +301,23 @@ export async function startApp(mission, sceneryLoading, startup) {
     }
     const planeState = createPlaneState(roster.primary);
     planeState.mission = mission.id;
+    const settings = new URLSearchParams(location.search);
+    const provence =
+        interception ||
+        (import.meta.env.DEV && draft && settings.get('provence') === '1')
+            ? await (
+                  await import('./intercept/provence.js')
+              ).createProvence(
+                  world,
+                  scene,
+                  camera,
+                  renderer.domElement,
+                  airplane,
+                  planeState,
+                  settings
+              )
+            : null;
+    provence?.reset();
     const flightRecovery = createFlightRecovery(
         planeState,
         world,
@@ -301,7 +325,8 @@ export async function startApp(mission, sceneryLoading, startup) {
         scene.userData
     );
     clearRecovery = flightRecovery.clear;
-    await flightRecovery.restore(world.elevationStream);
+    if (!provence?.intercept)
+        await flightRecovery.restore(world.elevationStream);
     bindDeviceRecovery(scene, planeState, world, recoveryId);
     if (world.elevationStream)
         await world.elevationStream.prepare([planeState.position]);
@@ -321,7 +346,6 @@ export async function startApp(mission, sceneryLoading, startup) {
     const restoreRandom = visualScenario ? useSeededRandom(12345) : null;
     const roadStructures = createRoadStructures(world);
     if (sceneryLoading) await sceneryLoading.paint();
-    const settings = new URLSearchParams(location.search);
     const useModels =
         !scene.userData.legacy && settings.get('models') !== 'original';
     rural?.update(
@@ -362,14 +386,51 @@ export async function startApp(mission, sceneryLoading, startup) {
     scene.add(airbase);
     const atlasDisplay = transport ? createAtlasDisplay(world) : null;
     if (atlasDisplay) scene.add(atlasDisplay.root, atlasDisplay.jumpers.group);
-    const parkedAircraft = createParkedAircraft(world);
+    // The bare geography draft stays available for matched comparisons.
+    const parkedAircraft =
+        provence?.parking ??
+        (import.meta.env.DEV && draft
+            ? {
+                  group: new THREE.Group(),
+                  spots: [],
+                  batches: [],
+                  update() {}
+              }
+            : createParkedAircraft(world));
     scene.add(parkedAircraft.group);
     airbase.userData.summary.parkedAircraft = parkedAircraft.spots.length;
     const serviceVehicles = createServiceVehicles(world, parkedAircraft.spots);
     scene.add(serviceVehicles.group);
     airbase.userData.summary.serviceVehicles = serviceVehicles.spots.length;
     const roadTraffic = createRoadTraffic(world);
+    if (
+        import.meta.env.DEV &&
+        spec.id === 'gulf' &&
+        settings.get('gulfRoads') === '0'
+    )
+        roadTraffic.setLimit(0);
     scene.add(roadTraffic.mesh);
+    const density = import.meta.env.DEV ? settings.get('ships') : null;
+    const fleetSize =
+        density === '0'
+            ? 0
+            : density === '48'
+              ? 48
+              : density === '144'
+                ? 144
+                : 96;
+    const seaLevel = -(world.elevationStream?.grid.datum ?? 0);
+    const fleetLoad =
+        spec.id === 'gulf' && world.elevationStream && fleetSize
+            ? import('./scenery/shipTraffic.js')
+                  .then(({ createShipTraffic }) =>
+                      createShipTraffic(fleetSize, seaLevel)
+                  )
+                  .catch((error) => {
+                      console.warn('Civilian shipping unavailable', error);
+                      return null;
+                  })
+            : null;
     const trains = createParisTrains(world, life.routes ?? {}, life.services);
     if (trains) scene.add(trains.mesh);
     // A longer near plane preserves facade depth precision in the chase view.
@@ -418,6 +479,35 @@ export async function startApp(mission, sceneryLoading, startup) {
         if (!world.quays)
             releaseWarmup = primeWater(scene, groundDetail.waterEffects);
     }
+    const ocean =
+        world.elevationStream &&
+        createOcean(
+            world.elevationStream,
+            budget,
+            groundDetail.waterEffects.uniforms.waterTime
+        );
+    if (ocean) {
+        const surface =
+            /** @type {THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>} */ (
+                airbase.children[0]
+            ).material;
+        const sun = scene.userData.solar;
+        // The ocean computes the solar path from the same disc as the sky.
+        // Leave the sprite out of the shore pass to avoid a second sun.
+        sun.sprite.userData.skipShore = true;
+        const relief = airbase.getObjectByName('Distant terrain');
+        if (relief instanceof THREE.Mesh) {
+            if (reflection) relief.material.userData.oceanSky = sun.sky.horizon;
+            else webglOcean(relief.material, sun);
+        }
+        if (!reflection) webglOcean(surface, sun, ocean);
+        else
+            surface.userData.ocean = {
+                ...ocean,
+                reflection: reflection?.uniforms,
+                sun
+            };
+    }
     if (world.quays) {
         const river = airbase.getObjectByName('Seine');
         if (river instanceof THREE.Mesh)
@@ -449,6 +539,7 @@ export async function startApp(mission, sceneryLoading, startup) {
               })
             : null;
 
+    if (!useModels && provence) await provence.load(true, false);
     if (!scene.userData.legacy) {
         const { loadLaunchModel, lightHangar, aircraftLibrary } =
             await import('./aircraft/fleet.js');
@@ -467,7 +558,14 @@ export async function startApp(mission, sceneryLoading, startup) {
             useModels &&
                 Promise.all([
                     import('./scenery/sceneAssets.js'),
-                    loadLaunchModel(scene, roster.primary, airplane, library)
+                    provence
+                        ? provence.load(smallTextures || mobile)
+                        : loadLaunchModel(
+                              scene,
+                              roster.primary,
+                              airplane,
+                              library
+                          )
                 ]).then(([{ loadScenery }]) =>
                     loadScenery(
                         scene,
@@ -486,6 +584,11 @@ export async function startApp(mission, sceneryLoading, startup) {
             settings.get('lighting') !== 'original' && lightHangar(scene, true)
         ]);
     }
+    // Overlap the two hull downloads with aircraft preparation. Attach the
+    // fleet before the warmup draw so the first pass includes its shaders.
+    const shipping = await fleetLoad;
+    if (shipping) scene.add(shipping.group);
+    const combat = provence?.combat;
     const clouds = await addWeatherClouds(scene, renderer, camera, mobile);
     const weatherEffects = createWeatherEffects(scene, airplane, mission);
     scene.userData.runwayLights = groundDetail.runwayLights;
@@ -495,6 +598,13 @@ export async function startApp(mission, sceneryLoading, startup) {
     /** @param {number} delta @param {boolean} cockpit */
     function updateWeather(delta, cockpit) {
         const weather = environment.update(delta);
+        ocean?.update(camera.position, weather, scene.userData.tier);
+        shipping?.update(
+            camera.position,
+            focalPixels(camera, renderer.domElement),
+            scene.userData.tier === 'standard',
+            weather.night
+        );
         clouds.update(delta, camera, weather);
         weatherEffects.update(delta, camera, weather, planeState, cockpit);
     }
@@ -556,11 +666,15 @@ export async function startApp(mission, sceneryLoading, startup) {
 
     const keyboard = createKeyboardState(roster.primary);
     const planePhysics = createPlanePhysics();
-    const cameraMode = createCameraModeToggle();
+    const interior = createInterior(scene, camera, renderer.domElement);
+    // Still-image scenarios await preparation explicitly before their first draw.
+    const cameraMode = createCameraModeToggle(
+        'chase',
+        () => !!visualScenario || interior.ready(controlledState())
+    );
     const cameraShortcut = createCameraShortcut(cameraMode);
     const hud = createHud();
     const cockpitOverlay = createCockpitOverlay();
-    const interior = createInterior(scene, camera, renderer.domElement);
     const destinationBeacon = createDestinationBeacon(scene);
     const miniMap = createMiniMap();
     const worldMap = createWorldMap(planeState);
@@ -583,7 +697,9 @@ export async function startApp(mission, sceneryLoading, startup) {
         environment.dispose();
         clouds.dispose();
         weatherEffects.dispose();
+        cameraMode.dispose?.();
         interior.dispose();
+        provence?.dispose();
         scene.userData.releaseDetails?.();
         crashView.dispose();
         impacts.dispose();
@@ -596,12 +712,14 @@ export async function startApp(mission, sceneryLoading, startup) {
         machEffect?.dispose();
         trains?.dispose();
         roadTraffic.dispose();
+        shipping?.dispose();
         roadStructures.dispose();
         airbase.userData.disposeDistricts?.();
         scene.userData.shadows?.contacts.map.dispose();
         airbase.userData.disposeDetail?.();
         heat?.dispose();
         reflection?.dispose();
+        ocean?.dispose();
         groundDetail.dispose();
         groundTexture.dispose();
         destinationBeacon.dispose();
@@ -657,6 +775,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         worldMap.resetView();
         trains?.reset();
         roadTraffic.reset();
+        shipping?.reset();
         groundDetail.waterEffects.reset();
         groundTexture.reset();
         machTransition.reset();
@@ -665,6 +784,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         flightAudio.reset();
         window.dispatchEvent(new Event('flight-input-clear'));
         resetPlaneState(planeState);
+        provence?.reset();
         motion = impactMotion(planeState);
         crashDescription = '';
         crashSoundPending = false;
@@ -940,10 +1060,9 @@ export async function startApp(mission, sceneryLoading, startup) {
                     scene.userData.quality,
                     0
                 );
-                const matrix = new THREE.Matrix4();
-                roadTraffic.mesh.getMatrixAt(0, matrix);
-                const car = new THREE.Vector3().setFromMatrixPosition(matrix);
-                planeState.position = { x: car.x, z: car.z, y: car.y + 8 };
+                const car = roadTraffic.firstVisible();
+                if (car)
+                    planeState.position = { x: car.x, z: car.z, y: car.y + 8 };
             }
         }
         // Static screenshot scenes need fully built and faded-in detail tiles.
@@ -1499,6 +1618,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                 triangles: renderer.info.render.triangles,
                 ...world.data.buildingStream?.stats(),
                 ...roadTraffic.stats(),
+                ...shipping?.stats(),
                 ...roadStructures.stats(),
                 ...budget.stats(),
                 ...world.elevationStream?.stats(),
@@ -1520,6 +1640,8 @@ export async function startApp(mission, sceneryLoading, startup) {
      * @param {import('./flight/input.js').KeyboardState} keyboard
      */
     function simulate(delta, keyboard) {
+        if (combat?.finished) return combat.step(delta, false);
+        shipping?.advance(delta);
         if (blueSmoke) planeState.smokeOn = Boolean(keyboard.smokeOn);
         const before = planeState.isAirborne
             ? { ...planeState, position: { ...planeState.position } }
@@ -1558,6 +1680,7 @@ export async function startApp(mission, sceneryLoading, startup) {
         machineGun?.update({ planeState, keyboard, delta });
         blueSmoke?.update(planeState, delta);
         range?.step(delta, keyboard);
+        combat?.step(delta, !!keyboard.space);
         updateMirage(
             airplane,
             planeState,
@@ -1613,11 +1736,29 @@ export async function startApp(mission, sceneryLoading, startup) {
                 camera,
                 scene,
                 shore: reflection?.uniforms.shore,
+                shipping,
+                roadTraffic,
                 apron: parkedAircraft.batches.find(
                     (batch) => batch.type === 'airliner'
                 )?.group
             }
         });
+    const inspection =
+        import.meta.env.DEV && draft && automation
+            ? draft.inspectFlight(world, planeState, automation, () => ({
+                  ...budget.stats(),
+                  ...world.data.buildingStream?.stats(),
+                  ...world.elevationStream?.stats(),
+                  ...delivery?.stats(),
+                  ...groundTexture.stats(),
+                  terrainTiles: airbase.userData.terrainTiles?.stats(),
+                  geometries: renderer.info.memory.geometries,
+                  textures: renderer.info.memory.textures,
+                  calls: renderer.info.render.calls,
+                  triangles: renderer.info.render.triangles,
+                  parkedAircraft: parkedAircraft.spots.length
+              }))
+            : null;
     if (automation) {
         Object.assign(window, { planeAutomation: automation });
         const status = document.createElement('div');
@@ -1795,13 +1936,17 @@ export async function startApp(mission, sceneryLoading, startup) {
     /** @param {number} timestamp */
     function animate(timestamp) {
         if (closed) return;
-        if (timestamp - lastRecoverySave >= 2000) {
+        if (!combat && timestamp - lastRecoverySave >= 2000) {
             flightRecovery.save();
             lastRecoverySave = timestamp;
         }
         requestAnimationFrame(animate);
         timer.update(timestamp);
+        // A paused draft relocation owns the page requests until it can
+        // switch to verified terrain. Never race it with the old camera.
+        if (import.meta.env.DEV && inspection?.moving) return;
         const safe = contactReady();
+        if (import.meta.env.DEV) inspection?.sample(safe, timestamp);
         if (safe) {
             if (holdStart) waiting.remove();
             holdStart = 0;
@@ -1946,6 +2091,12 @@ export async function startApp(mission, sceneryLoading, startup) {
         );
         if (range) controls.enabled = mode !== 'maverick' && !range.following;
         if (trafficBench) trafficBench.position();
+        provence?.update(document.hidden ? 0 : Math.min(timer.getDelta(), 0.1));
+        combat?.render(
+            mode === 'cockpit',
+            experience.paused || photoMode.active || document.hidden || !safe,
+            flightAudio
+        );
         const specialView = range?.render(
             experience.paused ? 0 : timer.getDelta(),
             photoMode.active
@@ -1967,7 +2118,8 @@ export async function startApp(mission, sceneryLoading, startup) {
             experience.paused || !!goldenReview?.active || !document.hasFocus(),
             mode === 'cockpit' && !crashView.model,
             {
-                radio: range?.speaking,
+                radio: range?.speaking || combat?.speaking,
+                seeker: combat?.seeker,
                 crash: crashSoundPending,
                 wreck: crashView.sound,
                 listener: camera.position,
@@ -2175,6 +2327,7 @@ export async function startApp(mission, sceneryLoading, startup) {
                 ...bombing?.stats(),
                 ...world.data.buildingStream?.stats(),
                 ...roadTraffic.stats(),
+                ...shipping?.stats(),
                 ...roadStructures.stats(),
                 ...budget.stats(),
                 ...rural?.stats(),

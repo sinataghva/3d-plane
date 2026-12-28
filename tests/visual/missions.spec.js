@@ -125,7 +125,7 @@ test.describe('touchscreen', () => {
 
 test('mission card images and titles align', async ({ page }, info) => {
     await page.goto('/3d-plane/');
-    await expect(page.locator('.mission-card')).toHaveCount(4);
+    await expect(page.locator('.mission-card')).toHaveCount(5);
     for (const selector of ['.mission-photo', '.mission-copy strong']) {
         const tops = await page
             .locator(`.mission-card ${selector}`)
@@ -134,7 +134,7 @@ test('mission card images and titles align', async ({ page }, info) => {
             );
         expect(Math.abs(tops[0] - tops[1])).toBeLessThan(1);
         expect(Math.abs(tops[2] - tops[3])).toBeLessThan(1);
-        expect(Math.abs(tops[2] - tops[0])).toBeLessThan(1);
+        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
     }
     await page.screenshot({
         path: info.outputPath('aligned-mission-cards.png')

@@ -43,6 +43,12 @@ export function cloudVolume(scene, renderer, camera, compact) {
         illum = uniform(new T.Vector4()),
         sun = uniform(new T.Vector3());
     const pattern = texture3D(noise);
+    // Each octave repeats at a different interval. Wrap all three phases
+    // independently in JS so camera travel and wind never enter the march
+    // as large floats. Height stays in the chart's common vertical datum.
+    const phase = uniform(new T.Vector2()),
+        billowPhase = uniform(new T.Vector2()),
+        fleckPhase = uniform(new T.Vector2());
     // P: base altitude, depth and cover. L: wind clock, rain, dusk and night.
     // Equal fractions along each ray line up at fixed altitudes and draw
     // stripes against the horizon. Instead, intersect logarithmic distance
@@ -55,7 +61,7 @@ export function cloudVolume(scene, renderer, camera, compact) {
         ? 'vec3f(3700.,1550.,3700.)'
         : 'vec3f(3300.,2700.,3300.)';
     const march = wgslFn(`
-  fn marchClouds(tex:texture_3d<f32>,smp:sampler,cam:vec3f,d:vec3f,P:vec4f,L:vec4f,sun:vec3f,pixel:vec2f)->vec4f {
+  fn marchClouds(tex:texture_3d<f32>,smp:sampler,cam:vec3f,d:vec3f,P:vec4f,L:vec4f,sun:vec3f,pixel:vec2f,baseUV:vec2f,billowUV:vec2f,fleckUV:vec2f)->vec4f {
     let v=select(min(d.y,-0.0001),max(d.y,0.0001),d.y>0.);
     let lo=(P.x-cam.y)/v;
     let hi=(P.x+P.y-cam.y)/v;
@@ -92,12 +98,14 @@ export function cloudVolume(scene, renderer, camera, compact) {
       let dist=(next+last)*.5;
       let stepSize=next-last;
       last=next;
-      let wp=cam+d*dist-vec3f(L.x*4.,0.,-L.x);
+      let wp=cam+d*dist;
       let h=clamp((wp.y-P.x)/P.y,0.,1.);
-      let uvw=wp/${extent};
+      let local=wp/${extent};
+      let uvw=local+vec3f(baseUV.x,0.,baseUV.y);
+      let billowCoord=local.zxy*3.47+vec3f(billowUV.yx,0.);
       let broad=textureSampleLevel(tex,smp,uvw,0.).x;
-      let billow=textureSampleLevel(tex,smp,uvw.zxy*3.47,0.).x;
-      let fleck=${high ? 'textureSampleLevel(tex,smp,uvw.yzx*9.41,0.).x' : '.50'};
+      let billow=textureSampleLevel(tex,smp,billowCoord,0.).x;
+      let fleck=${high ? 'textureSampleLevel(tex,smp,local.yzx*9.41+vec3f(0.,fleckUV.yx),0.).x' : '.50'};
       // Suppress unresolved detail as the distance between samples grows.
       let spread=smoothstep(50.,500.,stepSize);
       let bank=broad*.73+mix(billow*.185+fleck*.085,.135,spread*.35);
@@ -106,7 +114,7 @@ ${
         ? `      let edge=.813-.52*P.z+max(.19-h,0.)*.61+pow(h,2.7)*.219;
       let density=smoothstep(edge-.041-.025*spread,edge+.074+.035*spread,bank)*smoothstep(0.,.115,h)*(1.-smoothstep(.76,1.,h));
       if(density<.001){continue;}
-      let cover=textureSampleLevel(tex,smp,uvw+sunlight,0.).x*.75+textureSampleLevel(tex,smp,(uvw+sunlight).zxy*3.47,0.).x*.25;
+      let cover=textureSampleLevel(tex,smp,uvw+sunlight,0.).x*.75+textureSampleLevel(tex,smp,billowCoord+sunlight.zxy*3.47,0.).x*.25;
       let occlusion=smoothstep(edge-.062,edge+.15,cover)*(1.-smoothstep(.38,.93,h));
       let diffuse=clamp(.54+h*.76-occlusion*.63-density*.083+(billow-.48)*.3+(fleck-.5)*.24,.025,1.);
       let colour=mix(shadow,lit,diffuse)+light*phase*(1.-occlusion);
@@ -150,7 +158,10 @@ ${
         params,
         illum,
         sun,
-        SK.screenCoordinate.xy
+        SK.screenCoordinate.xy,
+        phase,
+        billowPhase,
+        fleckPhase
     );
     const quad = new QuadMesh(pass);
     const mat = new MeshBasicNodeMaterial({
@@ -213,7 +224,13 @@ ${
         target.setSize(width, height);
         halfTexel.value.set(0.5 / width, 0.5 / height);
         camera.updateMatrixWorld();
-        cam.value.copy(camera.position);
+        cam.value.set(0, camera.position.y, 0);
+        const period = high ? 3700 : 3300;
+        const x = (camera.position.x - t * 4) / period;
+        const z = (camera.position.z + t) / period;
+        phase.value.set(x % 1, z % 1);
+        billowPhase.value.set((x * 3.47) % 1, (z * 3.47) % 1);
+        fleckPhase.value.set((x * 9.41) % 1, (z * 9.41) % 1);
         rot.value.setFromMatrix4(camera.matrixWorld);
         lens.value.set(
             1 / camera.projectionMatrix.elements[0],

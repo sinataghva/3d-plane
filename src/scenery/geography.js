@@ -35,7 +35,7 @@ import {
     tabiatApproachHeight
 } from './tehranLandmarks.js';
 /** @typedef {{id:string,kind:string,deckRise?:number,landUse?:string,name:string,points:number[][],holes:number[][][],line:boolean,width?:number,height?:number,aeroway?:string,icao?:string,surface?:string,lit?:string,buildingType?:string,roof?:string,roofTint?:number,roofShape?:string,palace?:boolean,ref?:string,class?:string,bridge?:string,tunnel?:string,covered?:string,layer?:string,intermittent?:string,railwayType?:string,waterwayType?:string,waterType?:string,gauge?:number,widthEstimated?:boolean,heightEstimated?:boolean,levels?:number,oneway?:string,junction?:string,lanes?:string}} GeoFeature */
-/** @typedef {{crossings?:import('./bridgeApproaches.js').Crossing[],tunnelIds?:string[],supplementalStreets?:string,sports?:import('./sports.js').Venue[],city?:import('./cityStream.js').CityStream,buildingStream?:import('./cityStream.js').CityStream,airfield?:string,airfieldLabel?:string,regionalSites?:boolean,esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid'|'temperate',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
+/** @typedef {{crossings?:import('./bridgeApproaches.js').Crossing[],tunnelIds?:string[],supplementalStreets?:string,sports?:import('./sports.js').Venue[],city?:import('./cityStream.js').CityStream,buildingStream?:import('./cityStream.js').CityStream,airfield?:string,airfieldLabel?:string,regionalSites?:boolean,mapLevels?:number[],esplanadeTrees?:number[][],centralSeine?:import('./parisQuays.js').SeineCut,fabric?:HTMLImageElement,landscape?:'arid'|'temperate',origin:number[],bounds:number[],features:GeoFeature[],places:{id:number,name:string,kind:string,point:number[]}[],timestamp:string}} GeoData */
 /** @typedef {import('./heightPages.js').Elevation} ElevationData */
 /** @typedef {ReturnType<typeof createGeography>} Geography */
 /** @type {Geography|null} */
@@ -509,6 +509,12 @@ export function createGeography(data, dem, departure, elevationStream) {
         }
         if (x < minX || x > maxX || z < minZ || z > maxZ) return '';
         if (quays?.bridges.contains(x, z, y, clearance)) return 'building';
+        if (
+            elevationStream?.grid.shore &&
+            y <= height(x, z) + 0.7 &&
+            elevationStream.sea(x, z)
+        )
+            return 'water';
         // Paris source footprints precede water polygons at the quays.
         if (
             parisSites.length &&
@@ -586,6 +592,7 @@ export function createGeography(data, dem, departure, elevationStream) {
         data,
         dem,
         elevationStream,
+        overviewHeight: sample,
         coarseTerrainHeight: elevationStream?.coarseTerrainHeight,
         terrainRows,
         terrainSegments,

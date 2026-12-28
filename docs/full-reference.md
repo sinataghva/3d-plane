@@ -4,22 +4,46 @@ For the one-click game link, basic controls, and local setup, start with the [ma
 
 An educational browser-based 3D airplane simulator built with Three.js and Vite.
 
-Choose a Robin DR400/140B Dauphin 4 at Saint-Cyr-l’École near Versailles, a Mirage 2000 at Luxeuil–Saint-Sauveur, an IIAF-liveried F-4 Phantom at Tehran Mehrabad, or a Rafale C at the Paris Air Show. Explore cached, real-world-inspired scenery with arcade flight physics, three standard camera modes, live instruments, radar and a full-screen regional map. Free flight is the default; guides and landing challenges are optional.
+Explore five regions with arcade flight physics, three standard camera modes, live instruments and a full-screen regional map. Choose a sightseeing flight, lead an air display or join a fictional scramble over the Gulf.
 
 ## Choose your flight
 
-The startup screen offers four visual cards captured from the game itself:
+Each destination card shows a scene captured in flight.
 
 | Experience             | Aircraft                    | Flying style                                             |
 | ---------------------- | --------------------------- | -------------------------------------------------------- |
 | Saint-Cyr · Versailles | Robin DR400/140B | Relaxed sightseeing, gardens and villages                |
 | Luxeuil · Haute-Saône  | Mirage 2000                 | Jet flight, banked turns and optional navigation circuit |
 | Tehran · Mehrabad | IIAF F-4 Phantom · Golden Crown F-5s | Southern Range, Maverick TV, formation handoff and city/desert exploration |
-| Paris Air Show · Le Bourget | Rafale C · Patrouille de France Alpha Jets | Display flying, formation changes and sightseeing along the Seine |
+| Paris Air Show · Le Bourget | Rafale C · Patrouille de France Alpha Jets · A400M Atlas | Displays, paratrooper drops and sightseeing along the Seine |
+| Al Dhafra · Gulf | EC 1/7 Provence Rafale C | [Drone interception](#al-dhafra-interception) with five friendly jets |
 
 Select a card for its full-screen preview, then press **Play**. **Change flight** returns to selection with a
 fresh simulation. Find it in the settings menu. The picker fits phone screens in
-portrait and landscape; flying on phones uses landscape. All experiences default to unrestricted free flight.
+portrait and landscape. Turn the phone to landscape to fly.
+
+### Al Dhafra interception
+
+Select **Al Dhafra** or open `/3d-plane/?mission=al-dhafra`. You fly **Provence Six (P6)**. The first four drones launch on mission start. Four more launch every two minutes. French radio calls have captions.
+
+1. **Scramble.** Follow P5 at about 13 km/h. Manage the gap yourself. Turn left onto **31L** toward the Gulf and wait for clearance. Rotate gently at 230 km/h and raise the gear with **G**.
+2. **Find your sector.** Hold **M** or tap the minimap. You draw A, B, C, E or F at random. A teammate always covers the inland reserve D. Two drones in each wave head for destinations in their starting sector and two head inland toward D. Each drone can change hands individually as it crosses boundaries. Follow the pilot ID on the track.
+3. **Choose a contact.** In chase view, the arrow points toward the nearest live contact assigned to you without a missile already on the way. **BRG** gives its bearing from north. Select a diamond on the map to replace that cue with the drone’s own heading and speed. Tap the selected track name to restore automatic guidance. The selection changes only the cue.
+4. **Intercept.** Turn the nose toward a drone within **16 km**. Press **Space** or tap **Lock** to search. In chase view the white rings turn red on lock. In the cockpit look for **LOCK** on the glass or a green arrow toward an off-glass lock. Press **Space** again or tap **Launch**. **ENG** means a missile is in flight. Tap **Cancel** while searching or use **Esc** to cancel a search or lock. Opening the map also cancels acquisition. Flight and missiles already launched continue.
+5. **Keep watch.** The eight MICA missiles refill together 30 seconds after the eighth shot. **Down** counts your interceptions. **Team** includes yours and the other five pilots’. Ground impacts leave map markers. The tenth impact triggers a warning. The eleventh ends the sortie. **Retry** starts a fresh scramble.
+
+#### Reading the displays
+
+| Display | What it shows |
+| --- | --- |
+| Forward radar | **Q** or a tap on the range cycles **160 → 80 → 20 km**. The search volume stays at 160 km and 140° × 140°. The scope stays level through a bank. An amber circle identifies the nearest available local return. Red confirms lock. |
+| Minimap and outside view | Drone symbols require visual contact. Look for red brackets around drones and green numbered brackets around visible teammates. |
+| L16 map | A solid diamond marks a local detection, a hollow diamond a shared report. Yellow indicates a missile in flight and grey indicates a last sighting for up to ten seconds. An arrow shows the direction of travel. Select a report to see which sensors contributed. Tap again to cycle grouped tracks. |
+| Rafale cockpit | The left screen shows the local radar and accepts a tap to change range. The centre screen shows L16. The lock cue stays on the head-up display. |
+
+Use **Radar coverage** on the full map to inspect the fictional sensor ranges. Six Rafales contribute forward scans, G1–G3 cover 85 km each and the A1 airborne radar covers 180 km. Tankers, container ships and road traffic are scenery and do not generate tracks.
+
+See [Gulf scenery and data credits](../data/gulf/README.md), [Provence aircraft](../public/aircraft/README.md#al-dhafra) and [civilian ships](../public/maritime/README.md).
 
 ### Paris Air Show
 
@@ -132,8 +156,8 @@ node scripts/flight/validate-jet-flight.mjs
 ```
 
 Source layers and nine original elevation tiles stay in `data/luxeuil/cache/`.
-Normal play loads only local `data/luxeuil/map.json` and `elevation.json`.
-Credits below apply to all four regions. Successful downloads are reused; the importer
+Normal play loads the local scenery package and elevation grid. The flight map links to the source map download.
+Credits below apply to all five regions. Successful downloads are reused; the importer
 works offline once the cache is complete. `OVERPASS_ENDPOINT` can select another
 public instance if the default is unavailable; no authentication is required.
 
@@ -164,19 +188,19 @@ with finer sampling around Damavand, slope-dependent snow and weather-dependent
 visibility. It remains outside the playable terrain and collision model. On Tehran's map, landmarks have stronger labels while
 street names use lighter plates, with Persian text drawn as complete shaped runs.
 
-Tehran's full map uses a **2,048-pixel overview through 400%**, locally rendered
-**4,096-pixel-equivalent detail above 400–800%**, **8,192-pixel-equivalent
-detail above 800–1,200%**, and **16,384-pixel-equivalent detail above 1,200–1,600%**.
+Tehran's full map uses a **2,048-pixel overview through 4×**, locally rendered
+**4,096-pixel-equivalent detail above 4×–8×**, **8,192-pixel-equivalent
+detail above 8×–12×**, and **16,384-pixel-equivalent detail above 12×–16×**.
 Visible tiles show sharper surface geometry with street
-names. Above 1,200%, building outlines, road casings and additional street
+names. Above 12×, building outlines, road casings and additional street
 labels use the selected hybrid style, retaining the original green-space colors
 and solid pedestrian paths. A curated selection of 40 civic/public places appears progressively as you zoom in; cyan
 POI labels are separate from the eight gold 3D-landmark markers. Overlapping
 labels are filtered, and businesses are not listed. Tiles are prepared locally
 on demand within one shared 24-tile limit, with lower-resolution imagery visible while loading; gameplay makes no external
-map requests. Saint-Cyr has a 400% cap. [Luxeuil](../data/luxeuil/README.md#map-and-ground-detail)
-adds one map level above 400%, up to 800%, and two local ground layers
-on all presets. The minimap uses the overview.
+map requests. Saint-Cyr has a 4× cap. [Luxeuil](../data/luxeuil/README.md#map-and-ground-detail)
+adds one map level above 4×, up to 8×, and two local ground layers
+on all presets. These local maps use the overview for the minimap.
 
 ### Tehran ground-detail levels
 
@@ -338,18 +362,18 @@ This gameplay choice is not a claim that all real Phantom variants were gunless.
 The Mirage retains its cannon; the Saint-Cyr light aircraft uses blue aerobatic
 smoke.
 
-- Procedural Robin DR400/140B, Mirage 2000 and F-4 Phantom models
+- Painted Blender aircraft, including separate Paris and Al Dhafra Rafale C models
 - Arcade flight physics with thrust, lift, gravity, stalls, banking, rudder, and landing behavior
 - Animated propeller and animated control surfaces for ailerons, elevator, rudder, and automatic flaps
 - Chase, cockpit, and orbit camera modes
 - Live flight HUD with speed, altitude, thrust, heading, pitch, roll, vertical speed, and energy state
 - Aircraft-specific 3D cockpits with live instruments and a fallback overlay
-- Heading-up radar/minimap centered on the plane
+- Heading-up minimap centered on the plane
 - Warning banners for low altitude, stall risk, and crash states
 - Aircraft-specific crash effects and a drag-to-orbit wreckage view
 - Blue aerobatic smoke on the Saint-Cyr light aircraft, toggled with Space;
   Mirage cannon fire while Space is held
-- Saint-Cyr–Versailles, Luxeuil and Tehran scenery from cached OpenStreetMap geometry and regional elevation
+- Saint-Cyr–Versailles, Luxeuil, Tehran, Paris and Al Dhafra scenery from cached OpenStreetMap geometry and regional elevation
 - Zoomable full map with a selectable destination and a red world-space beacon
 - Distance-based road/runway surface detail and three graphics presets
 - Real runway alignment, town labels, palace, Grand Canal, roads, woodland and terrain collisions
@@ -366,7 +390,7 @@ Bois-d’Arcy, Bailly, Rennemoulin, Noisy-le-Roi, and Le Chesnay-Rocquencourt;
 labels are decluttered on smaller screens.
 
 Hold **M** for the north-up map and release it to return to flight. On mobile,
-tap the radar to open the map and **×** to close it. The map shows the entire
+tap the minimap to open the map and **×** to close it. The map shows the entire
 region with a live aircraft icon indicating your position and heading.
 
 Altitude is above local ground.
@@ -404,8 +428,10 @@ Thank you to the contributors and projects that make this scenery possible:
   airfield geometry, building footprints, roads, land cover, waterways, and place
   names. The map data is available under the **Open Database License (ODbL 1.0)**.
   Our simplified, projected derived databases for [Saint-Cyr](../data/saint-cyr/map.json),
-  [Luxeuil](../data/luxeuil/map.json) and [Tehran](../data/tehran/map.json) are distributed with the project and
-  linked from each in-game full map.
+  [Luxeuil](../data/luxeuil/map.json), [Tehran](../data/tehran/map.json),
+  [Paris](../data/paris/map.json) and the [Gulf](../data/gulf/cache/) are distributed with the project.
+  See the Geofabrik extracts and processing details for [Paris](../data/paris/README.md)
+  and [Al Dhafra](../data/gulf/README.md).
 - **[Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)** — the
   open-source query service used to extract the OSM features. Thanks to its
   maintainers and public instance operators. Extraction happens during data
@@ -507,9 +533,10 @@ http://127.0.0.1:4173/3d-plane/
 - **Arrow Up**: Pitch nose down
 - **Space**: Toggle blue smoke on the Saint-Cyr light aircraft (each puff lasts
   eight seconds, fading after two), hold for Mirage cannon fire, or release one
-  bomb per press on the F-4 (minimum 10 m above ground). In Maverick TV, press once to lock and again to launch. In the Atlas, each press releases one jumper when the aft door is at least 150 m above terrain. Clicking game buttons
+  bomb per press on the F-4 (minimum 10 m above ground). In Maverick TV, press once to lock and again to launch. At Al Dhafra, press once to search and again on lock to launch. In the Atlas, each press releases one jumper when the aft door is at least 150 m above terrain. Clicking game buttons
   does not keep keyboard focus; Space remains the aircraft action input during flight.
   Use Enter to activate a keyboard-focused minimap.
+- **Q** cycles radar range at Al Dhafra. **Esc** cancels a search or lock.
 - **G**: Toggle jet landing gear in flight
 - **P**: Open/close settings and pause/resume
 - **V** cycles between chase, cockpit and orbit. In the cockpit, drag outside the controls to look around. Press **Home**, double-click or double-tap to centre the view.
@@ -517,7 +544,7 @@ http://127.0.0.1:4173/3d-plane/
 - **F** cycles Rafale → Patrouille → A400M Atlas → Rafale in Paris. In Tehran it switches between the F-4 and the display team.
 - **Mobile video-camera button**: Cycle the same views directly beside the photo button
 - **Hold M**: Show the full regional map; release to close
-- **Click/tap radar**: Keep the map open; close with **×** or **Escape**
+- **Click/tap minimap**: Keep the map open; close with **×** or **Escape**
 
 In orbit camera mode:
 
@@ -624,7 +651,8 @@ original source caches and regression screenshot baselines are intentionally kep
 - `src/aircraft/airplane.js`: Procedural airplane model and animated control surfaces
 - `src/flight/physics.js`: Light-aircraft physics and shared plane state
 - `src/aircraft/mirage.js`, `src/flight/jetPhysics.js`, `src/flight/jetAttitude.js`: Jet model and handling
-- `src/ui/missions.js`: Scenario picker and mission definitions
+- `src/ui/missions.js` and `src/regions.js` load the picker and regional definitions from `data/*/region.json`
+- `src/intercept/` handles the Al Dhafra scramble, patrols, radar, shared contacts and radio
 - `src/ui/experience.js`, `src/flight/jetControls.js`: Settings, guides and throttle/gear controls
 - `src/map/worldMap.js`, `src/map/mapViewport.js`, `src/map/destination.js`: Full map and destination
 - `src/scenery/groundDetail.js`: Nearby road/runway surfaces and tile cache
@@ -643,10 +671,10 @@ original source caches and regression screenshot baselines are intentionally kep
 
 ## Customization
 
-The aircraft uses procedural Three.js geometry. The world combines cached OSM
+The flight models use local Blender exports with procedural Three.js fallbacks. The world combines cached OSM
 footprints and land cover, real elevation, and generated building/tree meshes.
 
-To change the plane model, edit:
+See the [aircraft guide](../public/aircraft/README.md) to update the Blender airframes. The original procedural models are here.
 
 ```text
 src/aircraft/airplane.js  # Light aircraft
@@ -669,13 +697,12 @@ src/scenery/terrain.js
 
 ## Asset Conventions
 
-The app generates aircraft, building, tree, and cloud meshes in Three.js.
-Geographic source data and processed scenery live in `data/`; the build packages
-the processed map, elevation, and attribution files for local loading.
-
-Runtime assets live in `public/audio/`, `public/icons/` and `public/previews/`.
-Aircraft and scenery models are procedural; there are no external model or texture
-folders until those assets are needed. Reference public assets using
+The game generates building, tree and cloud meshes and loads local exports for
+[aircraft](../public/aircraft/README.md), [cockpits](../public/cockpits/README.md)
+and [ships](../public/maritime/README.md). Geographic source data and processed
+scenery live in `data/`. The build packages the maps, elevation and attribution
+for local loading. Other runtime assets live in `public/audio/`, `public/icons/`
+and `public/previews/`. Reference public assets using
 `import.meta.env.BASE_URL` so deployment under `/3d-plane/` works.
 
 ## Deployment
@@ -695,6 +722,13 @@ base: '/3d-plane/';
 ```
 
 The existing GitHub Actions workflow builds the app with `npm run build` and publishes `dist/` to GitHub Pages after pushes to `main` or a manual dispatch.
+
+Production builds pack scenery and 3D models losslessly. Serve the entire
+`dist/` directory, keeping the versioned city paths and binary files intact.
+The full map download in each flight saves a gzip-compressed JSON database.
+The site uses a separate binary URL for these downloads so static hosts
+preserve the archive. Original inputs and credits remain in the repository.
+The model loader and build enforce an 8 MiB decoded limit per GLB.
 
 ## Technologies Used
 
@@ -816,7 +850,7 @@ ignores key repeat, and flight keys leave focused form controls alone.
 
 ### Flight experience
 
-Free flight is the default. The Guide menu offers dismissible takeoff tips,
+Al Dhafra starts the interception on the apron. On other flights the Guide menu offers dismissible takeoff tips,
 landing help, and optional circuit challenges: Saint-Cyr asks for a climb to
 50 m and a full turn before landing in the takeoff direction; Luxeuil uses four
 waypoints above 150 m AGL, as does Tehran. There is no timer or forced
@@ -833,7 +867,7 @@ Grass runway markings and edge boards help alignment; roads, field boundaries,
 and woodland provide geographic landmarks and motion cues.
 
 Hold **M** to view the full-screen, north-up world map; release it to close.
-Click or tap the radar to keep the map open, then use **×** (or Escape) to close.
+Click or tap the minimap to keep the map open, then use **×** (or Escape) to close.
 The map keeps fixed world bounds while the aircraft icon tracks position and
 heading live. Flight continues while viewing the map. Outside the mapped terrain,
 the icon stays at the map edge and the position readout indicates this explicitly.
@@ -852,7 +886,8 @@ freezes their movement; visual regression fixtures use a fixed cloud state.
 
 ## Experience development and automation
 
-`src/ui/missions.js` defines experiences; `src/aircraft/mirage.js` and
+`src/ui/missions.js` presents the regional catalog from `src/regions.js`.
+`src/aircraft/mirage.js` and
 `src/aircraft/phantom.js` create the jets, while `src/aircraft/capabilities.js`
 declares jet and weapon behavior. `src/flight/jetPhysics.js` implements shared
 arcade handling. Use `?mission=luxeuil&automation=1` or `?mission=tehran&automation=1`
@@ -906,30 +941,35 @@ Three-run desktop and mobile-viewport comparisons passed the declared frame-time
 limits after longer rechecks of noisy static cases; these are host-browser
 measurements, not physical-phone results.
 
-To regenerate the selection artwork, run the dev server on port 5174 and then
-`node scripts/capture/capture-previews.mjs`. It captures the actual local scene with the
-HUD hidden at 2× pixel density. Pass `luxeuil`, `saint-cyr` or `tehran` to capture only
-one card; `PREVIEW_ORIGIN` overrides the default `http://127.0.0.1:5174`.
-Artwork is stored in `public/previews/` and uses the same map credits.
+See the [preview guide](../public/previews/README.md) to regenerate destination
+cards and loading images from the game on port 5173. The same map credits apply.
+
 Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:visual` and
 `npm run build` locally before pushing. GitHub Actions only builds and deploys.
 
 ### Custom destination
 
 Open the full map by holding **M** or clicking/tapping the minimap. Click or tap
-inside the mapped terrain to choose one destination. A red pin appears on both
+an empty spot on the chart to choose one destination. At Al Dhafra, a tap on a track selects its L16 report instead. A red pin appears on both
 maps and a red terrain-anchored beacon appears in the world, with a distance
 label and an edge arrow when off screen. Click elsewhere to replace it. Closing
 the map keeps it active; **Clear destination**, restart, or changing flights
 removes it. Reaching it never forces a landing or changes your controls.
 
-The full map supports zoom and pan: scroll down to zoom in, up to zoom out;
-click and drag to pan. On touchscreens, pinch to zoom and drag with one finger.
-The +/− buttons change zoom by 20 percentage points, and **Fit map** resets zoom and pan. Zoom cannot go
-below the whole-region view or above **400% (4×)** in Saint-Cyr, **800% (8×)** in Luxeuil or
-**1,600% (16×)** in Tehran. Tehran adds detail above 400%, 800% and 1,200%.
-Zoom/pan persist when closing the map;
-restart or changing missions resets them. Dragging and pinching never place a
+The full map opens at **1×**. Scroll down to zoom in and up to zoom out.
+Click and drag to pan. On touchscreens, pinch to zoom and drag with one finger.
+**Fit map** restores the whole region. Saint-Cyr reaches **4×**, Luxeuil
+**8×**, and Tehran and Paris **16×**. On these charts the +/− buttons move
+in 0.2× steps. Wider charts scale the zoom limit with the number of map
+tiles and use proportional steps. The Gulf reaches **132×**. Tehran adds detail above 4×, 8× and 12×.
+
+The heading-up minimap keeps its own range when the full map changes.
+Jets show 8 km across and other aircraft show 1.8 km. The Gulf minimap uses the same
+level 3 detail as the 20× flight map, including the airport surfaces.
+While nearby map tiles load, it shows the terrain already under the aircraft.
+
+Zoom and pan persist when closing the map. Restarting or changing
+missions resets them. Dragging and pinching never place a
 destination. Short clicks/taps still select accurately at the current zoom.
 
 ### Ground surface detail
@@ -977,13 +1017,13 @@ minutes, in the same scenario). To reduce GPU memory use on mobile, lower **Syst
 does not preserve effects, weapons, or a paused menu.
 
 Mobile flight uses a compact Flight Data panel; tap **Flight details** for the
-secondary instruments. The smaller radar still rotates with heading and opens
+secondary instruments. The minimap rotates with heading and opens
 the full map on tap. Game surfaces suppress text selection, long-press callouts
 and browser zoom gestures while the map retains its own pinch zoom. Safe-area
 padding keeps touch controls away from the notch and home indicator. The scenario
 picker, settings button/dialog, and full-screen map also leave space inside the
 iPhone safe areas, including landscape and Home Screen layouts. Desktop
-Flight Data displays the full instrument panel; neither radar layout has heading labels.
+Flight Data displays the full instrument panel. The Provence cockpit uses its own instruments in place of floating Flight Data and radar panels.
 
 ### Audio
 
@@ -1006,7 +1046,7 @@ See the [audio credits and listening checklist](../public/audio/README.md) for e
 
 ### Nearby railways and water
 
-All three regions share the road-detail tile budget with railway and water surfaces.
+Saint-Cyr, Luxeuil and Tehran share the road-detail tile budget with railway and water surfaces.
 Standard shows ballast, rails and sharp water geometry. High and Ultra add repeating
 rail sleepers and finer gravel.
 Nearby detail fades with distance and altitude; no more than 80 tiles are cached,
@@ -1025,14 +1065,10 @@ WebGPU combines animated ripple normals with sky reflections and a view-dependen
 - **Standard** uses gentle animated ripples and soft sunlight highlights.
 - **High and Ultra** use two ripple layers, subtle moving colour variation and richer highlights.
 
-Lakes and canals are calmer than rivers; narrow or intermittent streams use weaker
-effects. Fine ripples fade with viewing distance to reduce shimmering. Motion is
-wind-driven decoration, not a simulation of downstream currents. Highlights come
-from the scene's sun; water does not mirror aircraft or buildings. The effect adds
-no reflection render pass or extra surface draw calls and uses one shared 128×128
-procedural texture. Animation freezes while paused or in the background and resets
-with the flight. Water animation affects shading only, not surface geometry,
-shorelines or collision heights.
+Fine ripples fade with viewing distance to reduce shimmering. On WebGPU,
+nearby water can reflect the aircraft, ships and shoreline scenery. WebGL 2
+skips that reflection pass. In the Gulf, look for bow waves and stern wash
+behind moving ships. Water animation leaves collision heights unchanged.
 
 All data comes from local caches. See [scenery data notes](../data/README.md) for reproduction and attribution.
 
@@ -1061,6 +1097,9 @@ tags come from the preserved local source caches.
 
 
 ### Parked aircraft
+
+At Al Dhafra, the five Rafales ahead of the player taxi onto 31L, take off
+and continue on patrol. Each keeps its own callsign throughout the sortie.
 
 Saint-Cyr has eight parked light aircraft on suitable mapped apron areas,
 including grass parking. Luxeuil has twelve parked Mirage 2000s on mapped aprons.

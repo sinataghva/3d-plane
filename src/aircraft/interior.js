@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../assets/modelLoader.js';
 import { aircraftCapabilities } from './capabilities.js';
 import { disposeModel } from './modelResources.js';
-import { displaySurface } from './cockpitDisplays.js';
+import { displaySurface, missionDisplays } from './cockpitDisplays.js';
 import { isEditableTarget } from '../flight/input.js';
 
 /** @typedef {import('../flight/physics.js').PlaneState} Flight */
@@ -11,11 +11,11 @@ const up = new T.Vector3(0, 1, 0);
 const forward = new T.Quaternion().setFromAxisAngle(up, -Math.PI / 2);
 const clamp = T.MathUtils.clamp;
 
-/** @param {HTMLCanvasElement} canvas */
-function freeLook(canvas) {
+/** @param {HTMLCanvasElement} canvas @param {(x:number,y:number)=>boolean} onTap */
+function freeLook(canvas, onTap) {
     const abort = new AbortController();
     const options = { signal: abort.signal, capture: true };
-    let moved = false;
+    let travel = 0;
     let yaw = 0,
         pitch = 0,
         enabled = false,
@@ -41,7 +41,7 @@ function freeLook(canvas) {
             held = e.pointerId;
             x = e.clientX;
             y = e.clientY;
-            moved = false;
+            travel = 0;
             down = e.timeStamp;
         },
         options
@@ -50,7 +50,7 @@ function freeLook(canvas) {
         'pointermove',
         (e) => {
             if (e.pointerId !== held || !available()) return;
-            if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) moved = true;
+            travel += Math.hypot(e.clientX - x, e.clientY - y);
             const k = 1.6 / Math.max(300, canvas.clientHeight);
             yaw = clamp(yaw + (e.clientX - x) * k, -1.23, 1.23);
             pitch = clamp(pitch + (e.clientY - y) * k, -0.87, 0.69);
@@ -63,8 +63,9 @@ function freeLook(canvas) {
         'pointerup',
         (e) => {
             if (held !== e.pointerId) return;
-            if (!moved && e.timeStamp - down < 240) {
-                if (tap && e.timeStamp - tap < 350) reset();
+            if (travel < 5 && e.timeStamp - down < 240 && available()) {
+                if (onTap(e.clientX, e.clientY)) tap = 0;
+                else if (tap && e.timeStamp - tap < 350) reset();
                 else tap = e.timeStamp;
             }
             held = -1;
@@ -186,9 +187,29 @@ function rig(model, tier) {
  * @param {T.Scene} scene @param {T.PerspectiveCamera} camera @param {HTMLCanvasElement} canvas
  */
 export function createInterior(scene, camera, canvas) {
-    const look = freeLook(canvas);
-    const loader = new GLTFLoader();
-    const cache = /** @type {Map<string,ReturnType<typeof rig>>} */ (new Map());
+    let current = /** @type {Flight|undefined} */ (undefined);
+    const look = freeLook(canvas, (x, y) => {
+        const tools = current && missionDisplays.get(current);
+        if (!tools || !active) return false;
+        const panel = active.model.getObjectByName('Dials');
+        if (!panel) return false;
+        const rect = canvas.getBoundingClientRect();
+        const point = new T.Vector2(
+            (2 * (x - rect.left)) / rect.width - 1,
+            1 - (2 * (y - rect.top)) / rect.height
+        );
+        const ray = new T.Raycaster();
+        ray.setFromCamera(point, camera);
+        panel.updateWorldMatrix(true, false);
+        const uv = ray.intersectObject(panel, false)[0]?.uv;
+        if (!uv) return false;
+        // The glTF UVs address the original 6×6 dial atlas before cropping.
+        const index = Math.floor(uv.x * 6) + Math.floor(uv.y * 6) * 6;
+        return tools.tap(String(panel.userData.tiles).split(',')[index]);
+    });
+    const cache = /** @type {Map<string,ReturnType<typeof rig>|undefined>} */ (
+        new Map()
+    );
     const tasks = /** @type {Map<string,Promise<void>>} */ (new Map());
     const overlay = document.getElementById('cockpit-overlay');
     const disabled =
@@ -211,10 +232,9 @@ export function createInterior(scene, camera, canvas) {
         if (!tasks.has(name)) {
             tasks.set(
                 name,
-                loader
-                    .loadAsync(
-                        import.meta.env.BASE_URL + 'cockpits/' + name + '.glb'
-                    )
+                loadModel(
+                    import.meta.env.BASE_URL + 'cockpits/' + name + '.glb'
+                )
                     .then(({ scene: model }) => {
                         if (closed) return remove(model);
                         try {
@@ -224,18 +244,30 @@ export function createInterior(scene, camera, canvas) {
                             throw error;
                         }
                     })
-                    .catch((e) =>
+                    .catch((e) => {
+                        if (closed) return;
+                        // Only a completed failure should expose the original
+                        // instruments. An in-flight request has no cache entry.
+                        cache.set(name, undefined);
                         console.warn(
                             'Cockpit unavailable, retaining instruments',
                             e
-                        )
-                    )
+                        );
+                    })
             );
         }
         return tasks.get(name);
     }
     return {
         prepare,
+        /** @param {Flight} state */
+        ready(state) {
+            if (disabled || closed || !state.aircraft) return true;
+            const name = aircraftCapabilities(state.aircraft).model;
+            if (cache.has(name)) return true;
+            void prepare(state);
+            return false;
+        },
         /** @param {boolean} on @param {Flight} state @param {T.Object3D} airframe @param {number} dt */
         position(on, state, airframe, dt) {
             const name =
@@ -255,6 +287,7 @@ export function createInterior(scene, camera, canvas) {
                     if (overlay) overlay.dataset.interior = name;
                 } else if (overlay) delete overlay.dataset.interior;
             }
+            current = active ? state : undefined;
             if (!active) return;
             const model = active.model;
             model.visible = false;
@@ -300,7 +333,7 @@ export function createInterior(scene, camera, canvas) {
         dispose() {
             closed = true;
             look.dispose();
-            for (const entry of cache.values()) remove(entry.model);
+            for (const entry of cache.values()) if (entry) remove(entry.model);
             cache.clear();
             tasks.clear();
             active = undefined;

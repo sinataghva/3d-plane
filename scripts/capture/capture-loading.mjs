@@ -1,6 +1,7 @@
 // Capture actual game renders, including the development-only formation viewer.
 // Requires cwebp (libwebp). No external artwork or geographic downloads.
 /* global localStorage, document */
+import { gulfPhoto } from './gulfPhotos.mjs';
 import { chromium } from '@playwright/test';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
@@ -11,6 +12,22 @@ import { join } from 'node:path';
 const origin = process.env.PREVIEW_ORIGIN || 'http://127.0.0.1:5173';
 const portrait = { width: 900, height: 1600 };
 const SHOTS = {
+    'al-dhafra': [
+        ...['apron', 'departure', 'contact'].flatMap((name) => [
+            { name },
+            { name: name + '-portrait', viewport: portrait }
+        ]),
+        {
+            name: 'gulf-patrol',
+            backdrop: true,
+            viewport: { width: 2560, height: 1440 }
+        },
+        {
+            name: 'gulf-patrol-portrait',
+            backdrop: true,
+            viewport: { width: 1080, height: 1440 }
+        }
+    ],
     'saint-cyr': [
         { name: 'versailles', visual: 'card', time: 'day' },
         {
@@ -138,7 +155,8 @@ try {
         await mkdir(output, { recursive: true });
         for (const shot of SHOTS[mission]) {
             if (process.env.WEATHER_ONLY === '1' && !shot.weather) continue;
-            const backdrop = shot.visual?.startsWith('landmark-');
+            const backdrop =
+                shot.backdrop || shot.visual?.startsWith('landmark-');
             const slide = !backdrop && shot.visual !== 'robin-approach';
             if (process.env.SLIDES_ONLY === '1' && !slide) continue;
             const viewport =
@@ -151,43 +169,47 @@ try {
                 viewport,
                 deviceScaleFactor
             });
-            await page.addInitScript((time) => {
-                localStorage.setItem('plane-time-of-day', time);
-                localStorage.setItem('plane-graphics-quality', 'high');
-            }, shot.time);
-            const query = shot.visual
-                ? `visual=${shot.visual}&time=${shot.time}`
-                : 'goldenCrown=review';
-            const framing = shot.framing
-                ? '&loadingPhoto=' + shot.framing
-                : backdrop ||
-                    (['luxeuil', 'tehran'].includes(mission) && shot.visual)
-                  ? '&loadingPhoto=' + shot.name
-                  : '';
-            await page.goto(
-                `${origin}/3d-plane/?mission=${mission}&${query}${framing}&weather=${shot.weather ?? 'scattered'}&renderer=webgpu&quality=ultra`
-            );
-            await page.locator('#scenery-loading').waitFor({
-                state: 'detached',
-                timeout: 60000
-            });
-            if (shot.visual) {
-                await page.waitForSelector('html[data-visual-ready=true]', {
-                    state: 'attached',
+            if (mission === 'al-dhafra') {
+                await gulfPhoto(page, origin, shot.name);
+            } else {
+                await page.addInitScript((time) => {
+                    localStorage.setItem('plane-time-of-day', time);
+                    localStorage.setItem('plane-graphics-quality', 'high');
+                }, shot.time);
+                const query = shot.visual
+                    ? `visual=${shot.visual}&time=${shot.time}`
+                    : 'goldenCrown=review';
+                const framing = shot.framing
+                    ? '&loadingPhoto=' + shot.framing
+                    : backdrop ||
+                        (['luxeuil', 'tehran'].includes(mission) && shot.visual)
+                      ? '&loadingPhoto=' + shot.name
+                      : '';
+                await page.goto(
+                    `${origin}/3d-plane/?mission=${mission}&${query}${framing}&weather=${shot.weather ?? 'scattered'}&renderer=webgpu&quality=ultra`
+                );
+                await page.locator('#scenery-loading').waitFor({
+                    state: 'detached',
                     timeout: 60000
                 });
-            } else {
-                await page
-                    .getByRole('combobox', { name: 'Display view' })
-                    .selectOption('wide');
-                await page
-                    .getByRole('slider', { name: 'Show timeline' })
-                    .fill('48');
-                await page.waitForFunction(() =>
-                    document
-                        .querySelector('#golden-crown-review output')
-                        ?.textContent?.startsWith('48.0')
-                );
+                if (shot.visual) {
+                    await page.waitForSelector('html[data-visual-ready=true]', {
+                        state: 'attached',
+                        timeout: 60000
+                    });
+                } else {
+                    await page
+                        .getByRole('combobox', { name: 'Display view' })
+                        .selectOption('wide');
+                    await page
+                        .getByRole('slider', { name: 'Show timeline' })
+                        .fill('48');
+                    await page.waitForFunction(() =>
+                        document
+                            .querySelector('#golden-crown-review output')
+                            ?.textContent?.startsWith('48.0')
+                    );
+                }
             }
             // A visual scenario normally selects the compatibility renderer.
             // Fail the capture if the requested graphics backend fell back.

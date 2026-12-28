@@ -395,14 +395,14 @@ test('surface road and tunnel ramp keep the same width and upward road normals',
         const colors = object.geometry.getAttribute('color');
         const normals = object.geometry.getAttribute('normal');
         for (let i = 0; i < positions.count; i++) {
-            const x = positions.getX(i);
+            const x = positions.getX(i) + object.position.x;
             if (
                 x <= -95 ||
                 x >= -5 ||
                 Math.abs(colors.getX(i) - asphalt.r) > 1e-6
             )
                 continue;
-            const halfWidth = Math.abs(positions.getZ(i));
+            const halfWidth = Math.abs(positions.getZ(i) + object.position.z);
             if (halfWidth > 4.00001) {
                 expect(halfWidth).toBeCloseTo(4.6, 5);
                 expect(x).toBeGreaterThanOrEqual(-40);
@@ -771,8 +771,8 @@ test('curved bridge deck shares full cross sections at bends across tile boundar
             let found = false;
             for (let i = 0; i < p.count; i++)
                 if (
-                    Math.abs(p.getX(i) - x) < 0.001 &&
-                    Math.abs(p.getZ(i) - z) < 0.001
+                    Math.abs(p.getX(i) + mesh.position.x - x) < 0.001 &&
+                    Math.abs(p.getZ(i) + mesh.position.z - z) < 0.001
                 )
                     found = true;
             expect(found).toBe(true);

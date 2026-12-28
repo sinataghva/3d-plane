@@ -1,3 +1,4 @@
+import { batchDistanceSq } from './localBatch.js';
 import { schedulePage } from './pageScheduler.js';
 import { ROAD_BLEND_START } from './roadSurface.js';
 import * as THREE from 'three';
@@ -24,9 +25,9 @@ function streetCells(bytes, ox, oz, sx, sz, material, world) {
     for (let i = 0; i < count; i++) {
         const j = i * 4,
             k = i * 3;
-        positions[k] = ox + packed[j] / 10;
+        positions[k] = packed[j] / 10;
         positions[k + 1] = packed[j + 1] / 50 + (packed[j + 3] ? 0.035 : 0.06);
-        positions[k + 2] = oz + packed[j + 2] / 10;
+        positions[k + 2] = packed[j + 2] / 10;
         minY = Math.min(minY, positions[k + 1]);
         maxY = Math.max(maxY, positions[k + 1]);
         normals[k + 1] = 127;
@@ -58,7 +59,7 @@ function streetCells(bytes, ox, oz, sx, sz, material, world) {
                 const z =
                     (positions[a + 2] + positions[b + 2] + positions[c + 2]) /
                     3;
-                if (garden.height(x, z) !== undefined)
+                if (garden.height(ox + x, oz + z) !== undefined)
                     indices[i + 1] = indices[i + 2] = indices[i];
             }
         }
@@ -86,15 +87,16 @@ function streetCells(bytes, ox, oz, sx, sz, material, world) {
         first += length;
         // Cell borders coincide with terrain triangle boundaries in the export.
         const center = new THREE.Vector3(
-            ox + sx / 2,
+            sx / 2,
             (minY + maxY) / 2,
-            oz + ((Math.floor(i / 4) + 0.5) * sz) / 4
+            ((Math.floor(i / 4) + 0.5) * sz) / 4
         );
         geometry.boundingSphere = new THREE.Sphere(
             center,
             Math.hypot(sx / 2 + 1, sz / 8 + 1, (maxY - minY) / 2)
         );
         const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(ox, 0, oz);
         mesh.renderOrder = -2;
         group.add(mesh);
     }
@@ -130,7 +132,7 @@ export function createParisStreetStream(world) {
             'varying vec3 streetPosition;\n' +
             shader.vertexShader.replace(
                 '#include <begin_vertex>',
-                '#include <begin_vertex>\nstreetPosition=position;'
+                '#include <begin_vertex>\nstreetPosition=(modelMatrix * vec4(position,1.)).xyz;'
             );
         shader.fragmentShader =
             'varying vec3 streetPosition; uniform vec3 streetFocus; uniform float streetRange;\n' +
@@ -295,7 +297,11 @@ export function createParisStreetStream(world) {
                         if (!(cell instanceof THREE.Mesh)) continue;
                         const sphere = cell.geometry.boundingSphere;
                         cell.visible =
-                            sphere.center.distanceToSquared(focus.value) <
+                            batchDistanceSq(
+                                sphere.center,
+                                cell.position,
+                                focus.value
+                            ) <
                             (radius + sphere.radius) ** 2;
                     }
                     continue;

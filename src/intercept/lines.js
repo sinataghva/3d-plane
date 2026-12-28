@@ -1,0 +1,47 @@
+// French interception dialogue. Stable keys match local OpenAI Sound recordings.
+export const areas = [
+    'Abu Dhabi',
+    'Dubaï',
+    'Charjah',
+    'Oumm al-Qaïwaïn',
+    'Ras el Khaïmah',
+    'Fujaïrah',
+    'Al Aïn',
+    'Sohar'
+];
+export const lines = {
+    start: 'Provence Six, ici Dhafra Contrôle. Des drones Shahed approchent. Protégez les villes de votre secteur.',
+    taxi: 'Roulez derrière Provence Cinq, piste trente et un gauche.',
+    clearance:
+        'Provence Six, piste trente et un gauche, autorisé au décollage.',
+    handoff: 'Provence Six, nouveau contact dans votre secteur.',
+    out: 'Votre équipier prend le relais.',
+    assignA: 'Provence Six, secteur Alpha.',
+    assignB: 'Provence Six, secteur Bravo.',
+    assignC: 'Provence Six, secteur Charlie.',
+    assignD: 'Provence Six, secteur Delta.',
+    assignE: 'Provence Six, secteur Écho.',
+    assignF: 'Provence Six, secteur Foxtrot.',
+    kill: 'Drone abattu. Bien joué, Provence Six !',
+    wave: 'Provence Six, nouvelle vague de Shahed en approche.',
+    empty: 'Provence Six, plus de missiles. Rechargement en cours.',
+    reload: 'Provence Six, huit missiles prêts au tir.',
+    multi: 'Alerte ! Plusieurs impacts confirmés. Consultez votre carte.',
+    defeat: 'Provence Six, nouvel impact confirmé. Échec de la mission.',
+    win: 'Provence Six, menace neutralisée. Mission accomplie !',
+    zone0: 'Alerte ! Impact confirmé à Abu Dhabi. Explosion au sol.',
+    zone1: 'Alerte ! Impact confirmé à Dubaï. Explosion au sol.',
+    zone2: 'Alerte ! Impact confirmé à Charjah. Explosion au sol.',
+    zone3: 'Alerte ! Impact confirmé à Oumm al-Qaïwaïn. Explosion au sol.',
+    zone4: 'Alerte ! Impact confirmé à Ras el Khaïmah. Explosion au sol.',
+    zone5: 'Alerte ! Impact confirmé à Fujaïrah. Explosion au sol.',
+    zone6: 'Alerte ! Impact confirmé à Al Aïn. Explosion au sol.',
+    zone7: 'Alerte ! Impact confirmé à Sohar. Explosion au sol.',
+    miss: 'Cible manquée.',
+    impact: 'Alerte ! Un drone a atteint sa cible. Explosion confirmée.',
+    clear: 'Tous les drones de cette vague ont été abattus. Bravo !',
+    pair: 'Deux drones abattus. Beau doublé !',
+    team: 'Drone abattu par un équipier.',
+    second: 'Destruction confirmée. Un Shahed de moins.',
+    warning: 'Alerte ! Impact confirmé. Encore un impact et la mission échoue.'
+};

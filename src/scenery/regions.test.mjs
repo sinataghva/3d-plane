@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import {
     readRegions,
     readGeography,
@@ -14,6 +15,7 @@ import { sceneryGrid, districtIndex } from './spatial.js';
 const roots = [];
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     for (const dir of roots.splice(0))
         rmSync(dir, { recursive: true, force: true });
 });
@@ -107,6 +109,25 @@ it('discovers a map with no supplements and supports two flights with one asset 
         'new-valley/dem.json'
     ]);
 });
+it('loads compressed production geography once with or without host gzip decoding', async () => {
+    vi.stubEnv('PROD', true);
+    const { root, map, dem } = fixture();
+    const [region] = readRegions(root);
+    const fetcher = vi.fn(async (url) =>
+        url.endsWith('dem.json.gz')
+            ? globalThis.Response.json(dem, {
+                  headers: { 'Content-Encoding': 'gzip' }
+              })
+            : new globalThis.Response(gzipSync(JSON.stringify(map)))
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const { world } = await loadRegion(region, false, false, true);
+    expect(world.runway.id).toBe('one');
+    expect(fetcher.mock.calls.map(([url]) => url.split('/data/')[1])).toEqual([
+        'new-valley/local.json.gz',
+        'new-valley/dem.json.gz'
+    ]);
+});
 it('rejects source escapes, unsupported layers, ambiguous departures and mismatched grids', () => {
     const { root, spec, map, dem, save } = fixture();
     const [base] = readRegions(root);
@@ -147,6 +168,7 @@ it('preserves the nine progressive pairs and compact policy independent of provi
     const pairs = regions.flatMap((r) => Object.keys(r.landmarks));
     expect(new Set(pairs).size).toBe(9);
     expect(regions.filter((r) => r.compact).map((r) => r.icao)).toEqual([
+        'OMAM',
         'LFPB',
         'OIII'
     ]);

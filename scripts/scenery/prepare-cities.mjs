@@ -7,7 +7,6 @@ import {
     PACK,
     HORIZON,
     DISTRICT,
-    COLLISION,
     MAX_COLLISION_BYTES
 } from '../../src/scenery/spatial.js';
 import { partitionBuildings, skylinePages } from './buildings.mjs';
@@ -19,7 +18,7 @@ import {
     groundColumns
 } from '../../src/scenery/featureDirectory.js';
 import { writeDirectory } from './featureDirectory.mjs';
-import { bakeCollisionPages } from './collisionPages.mjs';
+import { bakeCollisionPages, collisionCells } from './collisionPages.mjs';
 import { bakeGroundPages, paintCoast } from './groundPages.mjs';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -81,80 +80,6 @@ if (draft) {
     await generate(region, inputs);
 }
 writeFileSync(path + 'version', version);
-
-// Keep the horizontal collision test independent of the network. Coordinates
-// are decimetres relative to the 250 m cell, matching the source precision.
-// The height includes the same terrain foundation used by the renderer.
-function collisionCells(world, buildings) {
-    const cells = new Map();
-    for (const f of buildings) {
-        if (!api.isSurfaceFeature(f)) continue;
-        const xs = f.points.map((p) => p[0]),
-            zs = f.points.map((p) => p[1]);
-        const top = new Int16Array(
-            new Float64Array([
-                api.isBoat(f, world.quays)
-                    ? api.boatLevel(
-                          f.points,
-                          world.quays?.water ?? world.height
-                      ) + api.BOAT_HEIGHT
-                    : api.buildingBase(f, world) + (f.height || 8)
-            ]).buffer
-        );
-        for (
-            let x = Math.floor(Math.min(...xs) / COLLISION);
-            x <= Math.floor(Math.max(...xs) / COLLISION);
-            x++
-        )
-            for (
-                let z = Math.floor(Math.min(...zs) / COLLISION);
-                z <= Math.floor(Math.max(...zs) / COLLISION);
-                z++
-            ) {
-                if (Math.abs(x) > 32767 || Math.abs(z) > 32767)
-                    throw Error('Collision cell outside encoding bounds');
-                const key = x + ',' + z;
-                if (!cells.has(key)) cells.set(key, []);
-                const out = cells.get(key);
-                out.push(...top, 1 + f.holes.length);
-                for (const ring of [f.points, ...f.holes]) {
-                    const count =
-                        ring[0][0] === ring.at(-1)[0] &&
-                        ring[0][1] === ring.at(-1)[1]
-                            ? ring.length - 1
-                            : ring.length;
-                    out.push(count);
-                    for (let k = 0; k < count; k++) {
-                        const [u, v] = ring[k];
-                        const a = Math.round(u * 10) - x * COLLISION * 10,
-                            b = Math.round(v * 10) - z * COLLISION * 10;
-                        if (
-                            Math.abs(a) > 32767 ||
-                            Math.abs(b) > 32767 ||
-                            Math.abs(u * 10 - Math.round(u * 10)) > 1e-5 ||
-                            Math.abs(v * 10 - Math.round(v * 10)) > 1e-5
-                        )
-                            throw Error('Collision precision ' + f.id);
-                        out.push(a, b);
-                    }
-                }
-            }
-    }
-    const chunks = [];
-    for (const [key, values] of cells) {
-        chunks.push(
-            Buffer.from(
-                Int16Array.from([
-                    ...key.split(',').map(Number),
-                    values.length & 65535,
-                    values.length >> 16
-                ]).buffer
-            ),
-            Buffer.from(Int16Array.from(values).buffer)
-        );
-    }
-    return Buffer.concat(chunks);
-}
 
 async function generate(recipe, { data, life, elevation: baseElevation }) {
     const city = recipe.id,
@@ -416,7 +341,7 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
         throw Error('Lost features during partition');
     const write = (name, bytes) =>
         writeFileSync(root + name + '.gz', gzipSync(bytes, { level: 4 }));
-    const collision = collisionCells(world, buildings);
+    const collision = collisionCells(world, buildings, api);
     // Preserve compact legacy readers for comparison. Oversized worlds
     // are distributed as individually validated contact pages only.
     if (collision.length <= MAX_COLLISION_BYTES) write('collision', collision);
@@ -499,14 +424,7 @@ async function generate(recipe, { data, life, elevation: baseElevation }) {
         manifest,
         packBytes,
         collisionBytes: collision.length,
-        collisionIndex: bakeCollisionPages(
-            root,
-            collision,
-            world,
-            paris,
-            api,
-            collisionCells
-        ),
+        collisionIndex: bakeCollisionPages(root, collision, world, paris, api),
         terrainSegments: world.terrainSegments,
         life: {
             routes: life.routes,

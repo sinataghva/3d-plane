@@ -1,3 +1,4 @@
+import { splitShore, withShore } from '../../src/scenery/shoreMask.js';
 import {
     closeSync,
     existsSync,
@@ -78,7 +79,7 @@ export function bakeTerrain(
     root,
     grid,
     source,
-    { runways = [], coast, dirty } = {}
+    { runways = [], coast, dirty, shoreline } = {}
 ) {
     const bounds = terrainBounds(grid);
     const span = grid.step * CELLS;
@@ -181,7 +182,17 @@ export function bakeTerrain(
                             (h - target) * t * t * (3 - 2 * t) -
                             grid.datum;
                     }
-                const data = encodeTerrain(grid.revision, level, i, j, values);
+                const packet = encodeTerrain(
+                    grid.revision,
+                    level,
+                    i,
+                    j,
+                    values
+                );
+                const data =
+                    grid.shore && level === 1
+                        ? withShore(packet, shoreline(i, j))
+                        : packet;
                 const name = join(folder, key + '.bin');
                 writeFileSync(name + '.tmp', data);
                 renameSync(name + '.tmp', name);
@@ -238,8 +249,9 @@ export function terrainReader(root, grid) {
         const k = terrainKey(1, i, j);
         let values = cache.get(k);
         if (!values) {
+            const packet = readFileSync(join(root, 'elevation', k + '.bin'));
             values = decodeTerrain(
-                readFileSync(join(root, 'elevation', k + '.bin')),
+                grid.shore ? splitShore(packet).heights : packet,
                 grid.revision,
                 1,
                 i,

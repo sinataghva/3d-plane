@@ -5,12 +5,15 @@ import { isEditableTarget } from '../flight/input.js';
  * @typedef {object} CameraMode
  * @property {() => boolean} isOrbitMode
  * @property {() => string} getMode
+ * @property {() => string} [getSelection]
+ * @property {() => void} [dispose]
  * @property {(mode: string) => void} setMode
  * @property {() => void} [cycle]
  * @property {(enabled:boolean)=>void} [enableTV]
  */
 
 const CHASE_FOV = 60;
+const CHASE_SCREEN_Y = 0.65; // Fraction of viewport height from the top.
 const ORIGINAL_TAN = Math.tan(THREE.MathUtils.degToRad(75 / 2));
 const LOOK_AHEAD = 2;
 const CAMERA_MODES = ['chase', 'cockpit', 'orbit'];
@@ -27,16 +30,31 @@ function setCameraFov(camera, fov) {
 }
 
 /**
+ * @param {string} [initialMode]
+ * @param {()=>boolean} [cockpitReady]
  * @returns {CameraMode}
  */
-export function createCameraModeToggle(initialMode = 'chase') {
+export function createCameraModeToggle(
+    initialMode = 'chase',
+    cockpitReady = () => true
+) {
     let modes = CAMERA_MODES;
     let mode = modes.includes(initialMode) ? initialMode : modes[0];
-    const cycle = () => {
-        mode = modes[(modes.indexOf(mode) + 1) % modes.length];
-    };
-
-    window.addEventListener('keydown', (event) => {
+    // Cycle the requested mode even while the first cockpit load is pending.
+    // The renderer, exterior visibility and overlay must change together.
+    let exterior = 'chase';
+    /** @param {string} next */
+    function setMode(next) {
+        if (!modes.includes(next))
+            throw new Error('Unknown camera mode: ' + next);
+        if (next === 'cockpit' && mode !== 'cockpit')
+            exterior = mode === 'orbit' ? 'orbit' : 'chase';
+        mode = next;
+    }
+    const cycle = () =>
+        setMode(modes[(modes.indexOf(mode) + 1) % modes.length]);
+    /** @param {KeyboardEvent} event */
+    function onKey(event) {
         if (
             !event.repeat &&
             !isEditableTarget(event.target) &&
@@ -48,29 +66,25 @@ export function createCameraModeToggle(initialMode = 'chase') {
         ) {
             cycle();
         }
-    });
+    }
+    window.addEventListener('keydown', onKey);
 
     return {
         cycle,
+        setMode,
+        getSelection: () => mode,
+        dispose: () => window.removeEventListener('keydown', onKey),
         isOrbitMode() {
             return this.getMode() === 'orbit';
         },
         getMode() {
-            return mode;
+            return mode === 'cockpit' && !cockpitReady() ? exterior : mode;
         },
         enableTV(enabled) {
             modes = enabled
                 ? ['chase', 'cockpit', 'maverick', 'orbit']
                 : CAMERA_MODES;
             if (!enabled && mode === 'maverick') mode = 'chase';
-        },
-        setMode(next) {
-            const nextIndex = modes.indexOf(next);
-            if (nextIndex === -1) {
-                throw new Error(`Unknown camera mode: ${next}`);
-            }
-
-            mode = next;
         }
     };
 }
@@ -78,6 +92,7 @@ export function createCameraModeToggle(initialMode = 'chase') {
 const offset = new THREE.Vector3();
 const target = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
+const inverseRotation = new THREE.Quaternion();
 const worldUp = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -96,16 +111,18 @@ export function updateCamera({
     delta = 0
 }) {
     const activeMode = cameraMode.getMode();
-    // Carry the camera with translation; smooth only the changing chase offset.
+    // Chase snaps to its preset on large jumps. Orbit has no preset to
+    // restore, so carry the player's zoom and angle even on stepped flights.
     const previous = camera.userData.flightPosition;
     if (
-        delta > 0 &&
         previous &&
         camera.userData.flightMode === activeMode &&
-        (activeMode === 'chase' || activeMode === 'orbit') &&
-        airplane.position.distanceToSquared(previous) < 2500
+        (activeMode === 'orbit' ||
+            (activeMode === 'chase' &&
+                delta > 0 &&
+                airplane.position.distanceToSquared(previous) < 2500))
     ) {
-        camera.position.add(airplane.position).sub(previous);
+        camera.position.sub(previous).add(airplane.position);
     }
     if (!previous) camera.userData.flightPosition = new THREE.Vector3();
     camera.userData.flightPosition.copy(airplane.position);
@@ -126,24 +143,28 @@ export function updateCamera({
             (airplane.userData.jet ? 23 : 10);
         const height =
             airplane.userData.chaseHeight ?? (airplane.userData.jet ? 8 : 4);
-        // Keep the 75° reference wingspan by moving along the original view
-        // axis. The reference is [forward, up] in metres at the wingtip or
-        // outer formation slot. Recompute for moving formations and drops.
-        const reference = airplane.userData.chaseReference;
+        // Keep the original 75° wingspan. Match the projected depth of the
+        // wingtip or outer formation slot [forward, up] after reframing.
+        const tipX = airplane.userData.chaseReference?.[0] ?? 0;
+        const tipY = airplane.userData.chaseReference?.[1] ?? 0;
         const forward = distance + LOOK_AHEAD;
-        const depthRatio =
-            ((distance + (reference?.[0] ?? 0)) * forward +
-                (height - (reference?.[1] ?? 0)) * height) /
-            (forward * forward + height * height);
-        const zoom =
-            ORIGINAL_TAN / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const shift = depthRatio * (zoom - 1);
-        const back = distance + forward * shift;
-        offset.set(
-            -Math.cos(heading) * back,
-            height * (1 + shift),
-            Math.sin(heading) * back
-        );
+        const originalDepth =
+            ((distance + tipX) * forward + (height - tipY) * height) /
+            Math.hypot(forward, height);
+        const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const tilt = Math.atan((2 * CHASE_SCREEN_Y - 1) * tangent);
+        const pitch = Math.atan2(-height, distance) + tilt;
+        const tipDepth = tipX * Math.cos(pitch) + tipY * Math.sin(pitch);
+        const radius =
+            (originalDepth * (ORIGINAL_TAN / tangent) - tipDepth) /
+            Math.cos(tilt);
+        offset
+            .set(
+                -Math.cos(heading) * distance,
+                height,
+                Math.sin(heading) * distance
+            )
+            .setLength(radius);
         target.copy(airplane.position).add(offset);
         const snap =
             delta === 0 ||
@@ -157,6 +178,12 @@ export function updateCamera({
             .applyQuaternion(airplane.quaternion)
             .add(airplane.position);
         camera.lookAt(lookTarget);
+        // Keep the look-ahead yaw as the camera lags through a turn. Pitch
+        // relative to the actual aircraft direction, including during climbs.
+        offset
+            .subVectors(airplane.position, camera.position)
+            .applyQuaternion(inverseRotation.copy(camera.quaternion).invert());
+        camera.rotateX(tilt + Math.atan2(offset.y, -offset.z));
     } else if (activeMode === 'maverick') {
         return;
     } else if (activeMode === 'cockpit') {

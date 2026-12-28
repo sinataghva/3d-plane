@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import {
     createDetailIndex,
+    mapZoomSettings,
     detailLevel,
     visiblePois,
     detailRegion,
@@ -14,7 +15,34 @@ import {
 import { createDetailMap } from './detailMap.js';
 import { createMapViewport } from './mapViewport.js';
 const bounds = { minX: 0, minZ: 0, width: 8000, depth: 5100 };
-test('only Tehran opts into a 1600% viewport with three detail transitions', () => {
+test('paged map zoom grows with the generated chart and preserves local detail', () => {
+    for (const [columns, expected] of [
+        [8, 4],
+        [16, 8],
+        [32, 16],
+        [108, 54],
+        [264, 132]
+    ]) {
+        const { maxZoom, scale } = mapZoomSettings(columns * TILE_SIZE);
+        expect(maxZoom).toBe(expected);
+        if (columns >= 32) expect(detailLevel(maxZoom / scale)).toBe(3);
+    }
+    expect(mapZoomSettings(undefined, 8).maxZoom).toBe(8);
+    expect(mapZoomSettings(undefined).maxZoom).toBe(4);
+});
+test('the Gulf adds three intermediate map levels before the street pyramid', () => {
+    const chart = mapZoomSettings(264 * TILE_SIZE, 8, [8, 16, 32]);
+    expect(chart.resolutions).toEqual([
+        4096, 8192, 16384, 33792, 67584, 135168
+    ]);
+    expect(
+        [
+            1, 4, 4.01, 8, 8.01, 16, 16.01, 33, 33.01, 66, 66.01, 99, 99.01, 132
+        ].map(chart.level)
+    ).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
+    expect(mapZoomSettings(264 * TILE_SIZE).level(32)).toBe(0);
+});
+test('Tehran supports a 16× viewport with three detail transitions', () => {
     expect(
         detailRegion({ data: { airfield: 'Mehrabad · OIII' } })?.maxZoom
     ).toBe(16);

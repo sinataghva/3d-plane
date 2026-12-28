@@ -1,5 +1,22 @@
 /** @type {Record<string, {image: string, caption: string, detail: string}[]>} */
 const SLIDES = {
+    'al-dhafra': [
+        {
+            image: 'apron',
+            caption: 'Provence Six · Runway 31L',
+            detail: 'Five Rafales ahead. Follow P5 at 13 km/h, then turn left onto 31L toward the Gulf.'
+        },
+        {
+            image: 'departure',
+            caption: 'Defend your sector',
+            detail: 'Hold M or tap the minimap for L16. Press Q or tap the radar range to zoom.'
+        },
+        {
+            image: 'contact',
+            caption: 'Visual contact',
+            detail: 'Within 16 km, tap Lock then Launch, or press Space to search and again on lock.'
+        }
+    ],
     'saint-cyr': [
         {
             image: 'versailles',

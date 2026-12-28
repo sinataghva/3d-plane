@@ -10,6 +10,14 @@ import { formatHeading } from '../ui/hud.js';
 
 /** @typedef {import('../flight/physics.js').PlaneState} Flight */
 /** @typedef {CanvasRenderingContext2D} Pen */
+// Mission instruments draw into the existing cropped atlas. Key by the
+// active flight so other aircraft using the same cockpit keep their NAV/MAP.
+/** @type {WeakMap<Flight, {
+ * navigation: (c: Pen, kind: 'NAV' | 'MAP') => void,
+ * sight: (c: Pen, mesh: T.Mesh) => void,
+ * tap: (tile: string) => boolean
+ * }>} */
+export const missionDisplays = new WeakMap();
 const pi = Math.PI;
 const pale = '#f2efe2',
     cyan = '#53e4ff',
@@ -178,6 +186,8 @@ function instrument(c, kind, s, picture, altitude) {
         return;
     }
     if (kind === 'NAV' || kind === 'MAP') {
+        const navigation = missionDisplays.get(s)?.navigation;
+        if (navigation) return navigation(c, kind);
         const radar = document.getElementById('mini-map-canvas');
         if (radar instanceof HTMLCanvasElement && radar.width) {
             c.globalAlpha = kind === 'MAP' ? 0.96 : 0.44;
@@ -416,7 +426,13 @@ export function displaySurface(mesh, tier) {
             c.clip();
             if (labels)
                 art(c).text(name, 0, 0, Math.min(38, 300 / name.length), pale);
-            else instrument(c, name, state, picture, altitude);
+            else if (sight && name === 'HUD') {
+                // Isolate the rolling pitch ladder from glass-fixed overlays.
+                c.save();
+                instrument(c, name, state, picture, altitude);
+                c.restore();
+                missionDisplays.get(state)?.sight(c, mesh);
+            } else instrument(c, name, state, picture, altitude);
             c.restore();
         });
         material.color.setScalar(1 + 0.12 * dim);

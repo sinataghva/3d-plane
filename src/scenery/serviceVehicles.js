@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { planAircraftParking } from './parkedAircraft.js';
@@ -125,6 +126,8 @@ export function createServiceVehicles(world, occupied) {
         : ['van', 'tug', 'fuel truck'];
     const group = new THREE.Group();
     group.name = 'Fictional parked service vehicles';
+    // The three static batches share an apron origin for distance tests.
+    const localEye = new THREE.Vector3();
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const height = createRenderedHeight(world);
     const transform = new THREE.Object3D();
@@ -141,6 +144,9 @@ export function createServiceVehicles(world, occupied) {
         mesh.name = `Parked ${type}`;
         selected.forEach((p, i) => {
             transform.position.set(p.x, height(p.x, p.z) + 0.05, p.z);
+            if (index === 0 && i === 0)
+                setAnchor(group.position, transform.position);
+            transform.position.sub(group.position);
             transform.rotation.set(0, p.yaw, 0);
             transform.updateMatrix();
             mesh.setMatrixAt(i, transform.matrix);
@@ -158,12 +164,13 @@ export function createServiceVehicles(world, occupied) {
         update(position, quality) {
             const range =
                 quality === 'low' ? 500 : quality === 'balanced' ? 1000 : 1800;
+            localEye.copy(position).sub(group.position);
             for (const child of group.children) {
                 const mesh = /** @type {THREE.InstancedMesh} */ (child);
                 const b = mesh.boundingSphere;
                 if (b)
                     mesh.visible =
-                        b.center.distanceTo(position) - b.radius < range;
+                        b.center.distanceTo(localEye) - b.radius < range;
             }
         }
     };

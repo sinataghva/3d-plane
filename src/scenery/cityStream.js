@@ -2,6 +2,7 @@ import { schedulePage, pageStats } from './pageScheduler.js';
 import { fetchPage } from './delivery.js';
 import { openDirectory } from './featureDirectory.js';
 import { openCollisionPages } from './collisionPages.js';
+import { createMiniMapPages } from './miniMapPages.js';
 import { loadGroundPages } from './groundPages.js';
 import { skylineBlocks } from './buildingLod.js';
 import { PACK, COLLISION, HORIZON } from './spatial.js';
@@ -187,7 +188,8 @@ export async function loadCity(url, compact, budget, gpu = false) {
         budget,
         packBytes,
         safety,
-        index
+        index,
+        region.radarColumns
     );
     region.buildingStream = stream;
     region.city = stream;
@@ -198,7 +200,8 @@ export async function loadCity(url, compact, budget, gpu = false) {
  * @param {(x:number,z:number,y:number)=>boolean|undefined} collision
  * @param {HTMLImageElement | HTMLCanvasElement} surface @param {HTMLImageElement} overview
  * @param {{trees:number,buildings:number}} counts
- * @param {HTMLImageElement} [tint] @param {import('./sceneryBudget.js').Budget} [budget] @param {Record<string,number>} [packBytes] @param {Awaited<ReturnType<typeof openCollisionPages>>} [safety] @param {ReturnType<typeof openDirectory>} [index] */
+ * @param {HTMLImageElement} [tint] @param {import('./sceneryBudget.js').Budget} [budget] @param {Record<string,number>} [packBytes] @param {Awaited<ReturnType<typeof openCollisionPages>>} [safety] @param {ReturnType<typeof openDirectory>} [index]
+ * @param {number} [radarColumns] */
 export function createCityStream(
     url,
     available,
@@ -210,8 +213,12 @@ export function createCityStream(
     budget,
     packBytes = {},
     safety,
-    index
+    index,
+    radarColumns
 ) {
+    const minimap = radarColumns
+        ? createMiniMapPages(url, radarColumns, budget)
+        : undefined;
     /** @typedef {{apply:(value:any)=>()=>void, lease?:import("./sceneryBudget.js").Lease,drop?:()=>void,until:number,controller?:AbortController,ready?:any}} Task */
     /** @type {Map<string,Task>} */
     const tasks = new Map();
@@ -444,6 +451,7 @@ export function createCityStream(
         url,
         budget,
         safety,
+        minimap,
         collision,
         surface,
         overview,
@@ -460,6 +468,14 @@ export function createCityStream(
         register(layer, apply) {
             handlers.set(layer, apply);
             next = 0;
+        },
+        laneIndex:
+            /** @type {ReturnType<typeof import('./groundLanes.js').groundLaneIndex>|undefined} */ (
+                undefined
+            ),
+        /** @param {Feature[]} features */
+        groundRoads(features) {
+            return handlers.get('r')?.(features);
         },
         trafficReady() {
             for (const [name, priority] of wanted) {
@@ -489,6 +505,7 @@ export function createCityStream(
         },
         dispose() {
             closed = true;
+            minimap?.dispose();
             safety?.dispose();
             index?.dispose();
             for (const [name, task] of tasks) remove(name, task);

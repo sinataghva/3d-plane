@@ -1,3 +1,4 @@
+import { FADE_START, FADE_END, CLEAR_FACTOR } from './visibility.js';
 import * as THREE from 'three';
 import { TIME_OF_DAY } from './timeOfDay.js';
 
@@ -35,8 +36,11 @@ function installRadialFog() {
         #endif
     `;
     chunks.fog_fragment = chunks.fog_fragment.replace(
-        'vFogDepth * vFogDepth',
-        'dot(vFogPosition, vFogPosition)'
+        /float fogFactor = 1\.0 - exp\([^;]+;/,
+        `float rangeM = length(vFogPosition);
+        float extinction = fogDensity * rangeM;
+        float fogFactor = mix(1.0 - exp(-extinction * extinction), 1.0,
+            smoothstep(${FADE_START}.0, ${FADE_END}.0, rangeM));`
     );
 }
 
@@ -47,7 +51,7 @@ export function createAtmosphere(region) {
     installRadialFog();
     const haze = regionalHaze[region];
     const day = haze?.day ?? TIME_OF_DAY.day;
-    const fog = new THREE.FogExp2(day.horizon, day.density);
+    const fog = new THREE.FogExp2(day.horizon, day.density * CLEAR_FACTOR);
     const uniforms = {
         horizon: { value: fog.color },
         middle: { value: new THREE.Color(TIME_OF_DAY.day.middle) },
@@ -104,7 +108,7 @@ export function createAtmosphere(region) {
         setTime(mode) {
             const colors = palette(mode);
             fog.color.copy(colors.horizon);
-            fog.density = colors.density;
+            fog.density = colors.density * CLEAR_FACTOR;
             uniforms.middle.value.copy(colors.middle);
             uniforms.zenith.value.copy(colors.zenith);
         }

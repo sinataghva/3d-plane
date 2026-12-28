@@ -122,12 +122,7 @@ export function createUniversitySetting(world, gate) {
     for (let i = 0; i < p.count; i++) {
         const x = p.getX(i),
             z = p.getZ(i) - 63;
-        p.setXYZ(
-            i,
-            gate.x + x,
-            height(gate.x + x, gate.z + z) + 0.16,
-            gate.z + z
-        );
+        p.setXYZ(i, x, height(gate.x + x, gate.z + z) + 0.16, z);
         const path = Math.abs(x) < 5 || Math.abs(z + 20) < 3;
         const c = new THREE.Color(path ? 0xc1bba8 : 0x657d48);
         const edge = Math.min(75 - Math.abs(x), -8 - z, z + 118);
@@ -144,6 +139,7 @@ export function createUniversitySetting(world, gate) {
             side: THREE.DoubleSide
         })
     );
+    garden.position.copy(boundary.position);
     garden.receiveShadow = true;
     group.add(garden);
     // Existing cached central BRT alignment, clipped to the entrance context.
@@ -168,9 +164,9 @@ export function createUniversitySetting(world, gate) {
             'position',
             new THREE.Float32BufferAttribute(
                 triangles.flatMap(([x, z]) => [
-                    x,
+                    x - gate.x,
                     renderedHeight(x, z) + 0.09,
-                    z
+                    z - gate.z
                 ]),
                 3
             )
@@ -187,6 +183,7 @@ export function createUniversitySetting(world, gate) {
             })
         );
         lane.name = 'Enghelab central bus corridor';
+        lane.position.copy(boundary.position);
         lane.receiveShadow = true;
         group.add(lane);
     }
@@ -219,7 +216,7 @@ export function createUniversitySetting(world, gate) {
     );
     const dummy = new THREE.Object3D();
     spots.forEach((s, i) => {
-        dummy.position.set(s.x, s.y + 3 * s.scale, s.z);
+        dummy.position.set(s.x - gate.x, s.y + 3 * s.scale, s.z - gate.z);
         dummy.scale.setScalar(s.scale);
         dummy.updateMatrix();
         trunks.setMatrixAt(i, dummy.matrix);
@@ -230,6 +227,8 @@ export function createUniversitySetting(world, gate) {
         crowns.setMatrixAt(i, dummy.matrix);
         crowns.setColorAt(i, new THREE.Color(i % 3 ? 0x3e6338 : 0x567749));
     });
+    trunks.position.copy(boundary.position);
+    crowns.position.copy(boundary.position);
     trunks.name = 'Campus tree trunks';
     crowns.name = 'Campus broadleaf trees';
     trunks.castShadow = crowns.castShadow = true;

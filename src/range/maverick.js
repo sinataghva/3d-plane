@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import * as T from 'three';
 import { TV_LOCK_RANGE, TV_VIEW_RANGE } from './mission.js';
 import { createFollowView, IMPACT_HOLD } from './weaponFollow.js';
@@ -255,7 +256,7 @@ export function addMaverickPlume(model) {
 export function createMavericks(scene, airplane, onArrival, onLaunch) {
     const template = maverickModel();
     /** @type {T.Mesh[]} */ const mounts = [];
-    /** @typedef {{mesh:T.Mesh,plume:ReturnType<typeof addMaverickPlume>,trail:T.Line,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number,velocity:T.Vector3,id:string}} Flight */
+    /** @typedef {{mesh:T.Mesh,plume:ReturnType<typeof addMaverickPlume>,trail:T.Line,history:Float64Array,target:Target|null,start:T.Vector3,forward:T.Vector3,age:number,duration:number,velocity:T.Vector3,id:string}} Flight */
     /** @type {Flight[]} */ const flights = [];
     const rails = new T.Group();
     airplane.add(rails);
@@ -306,6 +307,7 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             mesh,
             plume: addMaverickPlume(mesh),
             trail,
+            history: new Float64Array(24 * 3),
             target: null,
             start: vec(),
             forward: vec(),
@@ -343,6 +345,31 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             (m, i) => (m.visible = i < capacity && i >= capacity - count)
         );
     }
+    // The wake follows a pooled projectile. Repack from unrounded
+    // history so crossing a render cell never shifts an older point.
+    /** @param {Flight} f @param {T.Vector3} point @param {boolean} restart */
+    function sampleWake(f, point, restart) {
+        const { trail, history } = f;
+        const positions = trail.geometry.attributes.position;
+        const origin = setAnchor(trail.position, point);
+        if (restart) {
+            for (let i = 0; i < history.length; i += 3)
+                point.toArray(history, i);
+        } else {
+            history.copyWithin(0, 3);
+            point.toArray(history, history.length - 3);
+        }
+        for (let i = 0; i < positions.count; i++) {
+            const start = i * 3;
+            positions.setXYZ(
+                i,
+                history[start] - origin.x,
+                history[start + 1] - origin.y,
+                history[start + 2] - origin.z
+            );
+        }
+        positions.needsUpdate = true;
+    }
     /** @param {Target} t */
     function launch(t) {
         const f = flights.find((p) => !p.target);
@@ -361,9 +388,7 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             .sub(f.start)
             .multiplyScalar(60);
         f.trail.visible = f.mesh.visible = true;
-        const attr = f.trail.geometry.attributes.position;
-        for (let i = 0; i < 24; i++)
-            attr.setXYZ(i, f.start.x, f.start.y, f.start.z);
+        sampleWake(f, f.start, true);
         last = f;
         linger = 0;
         view.reset();
@@ -405,10 +430,7 @@ export function createMavericks(scene, airplane, onArrival, onLaunch) {
             dir.normalize();
             f.mesh.quaternion.setFromUnitVectors(axis, dir);
             f.mesh.position.copy(next);
-            const attr = f.trail.geometry.attributes.position;
-            attr.array.copyWithin(0, 3);
-            attr.setXYZ(23, next.x, next.y, next.z);
-            attr.needsUpdate = true;
+            sampleWake(f, next, false);
             if (f.age >= f.duration || t.damage === t.max) {
                 f.target = null;
                 f.mesh.visible = f.trail.visible = false;

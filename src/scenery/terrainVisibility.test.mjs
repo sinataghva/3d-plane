@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { PlaneGeometry, Frustum, Matrix4 } from 'three';
+import { PlaneGeometry, Frustum, Matrix4, Vector3 } from 'three';
 import { terrainVisibility, cutGridCell } from './terrainVisibility.js';
 
 it('restores every original triangle after a camera cut without changing the surface', () => {
@@ -43,4 +43,16 @@ it('keeps a tunnel cut through view changes and restores the correct grid faces'
     cut.restore();
     draw(view);
     expect(g.index.array.slice(0, g.drawRange.count)).toEqual(initial);
+});
+
+it('culls a translated compact terrain using chart-space planes', () => {
+    const patch = new PlaneGeometry(16, 16, 16, 16);
+    const origin = new Vector3(-384000, 0, 488000);
+    const draw = terrainVisibility(patch, 16, origin);
+    const projection = new Matrix4().makeOrthographic(1, 7, 7, 1, -1, 1);
+    draw(new Frustum().setFromProjectionMatrix(projection));
+    expect(patch.drawRange.count).toBe(0);
+    projection.multiply(new Matrix4().makeTranslation(-origin.x, 0, -origin.z));
+    draw(new Frustum().setFromProjectionMatrix(projection));
+    expect(patch.drawRange.count).toBe(8 * 8 * 6);
 });

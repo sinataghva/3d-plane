@@ -5,7 +5,7 @@ import { disposeModel } from './modelResources.js';
 import { createTigerGear } from './goldenCrown.js';
 import { createMirageGear } from './mirage.js';
 
-/** @typedef {{group:T.Group,type:'f5'|'airliner'|'mirage'|'robin',geometry:T.BufferGeometry,material:T.MeshLambertMaterial,spots:import('../scenery/parkedAircraft.js').ParkingSpot[]}} ParkedBatch */
+/** @typedef {{group:T.Group,type:'f5'|'airliner'|'mirage'|'robin',geometry:T.BufferGeometry,material:T.MeshLambertMaterial,spots:import('../scenery/parkedAircraft.js').ParkingSpot[],stands:{matrix:T.Matrix4,center:T.Vector3}[]}} ParkedBatch */
 
 /** Two projections keep the display team's artwork off the military aircraft.
  * This is a fictional apron scheme. Leave individual service numbers unset.
@@ -185,29 +185,22 @@ function bake(body, type, capacity) {
  * @param {boolean} gpu
  * @param {import('./aircraftDetail.js').PrepareAircraft} [prepare] */
 export function streamParking(batch, library, gpu, prepare) {
-    const { type, group, geometry, material, spots } = batch;
-    const capacity = spots.length;
+    const { type, group, geometry, material } = batch;
+    const capacity = batch.stands.length;
     const length = { robin: 8, mirage: 14, f5: 14, airliner: 37 }[type];
-    // Preserve the original collision and vehicle reservations. Compact only
-    // the visible instances, with independent coverage for each stand.
-    /** @type {{matrix:T.Matrix4,ball:T.Sphere,px:number,tint:T.Color}[]} */
-    const stands = [];
+    // Keep culling and paint selection in world coordinates. Both LODs
+    // reuse the same double-precision local pose as the initial cell draws.
+    const stands = batch.stands.map(({ matrix, center }) => {
+        const index = Math.abs(Math.round(center.x * 17 + center.z * 31)) % 3;
+        return {
+            matrix,
+            ball: new T.Sphere(center, length * 0.72),
+            px: 0,
+            tint: new T.Color([0xffffff, 0xeee7db, 0xe3ebf2][index])
+        };
+    });
     for (const mesh of [...group.children]) {
         if (!(mesh instanceof T.InstancedMesh)) continue;
-        for (let i = 0; i < mesh.count; i++) {
-            const matrix = new T.Matrix4();
-            mesh.getMatrixAt(i, matrix);
-            const center = new T.Vector3().setFromMatrixPosition(matrix);
-            const index =
-                Math.abs(Math.round(center.x * 17 + center.z * 31)) % 3;
-            const tint = new T.Color([0xffffff, 0xeee7db, 0xe3ebf2][index]);
-            stands.push({
-                matrix,
-                ball: new T.Sphere(center, length * 0.72),
-                px: 0,
-                tint
-            });
-        }
         group.remove(mesh);
         mesh.dispose();
     }

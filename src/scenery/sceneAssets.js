@@ -2,7 +2,7 @@ import { streamParking } from '../aircraft/parkedDetail.js';
 import { streamAircraft } from '../aircraft/aircraftDetail.js';
 import { focalPixels } from './projectedDetail.js';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../assets/modelLoader.js';
 
 import { landmarkSizes, landmarkFallback } from './landmarkAssets.js';
 
@@ -22,12 +22,11 @@ export async function loadScenery(
     budget,
     aircraft
 ) {
-    const loader = new GLTFLoader();
     const resources = new Set();
     /** @param {string} key */
     async function read(key) {
         try {
-            const { scene: asset } = await loader.loadAsync(
+            const { scene: asset } = await loadModel(
                 import.meta.env.BASE_URL + 'scenery/' + key + '.glb'
             );
             asset.traverse((o) => {

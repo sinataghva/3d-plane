@@ -101,10 +101,10 @@ See the [terrain credits](../terrain-attribution.md) for attribution.
 The Tehran card shows the F-4 at Azadi Tower. Selecting it reveals the
 stadium menu background. See the [flight preview images](../../public/previews/README.md) and [landmark references and modeling limits](LANDMARKS.md).
 
-The full map has four display levels: a 2,048-pixel-wide overview through **400%**,
-4,096-pixel-equivalent detail above **400–800%**, 8,192-pixel-equivalent detail
-above **800–1,200%**, and 16,384-pixel-equivalent detail above **1,200–1,600%**,
-with a hard **1,600%** cap. Detail tiles show building
+The full map has four display levels: a 2,048-pixel-wide overview through **4×**,
+4,096-pixel-equivalent detail above **4×–8×**, 8,192-pixel-equivalent detail
+above **8×–12×**, and 16,384-pixel-equivalent detail above **12×–16×**,
+with a hard **16×** cap. Detail tiles show building
 footprints, roads and available street names. Forty curated civic/public POIs,
 including Sarband Square, appear progressively
 as zoom and label space permit. They exclude businesses and the eight modeled

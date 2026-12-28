@@ -129,7 +129,9 @@ test('woodland overlapping a Saint-Cyr pond leaves the water clear', () => {
         if (!mesh.isInstancedMesh || !mesh.material.vertexColors) continue;
         for (let i = 0; i < mesh.count; i++) {
             mesh.getMatrixAt(i, matrix);
-            const { x, z } = position.setFromMatrixPosition(matrix);
+            const { x, z } = position
+                .setFromMatrixPosition(matrix)
+                .add(mesh.position);
             if (world.obstacle(x, z, world.height(x, z) + 0.5) === 'water')
                 wet++;
             else dry++;
@@ -156,7 +158,9 @@ test('Luxeuil distributes its tree budget and keeps canopies clear', () => {
         if (!mesh.isInstancedMesh) continue;
         for (let i = 0; i < mesh.count; i++) {
             mesh.getMatrixAt(i, matrix);
-            const { x, z } = position.setFromMatrixPosition(matrix);
+            const { x, z } = position
+                .setFromMatrixPosition(matrix)
+                .add(mesh.position);
             cells.add(`${Math.floor(x / 750)},${Math.floor(z / 750)}`);
             if (!clear(x, z)) conflicts++;
             count++;
@@ -350,26 +354,36 @@ test('terrain and edge aprons follow an off-center geographic rectangle', () => 
         { size: 2, values: [100, 200, 300, 400] }
     );
     const terrain = createTerrain(world);
-    const ground = /** @type {Mesh} */ (terrain.children[0]).geometry;
+    const surface = /** @type {Mesh} */ (terrain.children[0]);
+    const ground = surface.geometry;
     ground.computeBoundingBox();
     if (!ground.boundingBox) throw new Error('Missing ground bounds');
-    expect(ground.boundingBox.min.x).toBeCloseTo(world.minX, 2);
-    expect(ground.boundingBox.max.x).toBeCloseTo(world.maxX, 2);
-    expect(ground.boundingBox.min.z).toBeCloseTo(world.minZ, 2);
-    expect(ground.boundingBox.max.z).toBeCloseTo(world.maxZ, 2);
+    const bounds = ground.boundingBox.clone().translate(surface.position);
+    expect(bounds.min.x).toBeCloseTo(world.minX, 2);
+    expect(bounds.max.x).toBeCloseTo(world.maxX, 2);
+    expect(bounds.min.z).toBeCloseTo(world.minZ, 2);
+    expect(bounds.max.z).toBeCloseTo(world.maxZ, 2);
     const vertices = ground.attributes.position;
     for (const i of [0, 256, vertices.count - 1]) {
         expect(vertices.getY(i)).toBeCloseTo(
-            world.height(vertices.getX(i), vertices.getZ(i)),
+            world.height(
+                vertices.getX(i) + surface.position.x,
+                vertices.getZ(i) + surface.position.z
+            ),
             2
         );
     }
-    const westApron = /** @type {Mesh} */ (terrain.children[2]).geometry;
+    const edge = /** @type {Mesh} */ (terrain.children[2]);
+    const westApron = edge.geometry;
     westApron.computeBoundingBox();
     if (!westApron.boundingBox) throw new Error('Missing apron bounds');
-    expect(westApron.boundingBox.max.x).toBeCloseTo(world.minX, 2);
+    expect(westApron.boundingBox.max.x + edge.position.x).toBeCloseTo(
+        world.minX,
+        2
+    );
     expect(
-        (westApron.boundingBox.min.z + westApron.boundingBox.max.z) / 2
+        (westApron.boundingBox.min.z + westApron.boundingBox.max.z) / 2 +
+            edge.position.z
     ).toBeCloseTo((world.minZ + world.maxZ) / 2, 2);
     terrain.traverse((o) => {
         if (!(o instanceof Mesh)) return;

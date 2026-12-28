@@ -4,6 +4,16 @@ import { readRegions } from '../../scripts/scenery/regions.mjs';
 // A local map can have several flight IDs and no optional layers at all.
 // Discover the real catalog so a new airfield gets these checks automatically.
 for (const region of readRegions().filter((r) => r.provider === 'local')) {
+    const data = '/3d-plane/data/' + region.id + '/';
+    const delivery = region.delivery?.terrain
+        ? '/3d-plane/' +
+          region.delivery.root +
+          '/' +
+          region.delivery.version +
+          '/' +
+          region.id +
+          '/'
+        : undefined;
     for (const flight of region.flights) {
         for (const renderer of ['webgl', 'webgpu']) {
             test(`${flight.id} opens its own ${region.icao} package and map on ${renderer}`, async ({
@@ -22,7 +32,10 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                         /\/contact--?\d+,-?\d+.gz$/.test(path)
                     )
                         packages.push(path.split('/').slice(-2).join('/'));
-                    if (path.includes('/data/' + region.id + '/'))
+                    if (
+                        path.startsWith(data) ||
+                        (delivery && path.startsWith(delivery))
+                    )
                         files.push(path.split('/').pop());
                 });
                 await page.goto(
@@ -50,7 +63,11 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                 expect(
                     packages.every((name) => name.startsWith(region.id + '/'))
                 ).toBe(true);
-                expect(files).toContain(region.sources.elevation);
+                if (delivery) {
+                    expect(files).toContain('overview.gz');
+                    expect(files).toContain('terrain.json');
+                    expect(files).not.toContain('map.gz');
+                } else expect(files).toContain(region.sources.elevation);
                 expect(files).not.toContain(region.sources.map);
                 if (region.sources.life)
                     expect(files).not.toContain(region.sources.life);
@@ -59,14 +76,14 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                 });
                 await page.locator('#mini-map').click();
                 await expect(page.locator('#world-map')).toBeVisible();
-                await expect(page.locator('#world-map p')).toContainText(
+                await expect(page.locator('#world-map header p')).toContainText(
                     region.title
                 );
                 await expect(
                     page.locator('#world-map a[download]')
                 ).toHaveAttribute(
                     'href',
-                    '/3d-plane/data/' + region.id + '/' + region.sources.map
+                    delivery ? delivery + 'map.gz' : data + region.sources.map
                 );
                 await page.screenshot({
                     path: info.outputPath(backend + '-map.jpg')

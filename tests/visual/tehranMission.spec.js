@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { enableTouch } from './quality.js';
+
+const flightIds = ['saint-cyr', 'luxeuil', 'tehran', 'al-dhafra', 'paris'];
 
 test('Tehran graphics presets switch live and persist', async ({
     page
@@ -139,6 +142,7 @@ for (const mobile of [false, true]) {
             isMobile: mobile,
             hasTouch: mobile
         });
+        if (mobile) await enableTouch(page);
         const errors = [],
             maps = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -195,7 +199,9 @@ for (const mobile of [false, true]) {
         await page.locator('#settings-button').click();
         await page.getByRole('button', { name: 'Change flight' }).click();
         await expect(page.locator('#mission-select')).toBeVisible();
-        await expect(page.locator('.mission-card')).toHaveCount(4);
+        await expect(page.locator('.mission-card')).toHaveCount(
+            flightIds.length
+        );
         await expect(
             page.locator('[data-mission=tehran] .mission-photo')
         ).toBeVisible();
@@ -204,18 +210,21 @@ for (const mobile of [false, true]) {
     });
 }
 
-test('all four mission cards fit portrait and landscape touch screens', async ({
+test('all mission cards fit portrait and landscape touch screens', async ({
     browser
 }, info) => {
     const page = await browser.newPage({ isMobile: true, hasTouch: true });
+    await enableTouch(page);
     for (const [width, height] of [
         [390, 844],
         [844, 390]
     ]) {
         await page.setViewportSize({ width, height });
         await page.goto('http://127.0.0.1:5173/3d-plane/');
-        await expect(page.locator('.mission-card')).toHaveCount(4);
-        for (const id of ['saint-cyr', 'luxeuil', 'tehran', 'paris']) {
+        await expect(page.locator('.mission-card')).toHaveCount(
+            flightIds.length
+        );
+        for (const id of flightIds) {
             const card = page.locator(`[data-mission=${id}]`);
             await card.click();
             const box = await card.boundingBox();

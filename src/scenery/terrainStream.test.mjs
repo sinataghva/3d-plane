@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import {
     bakeTerrain,
     openRaster,
@@ -16,6 +17,7 @@ import {
     POST_BYTES
 } from './terrainFormat.js';
 import { sceneryBudget } from './sceneryBudget.js';
+import { SHORE_BYTES, withShore } from './shoreMask.js';
 
 const grid = {
     version: 1,
@@ -54,6 +56,54 @@ function packet(url) {
             );
     return encodeTerrain(grid.revision, level, x, z, values);
 }
+it('mixes raw parents with gzip elevations and shoreline masks in the same window', async () => {
+    const budget = sceneryBudget(true);
+    const s = createTerrainStream('region/', { ...grid, shore: true }, budget);
+    vi.stubGlobal('fetch', async (url) => {
+        const heights = packet(url);
+        const body = url.includes('/1-')
+            ? gzipSync(withShore(heights, Uint8Array.of(1)))
+            : heights;
+        return new globalThis.Response(body);
+    });
+    await s.prepare([start], start, true);
+    expect(s.stats().terrainFailures).toBe(0);
+    expect(s.page(8, 8).values[0]).toBe(post(511, 511));
+    expect(s.sea(start.x, start.z)).toBe(true);
+    expect(budget.stats().terrainPendingBytes).toBe(0);
+    s.dispose();
+    expect(budget.stats()).toMatchObject({ terrainBytes: 0, streamBytes: 0 });
+});
+it.each(['truncated', 'oversized'])(
+    'rejects %s gzip pages and releases scratch space',
+    async (kind) => {
+        const budget = sceneryBudget(true);
+        const s = createTerrainStream('region/', grid, budget);
+        vi.stubGlobal('fetch', async (url) => {
+            const heights = packet(url);
+            if (!url.endsWith('1-8-8.bin'))
+                return new globalThis.Response(heights);
+            const bad =
+                kind === 'truncated'
+                    ? gzipSync(heights).subarray(0, -4)
+                    : gzipSync(new Uint8Array(heights.length + 1));
+            return new globalThis.Response(bad);
+        });
+        s.view(start.x, start.z);
+        expect(s.update([start])).toBe(false);
+        await vi.waitFor(() =>
+            expect(s.stats()).toMatchObject({
+                terrainPending: 0,
+                terrainFailures: 1,
+                terrainRetries: 1
+            })
+        );
+        expect(s.page(8, 8)).toBeUndefined();
+        expect(budget.stats().terrainPendingBytes).toBe(0);
+        s.dispose();
+        expect(budget.stats().terrainBytes).toBe(0);
+    }
+);
 it('pins the pilot while browsing, then releases remote heights, retries and leases every time the view returns', async () => {
     const budget = sceneryBudget(true),
         s = createTerrainStream('region/', grid, budget);
@@ -123,24 +173,78 @@ it('retries missing terrain and never grants collision clearance using only the 
     s.dispose();
     expect(pool.stats().terrainBytes).toBe(0);
 });
-it('releases pending downloads on close and rejects callbacks that arrive late', async () => {
-    const pool = sceneryBudget(true),
-        s = createTerrainStream('', grid, pool);
-    const pending = [];
-    vi.stubGlobal(
-        'fetch',
-        (url, { signal }) =>
-            new Promise((resolve) => pending.push({ url, signal, resolve }))
-    );
-    s.update([start]);
-    expect(pool.stats().terrainPendingBytes).toBeGreaterThan(0);
-    s.dispose();
-    for (const { url, signal, resolve } of pending) {
-        expect(signal.aborted).toBe(true);
-        resolve(new globalThis.Response(packet(url)));
+it.each([false, true])(
+    'releases pending downloads on close and rejects callbacks that arrive late (shore=%s)',
+    async (shore) => {
+        const pool = sceneryBudget(true),
+            s = createTerrainStream('', { ...grid, shore }, pool);
+        const pending = [];
+        vi.stubGlobal(
+            'fetch',
+            (url, { signal }) =>
+                new Promise((resolve) => pending.push({ url, signal, resolve }))
+        );
+        s.update([start]);
+        expect(pool.stats().terrainPendingBytes).toBeGreaterThan(0);
+        if (shore) expect(pool.stats().streamPendingBytes).toBeGreaterThan(0);
+        s.dispose();
+        for (const { url, signal, resolve } of pending) {
+            expect(signal.aborted).toBe(true);
+            resolve(new globalThis.Response(packet(url)));
+        }
+        await vi.waitFor(() => expect(pool.stats().terrainBytes).toBe(0));
+        expect(pool.stats().streamBytes).toBe(0);
+        expect(s.stats().terrainPages).toBe(0);
     }
-    await vi.waitFor(() => expect(pool.stats().terrainBytes).toBe(0));
-    expect(s.stats().terrainPages).toBe(0);
+);
+it('covers two mixed-coast windows on mobile and releases the remote masks on return', async () => {
+    const budget = sceneryBudget(true);
+    const s = createTerrainStream('region/', { ...grid, shore: true }, budget);
+    const requests = [];
+    const mixed = new Uint8Array(SHORE_BYTES).fill(85);
+    vi.stubGlobal('fetch', async (url) => {
+        const heights = packet(url);
+        const fine = url.includes('/1-');
+        requests.push(fine ? 'fine' : 'parent');
+        const mask = url.endsWith('/1-8-8.bin') ? Uint8Array.of(0) : mixed;
+        return new globalThis.Response(
+            fine ? withShore(heights, mask) : heights
+        );
+    });
+    await s.prepare([start], start, true);
+    const home = budget.stats();
+    expect(home.streamBytes).toBe(80 * SHORE_BYTES + 1);
+    expect(home.terrainBytes).toBe(85 * POST_BYTES);
+    requests.length = 0;
+    s.view(end.x, end.z, start);
+    await vi.waitFor(() => {
+        expect(s.update([start])).toBe(true);
+        expect(s.stats().terrainPages).toBe(s.stats().terrainWanted);
+    });
+    expect(requests.lastIndexOf('parent')).toBeLessThan(
+        requests.indexOf('fine')
+    );
+    for (const center of [8, 252])
+        for (let x = center - 4; x <= center + 4; x++)
+            for (let z = 4; z <= 12; z++) {
+                expect(s.parent(x, z)).toBeDefined();
+                expect(s.page(x, z)?.mask).toBeDefined();
+            }
+    expect(budget.stats().streamBytes).toBe(161 * SHORE_BYTES + 1);
+    expect(budget.stats().terrainBytes).toBe(
+        s.stats().terrainPages * POST_BYTES
+    );
+    expect(budget.stats().terrainPeakBytes).toBeLessThan(5 * 1024 ** 2);
+    await s.prepare([start], start, true);
+    expect(s.page(252, 8)).toBeUndefined();
+    expect(budget.stats()).toMatchObject({
+        terrainBytes: home.terrainBytes,
+        streamBytes: home.streamBytes,
+        streamPendingBytes: 0,
+        streamDeferrals: 0
+    });
+    s.dispose();
+    expect(budget.stats()).toMatchObject({ streamBytes: 0, terrainBytes: 0 });
 });
 it('compiles a continuous graded runway and matching normal halos over a cell edge, including an incremental edit', () => {
     const root = mkdtempSync(join(tmpdir(), 'terrain-'));

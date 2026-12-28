@@ -4,7 +4,7 @@ import { aircraftCapabilities } from './capabilities.js';
 import { flightRoster } from './roster.js';
 import { sharedCoverage } from '../scenery/referenceFrame.js';
 
-it('keeps the four authored launch and takeover lists independent of the host chart', () => {
+it('keeps the five authored launch and takeover lists independent of the host chart', () => {
     const regions = readRegions();
     const flights = regions.flatMap((r) => r.flights);
     const lineup = flights.map((f) => {
@@ -12,6 +12,7 @@ it('keeps the four authored launch and takeover lists independent of the host ch
         return [f.id, primary, companions, range];
     });
     expect(lineup).toEqual([
+        ['al-dhafra', 'rafale', [], undefined],
         ['luxeuil', 'mirage', [], undefined],
         ['paris', 'rafale', ['alpha-jet', 'atlas'], undefined],
         ['saint-cyr', 'cessna', [], undefined],

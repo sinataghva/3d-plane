@@ -239,7 +239,7 @@ export function addClouds(scene, texture = createCloudTexture(), field) {
             varying float forwardDepth;
             void main() {
                 vec3 center = instanceMatrix[3].xyz;
-                center.xz = mod(center.xz + windOffset - observer + span * .5,span) - span * .5 + observer;
+                center.xz = mod(center.xz + windOffset - observer + span * .5,span) - span * .5;
                 vec4 viewCenter = modelViewMatrix * vec4(center,1.0);
                 distanceToCloud = length(viewCenter.xyz);
                 forwardDepth = -viewCenter.z;
@@ -338,7 +338,7 @@ export function addClouds(scene, texture = createCloudTexture(), field) {
             elapsed += Math.max(0, Math.min(delta, 0.25));
             if (!field) elapsed %= span * 10;
             const east = elapsed * (field ? 4 : 3);
-            material.uniforms.windOffset.value.set(east, -elapsed);
+            material.uniforms.windOffset.value.set(wrap(east), wrap(-elapsed));
             clouds.visible = !weather || weather.cover > 0.001;
             if (!clouds.visible) return;
             if (field && weather && scene.fog instanceof THREE.FogExp2) {
@@ -359,7 +359,13 @@ export function addClouds(scene, texture = createCloudTexture(), field) {
                 );
                 scene.fog.density += fog * 0.009;
             }
-            material.uniforms.observer.value.set(position.x, position.z);
+            // The shader yields a wrapped offset, never an absolute XZ. Keep
+            // the same world phase as CPU culling without large float uniforms.
+            clouds.position.set(position.x, 0, position.z);
+            material.uniforms.observer.value.set(
+                wrap(position.x),
+                wrap(position.z)
+            );
             counts.fill(0);
             // Cull before touching instance buffers. Keep the same back-to-front
             // order within and across batches as their depth boundaries move.

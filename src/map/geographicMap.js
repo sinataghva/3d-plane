@@ -42,6 +42,8 @@ import {
 } from './destination.js';
 import { jetWaypoints } from '../flight/jetNavigation.js';
 import { createGeographicCanvas } from './cartography.js';
+import { CLOSE_DETAIL_WIDTH } from './detailMap.js';
+import { drawPagedRadar } from './radarSurface.js';
 import { formatHeading } from '../ui/hud.js';
 /** @type {WeakMap<import('../scenery/geography.js').Geography, HTMLCanvasElement>} */
 const canvases = new WeakMap();
@@ -128,6 +130,19 @@ function drawAtlasContact(ctx, x, y, yaw, scale) {
     }
     ctx.restore();
 }
+// Optional, flight-local overlays share the actual pan, zoom and heading transforms.
+/** @type {WeakMap<object,(ctx:CanvasRenderingContext2D,project:(p:number[])=>number[],miniSize:number)=>void>} */
+export const flightMarkers = new WeakMap();
+
+// An interactive full-map layer can reserve space before place labels are
+// laid out, then paint its symbols last. The minimap never calls this hook.
+/** @type {WeakMap<object,{
+ * layout:(ctx:CanvasRenderingContext2D,project:(p:number[])=>number[],scale:number,width:number,height:number,boxes:number[][],playerPoint:number[])=>()=>void,
+ * showPlace:(name:string,kind:string,zoom:number)=>boolean,
+ * pick:(x:number,y:number)=>boolean
+ * }>} */
+export const overviewLayers = new WeakMap();
+
 /** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] @param {boolean} [touch] */
 export function drawOverview(
     ctx,
@@ -157,6 +172,7 @@ export function drawOverview(
             { left, top, scale },
             view?.zoom ?? 1
         ) ?? [];
+    const layer = overviewLayers.get(state);
     const parisOverview =
         world.data.airfield?.includes('LFPB') && (view?.zoom ?? 1) <= 1.5;
     /** @param {number[]} p */
@@ -166,6 +182,9 @@ export function drawOverview(
     ];
     /** @type {{name:string,point:number[],priority:number,icon?:string,color?:string}[]} */
     const labels = world.data.places
+        .filter(
+            (p) => !layer || layer.showPlace(p.name, p.kind, view?.zoom ?? 1)
+        )
         .filter(
             (p) =>
                 !world.data.airfield?.includes('LFPB') ||
@@ -293,10 +312,15 @@ export function drawOverview(
     const x = Math.max(world.minX, Math.min(world.maxX, state.position.x)),
         z = Math.max(world.minZ, Math.min(world.maxZ, state.position.z));
     const p = project([x, z]);
-    const desired = 100 / scale;
+    // Keep the ruler clear of the departure and nearby contacts on short charts.
+    const shortChart = layer && height < 400;
+    const desired = (shortChart ? 44 : 100) / scale;
     const power = 10 ** Math.floor(Math.log10(desired));
     const meters =
         ([1, 2, 5, 10].find((n) => n * power >= desired) ?? 10) * power;
+    const rulerWidth = meters * scale + 16;
+    const rulerX = shortChart ? width - rulerWidth - 10 : 10;
+    const rulerY = shortChart ? 6 : height - 44;
     const destination = getDestination();
     const formation = contacts.filter((c) => 'number' in c);
     /** @param {number[]} box */
@@ -305,11 +329,11 @@ export function drawOverview(
             (b) =>
                 box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
         );
-    if (touch) {
+    if (touch || layer) {
         // Keep the map furniture and aircraft clear before placing captions.
         boxes.push(
             [8, 4, 55, 36],
-            [6, height - 48, meters * scale + 30, height]
+            [rulerX - 4, rulerY - 4, rulerX + rulerWidth + 4, rulerY + 44]
         );
         if (parisOverview) boxes.push([6, height - 93, 162, height - 44]);
         boxes.push([p[0] - 16, p[1] - 16, p[0] + 16, p[1] + 16]);
@@ -352,6 +376,7 @@ export function drawOverview(
                 color: '#69d2ff'
             });
     }
+    const overlay = layer?.layout(ctx, project, scale, width, height, boxes, p);
     labels.sort((a, b) => a.priority - b.priority);
     const rich = detail?.metrics.style === 'rich';
     const styledLabels =
@@ -483,7 +508,8 @@ export function drawOverview(
             );
         }
     }
-    drawAircraft(ctx, p[0], p[1], state.yawAngle, height < 400 ? 0.75 : 1);
+    if (!layer)
+        drawAircraft(ctx, p[0], p[1], state.yawAngle, height < 400 ? 0.75 : 1);
     if (!touch && formation.length && (!view || view.zoom < 32)) {
         const centre = formation.reduce(
             (sum, contact) => [
@@ -543,19 +569,21 @@ export function drawOverview(
     }
 
     ctx.fillStyle = '#10242ddd';
-    ctx.fillRect(10, height - 44, meters * scale + 16, 36);
+    ctx.fillRect(rulerX, rulerY, rulerWidth, 36);
     ctx.fillStyle = '#edf5f1';
-    ctx.fillRect(18, height - 15, meters * scale, 2);
+    ctx.fillRect(rulerX + 8, rulerY + 29, meters * scale, 2);
     ctx.fillText(
         meters >= 1000 ? `${meters / 1000} km` : `${meters} m`,
-        18,
-        height - 24
+        rulerX + 8,
+        rulerY + 20
     );
     if (destination) {
         const p = project([destination.x, destination.z]);
         drawDestinationPin(ctx, p[0], p[1]);
     }
     drawRange(ctx, world, scale, project);
+    flightMarkers.get(state)?.(ctx, project, 0);
+    overlay?.();
     const pilot = contacts.find((c) => c.active) ?? state;
     const outside =
         pilot.position.x < world.minX ||
@@ -575,19 +603,24 @@ export function drawRadar(
     contacts = [],
     primary = state
 ) {
-    const scale = size / (isJet(state.aircraft) ? 8000 : 1800);
+    const range = isJet(state.aircraft) ? 8000 : 1800;
+    const scale = size / range;
     ctx.fillStyle = '#10242d';
     ctx.fillRect(0, 0, size, size);
     ctx.save();
     ctx.translate(size / 2, size / 2);
     ctx.rotate(state.yawAngle - Math.PI / 2);
-    ctx.drawImage(
-        mapImage(world),
-        (world.minX - state.position.x) * scale,
-        (world.minZ - state.position.z) * scale,
-        world.width * scale,
-        world.depth * scale
-    );
+    const stream = world.data.buildingStream ?? world.data.city;
+    if (stream && (stream.index?.mapWidth ?? 0) > CLOSE_DETAIL_WIDTH)
+        drawPagedRadar(ctx, world, stream, state.position, scale, range);
+    else
+        ctx.drawImage(
+            mapImage(world),
+            (world.minX - state.position.x) * scale,
+            (world.minZ - state.position.z) * scale,
+            world.width * scale,
+            world.depth * scale
+        );
     ctx.restore();
     const nearby = regionalLandmarks(world.data)
         .map((l) => ({
@@ -709,6 +742,18 @@ export function drawRadar(
     const factor = Math.min(1, (size / 2 - 12) / Math.max(1, Math.hypot(x, y)));
     x *= factor;
     y *= factor;
+    flightMarkers.get(primary)?.(
+        ctx,
+        ([mx, mz]) => {
+            const east = (mx - state.position.x) * scale,
+                south = (mz - state.position.z) * scale;
+            return [
+                size / 2 + east * Math.cos(angle) - south * Math.sin(angle),
+                size / 2 + east * Math.sin(angle) + south * Math.cos(angle)
+            ];
+        },
+        size
+    );
     drawAircraft(
         ctx,
         size / 2 + x,

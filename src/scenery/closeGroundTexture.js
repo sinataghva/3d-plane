@@ -50,14 +50,23 @@ export function createCloseGroundTexture(
 ) {
     const region = detailRegion(world);
     const paris = parisCartography(world);
-    // Use a coarser spatial index for the rolling window.
+    // Match the intermediate layer's Gulf page grid. Keep the same rolling
+    // texture allocation, at two close texels per intermediate texel.
+    const gulfWidth =
+        world.data.landscape === 'arid' && world.data.city?.index?.mapWidth;
+    const closeWidth = gulfWidth ? 2 * gulfWidth : region?.closeWidth;
     const index = region
-        ? createDetailIndex(world, region.closeWidth / 2, false, true)
+        ? createDetailIndex(
+              world,
+              gulfWidth || region.closeWidth / 2,
+              false,
+              true
+          )
         : null;
     const order = new WeakMap();
     /** @type {WeakMap<import('./geography.js').GeoFeature,number[]>} */
     const featureBounds = new WeakMap();
-    const texel = world.width / (region?.closeWidth ?? CLOSE_DETAIL_WIDTH);
+    const texel = world.width / (closeWidth ?? CLOSE_DETAIL_WIDTH);
     const size = CLOSE_GROUND_SIZE;
     const uniforms = {
         closeGroundAtlas: { value: /** @type {THREE.Texture|null} */ (null) },
@@ -80,7 +89,7 @@ export function createCloseGroundTexture(
         groundTextureUploads: 0,
         groundTextureUploadBytes: 0,
         groundTextureCoverage: 0,
-        groundTextureResolution: region?.closeWidth ?? 0
+        groundTextureResolution: closeWidth ?? 0
     };
     let cursor = 0,
         disposed = false,

@@ -367,3 +367,48 @@ it('preserves active view coverage when there is no budget for hidden meshes', (
     tiles.dispose();
     expect(budget.stats().districtBytes).toBe(0);
 });
+
+it('retains the coastline triangles when inland and open water tiles simplify', () => {
+    const tiles = createTerrainTiles(chart(), material, {
+        page: (x, z) => ({
+            ...page(x, z),
+            mask: new Uint8Array(x && z ? 32768 : 1)
+        })
+    });
+    tiles.update(camera(-1600, -1600, 20000), 100);
+    expect(tiles.stats().fine).toBe(2);
+    expect(geo(tiles, 1, 1).drawRange.count).toBe(
+        geo(tiles, 0, 0).drawRange.count
+    );
+    seam(tiles);
+    tiles.dispose();
+});
+
+it('smooths stair-step cliff lighting only on mixed shore tiles without changing heights', () => {
+    const tiles = createTerrainTiles(chart(), material, {
+        page: (x, z) => ({
+            revision: 1,
+            mask: new Uint8Array(z ? 1 : 32768),
+            values: Float32Array.from({ length: 67 ** 2 }, (_, i) => {
+                const east = 64 * x + (i % 67) - 1;
+                const south = 64 * z + Math.floor(i / 67) - 1;
+                return east > 32 + Math.floor(south / 2) ? 128 : 0;
+            })
+        })
+    });
+    tiles.update(camera(-1600, -1600), 30000);
+    // At (48,32) the centre difference is (-128,128). The row
+    // above has shifted one post west. Weighting gives (-128,64).
+    const { position, normal } = geo(tiles, 0, 0).attributes;
+    const i = 32 * 65 + 48;
+    expect(position.getY(i)).toBe(0);
+    expect(position.getY(i + 1)).toBe(128);
+    expect(normal.getZ(i) / normal.getY(i)).toBeCloseTo(0.5, 6);
+    expect(normal.getX(i) / normal.getY(i)).toBeCloseTo(-1, 6);
+    // A uniform inland tile keeps the original unweighted difference.
+    const inland = geo(tiles, 1, 1).attributes.normal;
+    const j = 32 * 65 + 16;
+    expect(inland.getZ(j) / inland.getY(j)).toBeCloseTo(1, 6);
+    seam(tiles);
+    tiles.dispose();
+});

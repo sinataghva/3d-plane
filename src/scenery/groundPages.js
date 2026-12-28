@@ -134,8 +134,8 @@ export function bindGroundPages(texture) {
     }
     pages.set(texture, p);
 }
-/** @param {THREE.Texture} texture */
-export const groundPages = (texture) => pages.get(texture);
+/** @param {THREE.Texture|HTMLCanvasElement|HTMLImageElement} source */
+export const groundPages = (source) => pages.get(source);
 
 /** @param {string} url @param {Bounds} bounds @param {Map<string,Blob>} departure @param {Budget} [budget] @param {Uint8Array} [sea] */
 async function openPages(url, bounds, departure, budget, sea) {

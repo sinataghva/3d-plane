@@ -13,7 +13,7 @@ export function instancePool(geometry, material, minimum = 128) {
     const free = [];
     return {
         /** @param {number} count */
-        acquire(count) {
+        acquire(count, x = 0, z = 0) {
             const capacity = Math.max(
                 minimum,
                 2 ** Math.ceil(Math.log2(count))
@@ -25,6 +25,7 @@ export function instancePool(geometry, material, minimum = 128) {
                 index < 0
                     ? new THREE.InstancedMesh(geometry, material, capacity)
                     : free.splice(index, 1)[0];
+            mesh.position.set(x, 0, z);
             mesh.count = count;
             mesh.boundingSphere = null;
             mesh.boundingBox = null;

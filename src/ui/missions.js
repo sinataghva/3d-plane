@@ -61,13 +61,13 @@ export function selectFlight() {
         preferences.music = !preferences.music;
         saveAudioSettings();
         showAudio();
-        previewMusic(selected.aircraft);
+        previewMusic(selected);
     });
     mute.addEventListener('click', () => {
         preferences.muted = !preferences.muted;
         saveAudioSettings();
         showAudio();
-        previewMusic(selected.aircraft);
+        previewMusic(selected);
         if (!preferences.muted) void playMenuSound('switch-click');
     });
 
@@ -92,7 +92,7 @@ export function selectFlight() {
             el.classList.toggle('selected', i === index)
         );
         prepareLaunchSound(selected.aircraft);
-        previewMusic(selected.aircraft);
+        previewMusic(selected);
     }
     missions.forEach((mission, index) => {
         const picture = document.createElement('picture');
@@ -126,10 +126,12 @@ export function selectFlight() {
         const copy = document.createElement('span');
         copy.className = 'mission-copy';
         const code = document.createElement('small'),
-            title = document.createElement('strong');
+            title = document.createElement('strong'),
+            aircraft = document.createElement('span');
         code.textContent = mission.region.icao;
         title.textContent = mission.title.split(' · ')[0];
-        copy.append(code, title);
+        aircraft.textContent = mission.name.split(' · ')[0];
+        copy.append(title, aircraft, code);
         button.append(photo, copy);
         if (mission.badge) {
             const iran = mission.badge === 'iiaf';
@@ -148,11 +150,17 @@ export function selectFlight() {
         }
         button.onclick = () => select(index);
         button.onkeydown = (e) => {
-            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const count = missions.length;
+            let next;
+            if (e.key === 'Home') next = 0;
+            else if (e.key === 'End') next = count - 1;
+            else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft')
+                next = (index + count - 1) % count;
+            else if (e.key === 'ArrowDown' || e.key === 'ArrowRight')
+                next = (index + 1) % count;
+            else return;
             e.preventDefault();
-            const next =
-                (index + (e.key === 'ArrowRight' ? 1 : -1) + missions.length) %
-                missions.length;
             select(next);
             const card = cards.children[next];
             if (card instanceof HTMLElement) card.focus();
@@ -161,17 +169,17 @@ export function selectFlight() {
     });
     select(0);
     // Audio can only start after a gesture, including on the default card.
-    screen.addEventListener('keydown', () => previewMusic(selected.aircraft), {
+    screen.addEventListener('keydown', () => previewMusic(selected), {
         once: true
     });
     screen.addEventListener('pointerdown', (event) => {
         if (event.target instanceof Element && !event.target.closest('button'))
-            previewMusic(selected.aircraft);
+            previewMusic(selected);
     });
     return new Promise((resolve) => {
         fly.onclick = () => {
             fly.disabled = true;
-            previewMusic(selected.aircraft, true);
+            previewMusic(selected, true);
             void playMenuSound(launchCue(selected.aircraft), true);
             screen.remove();
             document.body.classList.remove('choosing-flight');

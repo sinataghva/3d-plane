@@ -1,3 +1,4 @@
+import { batchDistanceSq } from './localBatch.js';
 import { schedulePage } from './pageScheduler.js';
 import * as THREE from 'three';
 import { addRegionDistanceFade } from './regionDetail.js';
@@ -75,13 +76,22 @@ export function parisDistrictStream(world, excluded, heights, close) {
             )
         );
         geometry.boundingBox = new THREE.Box3(
-            new THREE.Vector3(result.minX, result.minY, result.minZ),
-            new THREE.Vector3(result.maxX, result.maxY, result.maxZ)
+            new THREE.Vector3(
+                result.minX - result.x,
+                result.minY,
+                result.minZ - result.z
+            ),
+            new THREE.Vector3(
+                result.maxX - result.x,
+                result.maxY,
+                result.maxZ - result.z
+            )
         );
         geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(
             new THREE.Sphere()
         );
         const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(result.x, 0, result.z);
         const block = { mesh, offsets: result.offsets, born };
         blocks.set(key, block);
         dates.get(key)?.forEach((t, i) => setBorn(block, i, t));
@@ -210,11 +220,7 @@ export function parisDistrictStream(world, excluded, heights, close) {
                 const sphere = mesh.geometry.boundingSphere;
                 if (sphere)
                     mesh.visible =
-                        sphere.center.distanceToSquared({
-                            x: p.x,
-                            y: p.y ?? 0,
-                            z: p.z
-                        }) <
+                        batchDistanceSq(sphere.center, mesh.position, p) <
                         (reach + sphere.radius) ** 2;
             }
             if (pending.size < 2) {

@@ -24,6 +24,31 @@ export default defineConfig({
     plugins: [
         cityPlugin(),
         {
+            name: 'local-flight-draft',
+            apply: 'serve',
+            configureServer(server) {
+                // Use the ordinary Vite static file checks. Missing pages must
+                // return 404 rather than the SPA entry point.
+                const prefix = server.config.base + '__draft/local/gulf/';
+                server.middlewares.use((req, res, next) => {
+                    if (!req.url?.startsWith(prefix)) return next();
+                    const name = req.url.slice(prefix.length);
+                    if (
+                        !/^(?:[\w-]+\/)*[\w,.-]+\.(?:json|webp|gz|bin)$/.test(
+                            name
+                        )
+                    ) {
+                        res.writeHead(404).end();
+                        return;
+                    }
+                    req.url = server.config.base + 'note/adhafra/pack/' + name;
+                    req.headers.accept = 'application/octet-stream';
+                    res.setHeader('Cache-Control', 'no-store');
+                    next();
+                });
+            }
+        },
+        {
             name: 'build-version',
             transformIndexHtml(html) {
                 return html.replace(
@@ -41,7 +66,12 @@ export default defineConfig({
     server: {
         host: '127.0.0.1',
         port: 5173,
-        strictPort: true
+        strictPort: true,
+        // Generated drafts can contain hundreds of thousands of pages.
+        // Requests bypass the cache, so no watcher or HMR work is needed.
+        watch: {
+            ignored: ['**/note/adhafra/{work,pack,revisions,previous-*}/**']
+        }
     },
     preview: {
         host: '127.0.0.1',

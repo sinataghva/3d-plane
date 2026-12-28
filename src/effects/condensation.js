@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import * as T from 'three';
 
 /** @typedef {import('./weatherEffects.js').FlightState} FlightState */
@@ -111,6 +112,7 @@ function makeMist(scene) {
         /** @param {T.Camera} camera @param {number} night */
         begin(camera, night) {
             eye.copy(camera.position);
+            setAnchor(mesh.position, eye);
             material.opacity = 1 - night * 0.76;
             vertex = index = start = 0;
         },
@@ -124,13 +126,11 @@ function makeMist(scene) {
                 .normalize()
                 .multiplyScalar(width);
             const v = vertex;
-            position.setXYZ(v, pos.x - axis.x, pos.y - axis.y, pos.z - axis.z);
-            position.setXYZ(
-                v + 1,
-                pos.x + axis.x,
-                pos.y + axis.y,
-                pos.z + axis.z
-            );
+            const x = pos.x - mesh.position.x,
+                y = pos.y - mesh.position.y,
+                z = pos.z - mesh.position.z;
+            position.setXYZ(v, x - axis.x, y - axis.y, z - axis.z);
+            position.setXYZ(v + 1, x + axis.x, y + axis.y, z + axis.z);
             uv.setXY(v, u, 0);
             uv.setXY(v + 1, u, 1);
             color.setXYZW(v, 0.91, 0.95, 1, opacity);

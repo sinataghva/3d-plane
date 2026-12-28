@@ -1,3 +1,4 @@
+import { setAnchor } from '../rendering/localOrigin.js';
 import { formationTeam } from './formationTeams.js';
 import { createParisJet, athosNumber } from '../aircraft/parisJets.js';
 import * as THREE from 'three';
@@ -149,6 +150,9 @@ export function createGoldenCrownDisplay(
     });
     const count = 320,
         history = 20;
+    // Authoritative samples stay in formation space as the lead leaves
+    // the runway. Both ribbon edges share one centre sample.
+    const centers = new Float64Array(aircraftCount * count * 3);
     const positions = new Float32Array(aircraftCount * count * 2 * 3),
         ages = new Float32Array(aircraftCount * count * 2),
         colors = new Float32Array(aircraftCount * count * 2 * 3);
@@ -222,6 +226,8 @@ export function createGoldenCrownDisplay(
     });
     // Connected camera-facing strips stay continuous from side and overhead views.
     const smoke = createLayeredSmoke(smokeGeometry, smokeMaterial);
+    // Keep procedural billows fixed to formation space as the buffer rebases.
+    smokeMaterial.uniforms.ribbonOrigin = { value: smoke.group.position };
     root.add(smoke.group);
     const pilot = createGoldenCrownPilot(
         {
@@ -326,9 +332,9 @@ export function createGoldenCrownDisplay(
         nozzle.y += pivotY;
         direction.set(1, 0, 0).applyQuaternion(state.quaternion);
         emitting[index] = Number(state.smoke);
+        nozzle.toArray(centers, index * 3);
         for (let edge = 0; edge < 2; edge++) {
             const offset = (index * 2 + edge) * 3;
-            nozzle.toArray(positions, offset);
             direction.toArray(tangents, offset);
         }
     }
@@ -348,6 +354,10 @@ export function createGoldenCrownDisplay(
         lastSmoke = reset ? smokeTime : lastSmoke + advance * step;
         activeSamples = samples;
         const residual = smokeTime - lastSmoke;
+        const origin = setAnchor(
+            smoke.group.position,
+            pilot.states[0].position
+        );
         jets.forEach(({ jet, gear, lights }, i) => {
             const state = pilot.states[i];
             jet.position.copy(state.position);
@@ -361,7 +371,7 @@ export function createGoldenCrownDisplay(
                 const from = start + 1,
                     to = from + advance,
                     end = start + samples - advance;
-                positions.copyWithin(to * 6, from * 6, end * 6);
+                centers.copyWithin(to * 3, from * 3, end * 3);
                 tangents.copyWithin(to * 6, from * 6, end * 6);
                 emitting.copyWithin(to, from, end);
             }
@@ -372,6 +382,14 @@ export function createGoldenCrownDisplay(
                     smokeSample((residual + j * step) / history, i)
                 );
             for (let j = 0; j < samples; j++) {
+                const sample = (start + j) * 3;
+                const offset = sample * 2;
+                positions[offset] = positions[offset + 3] =
+                    centers[sample] - origin.x;
+                positions[offset + 1] = positions[offset + 4] =
+                    centers[sample + 1] - origin.y;
+                positions[offset + 2] = positions[offset + 5] =
+                    centers[sample + 2] - origin.z;
                 const index = (start + j) * 2;
                 const age = j
                     ? Math.min(1, (residual + j * step) / history)

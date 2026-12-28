@@ -41,7 +41,18 @@ export function instanceStaticScenery(root, objects, cellSize = 400) {
         mesh.name = 'Static scenery batch';
         mesh.castShadow = source.castShadow;
         mesh.receiveShadow = source.receiveShadow;
-        matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+        position.setFromMatrixPosition(matrices[0]);
+        mesh.position.set(
+            (Math.floor(position.x / cellSize) + 0.5) * cellSize,
+            0,
+            (Math.floor(position.z / cellSize) + 0.5) * cellSize
+        );
+        mesh.updateMatrix();
+        matrices.forEach((matrix, index) => {
+            matrix.elements[12] -= mesh.position.x;
+            matrix.elements[14] -= mesh.position.z;
+            mesh.setMatrixAt(index, matrix);
+        });
         mesh.instanceMatrix.needsUpdate = true;
         mesh.computeBoundingBox();
         mesh.computeBoundingSphere();

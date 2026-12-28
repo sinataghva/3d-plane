@@ -6,13 +6,13 @@ import {
     triangleHeight
 } from './terrainFormat.js';
 
-/** @typedef {{values:Float32Array,revision:number}} HeightPage */
+/** @typedef {{values:Float32Array,revision:number,mask?:Uint8Array}} HeightPage */
 /** @typedef {{minX:number,minZ:number,width:number,depth:number,terrainHeight:(x:number,z:number)=>number,coarseTerrainHeight?:(x:number,z:number)=>number}} TileWorld */
-/** @typedef {{radius?:number,span?:number,mobile?:boolean,maxBuilds?:number,budget?:import('./sceneryBudget.js').Budget,page?:(x:number,z:number)=>HeightPage|undefined,parent?:(x:number,z:number)=>HeightPage|undefined,covered?:(x:number,z:number)=>boolean}} Options */
+/** @typedef {{bake?:(g:THREE.BufferGeometry,x:number,z:number)=>void,radius?:number,span?:number,mobile?:boolean,maxBuilds?:number,budget?:import('./sceneryBudget.js').Budget,page?:(x:number,z:number)=>HeightPage|undefined,parent?:(x:number,z:number)=>HeightPage|undefined,covered?:(x:number,z:number)=>boolean}} Options */
 const V = N + 1,
     count = V * V;
 const duration = 0.35;
-const slotBytes = count * (3 + 3 + 2 + 4) * 4 + N * N * 6 * 2;
+const baseBytes = count * (3 + 3 + 2 + 4) * 4 + N * N * 6 * 2;
 
 // The fine diagonal must agree with the SW–NE ground-contact interpolation.
 // Keep a fine rim even between coarse neighbours. In the next ring, fan
@@ -117,16 +117,25 @@ function place(slot, world, span) {
     slot.mesh.name = 'terrain-' + slot.tx + '-' + slot.tz;
 }
 
-/** @param {Slot} slot @param {Float32Array} samples @param {number} span */
-function setSurface(slot, samples, span) {
+/** @param {Slot} slot @param {Float32Array} samples @param {number} span @param {boolean} coast */
+function setSurface(slot, samples, span, coast) {
     if (samples.length !== H * H)
         throw RangeError('Expected a 64-cell height page with one halo ring');
     const y = (2 * span) / N;
     for (let z = 0, k = 0; z <= N; z++)
         for (let x = 0; x <= N; x++, k += 4) {
             const i = (z + 1) * H + x + 1;
-            const nx = samples[i - 1] - samples[i + 1],
+            let nx = samples[i - 1] - samples[i + 1],
                 nz = samples[i - H] - samples[i + H];
+            // Flattened shoreline cells form steps along diagonal cliffs.
+            // Horn's 1:2:1 gradient smooths their lighting using the existing
+            // halo. Preserve every height for water and ground contact.
+            if (coast) {
+                const a = samples[i - H - 1] - samples[i + H + 1],
+                    b = samples[i + H - 1] - samples[i - H + 1];
+                nx = (2 * nx + a + b) * 0.25;
+                nz = (2 * nz + a - b) * 0.25;
+            }
             const inverse = 1 / Math.sqrt(nx * nx + y * y + nz * nz);
             slot.target[k] = samples[i];
             slot.target[k + 1] = nx * inverse;
@@ -215,6 +224,7 @@ export function createTerrainTiles(world, material, options = {}) {
         budget,
         maxBuilds = options.mobile ? 4 : 8
     } = options;
+    const slotBytes = baseBytes + (options.bake ? count * 4 : 0);
     const cols = world.width / span,
         rows = world.depth / span;
     if (
@@ -392,6 +402,7 @@ export function createTerrainTiles(world, material, options = {}) {
                 let slot = active.get(key);
                 const fresh = !slot;
                 const data = page?.(tx, tz);
+                const coast = (data?.mask?.length ?? 0) > 1;
                 const replace =
                     fresh || (data && slot?.revision !== data.revision);
                 if (
@@ -429,8 +440,14 @@ export function createTerrainTiles(world, material, options = {}) {
                         slot.tz = tz;
                         slot.mesh.visible = visible;
                         place(slot, world, span);
+                        options.bake?.(slot.mesh.geometry, tx, tz);
                     }
-                    setSurface(slot, data?.values ?? fallback(tx, tz), span);
+                    setSurface(
+                        slot,
+                        data?.values ?? fallback(tx, tz),
+                        span,
+                        coast
+                    );
                     slot.revision = data?.revision;
                     slot.remaining = duration;
                     builds++;
@@ -448,8 +465,12 @@ export function createTerrainTiles(world, material, options = {}) {
                 const contact =
                     Math.abs(focus.x - mx) <= span / 2 + 800 &&
                     Math.abs(focus.z - mz) <= span / 2 + 800;
+                // A coarser triangle can bridge a narrow inlet and lift
+                // the water texture up a cliff. Only mixed shore pages
+                // need the original topology all the way to the horizon.
                 const detailed =
                     contact ||
+                    coast ||
                     (visible
                         ? projected > (slot.detailed && !fresh ? 7 : 9)
                         : !fresh && slot.detailed);
@@ -515,5 +536,7 @@ export function createTerrainTiles(world, material, options = {}) {
         spare.length = 0;
         group.clear();
     }
-    return { group, update, dispose, stats };
+    /** @param {number} x @param {number} z */
+    const visible = (x, z) => !!get(x, z)?.mesh.visible;
+    return { group, update, dispose, stats, visible };
 }

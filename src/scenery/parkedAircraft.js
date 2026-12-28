@@ -10,6 +10,7 @@ import {
     MEHRABAD_CIVIL_APRONS
 } from './mehrabad.js';
 import { inFeature, segmentDistance } from './geography.js';
+import { parkingOrigin } from '../aircraft/parkingOrigin.js';
 import { createRenderedHeight } from './groundDetail.js';
 
 /** @typedef {{x:number,z:number,yaw:number,apron:string,radius:number}} ParkingSpot */
@@ -309,6 +310,10 @@ function createFleet(world, spots, jet) {
         side: THREE.DoubleSide
     });
     const height = createRenderedHeight(world);
+    group.position.copy(parkingOrigin(spots, height));
+    const localEye = new THREE.Vector3();
+    /** @type {import('../aircraft/parkedDetail.js').ParkedBatch['stands']} */
+    const stands = [];
     /** @type {Map<string,ParkingSpot[]>} */ const cells = new Map();
     for (const p of spots) {
         const key = `${Math.floor(p.x / 500)},${Math.floor(p.z / 500)}`;
@@ -351,11 +356,12 @@ function createFleet(world, spots, jet) {
             const back = (left + right) / 2;
             const grade =
                 (height(p.x + nose * c, p.z - nose * s) - back) / (nose - main);
-            transform.position.set(
+            const center = new THREE.Vector3(
                 p.x,
                 back - main * grade + 0.035 - (jet === false ? 0 : 0.06),
                 p.z
             );
+            transform.position.subVectors(center, group.position);
             transform.rotation.set(0, p.yaw, 0);
             transform.quaternion.multiply(
                 tilt.setFromEuler(
@@ -367,6 +373,7 @@ function createFleet(world, spots, jet) {
                 )
             );
             transform.updateMatrix();
+            stands.push({ center, matrix: transform.matrix.clone() });
             mesh.setMatrixAt(i, transform.matrix);
         });
         mesh.computeBoundingBox();
@@ -375,7 +382,7 @@ function createFleet(world, spots, jet) {
         mesh.receiveShadow = true;
         group.add(mesh);
     }
-    batches.push({ group, type, geometry, material, spots });
+    batches.push({ group, type, geometry, material, spots, stands });
     return {
         group,
         spots,
@@ -385,12 +392,13 @@ function createFleet(world, spots, jet) {
             if (group.userData.streaming) return;
             const range =
                 quality === 'low' ? 700 : quality === 'balanced' ? 1400 : 2500;
+            localEye.subVectors(position, group.position);
             for (const child of group.children) {
                 const mesh = /** @type {THREE.InstancedMesh} */ (child);
                 const b = mesh.boundingSphere;
                 if (b)
                     mesh.visible =
-                        b.center.distanceTo(position) - b.radius < range;
+                        b.center.distanceTo(localEye) - b.radius < range;
             }
         }
     };

@@ -6,7 +6,7 @@ export const CELLS = 64,
 export const POST_BYTES = STRIDE * STRIDE * 4;
 const header = 20;
 export const TERRAIN_BYTES = POST_BYTES + header + 4;
-/** @typedef {{version:1,origin:number[],minX:number,minZ:number,columns:number,rows:number,step:number,datum:number,revision:number}} TerrainGrid */
+/** @typedef {{version:1,shore?:boolean,origin:number[],minX:number,minZ:number,columns:number,rows:number,step:number,datum:number,revision:number}} TerrainGrid */
 /** @param {TerrainGrid} g */
 export function terrainBounds(g) {
     if (
