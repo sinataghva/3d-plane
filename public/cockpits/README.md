@@ -8,6 +8,8 @@ Painted parts share vertex colours. Keep the object names for the stick, throttl
 
 In the Al Dhafra Rafale, the left screen shows the aircraft’s radar and the centre screen shows the shared L16 picture. The head-up display carries the search and lock cues. Keep the two screens distinct when editing the cockpit. See the [interception controls](../../docs/full-reference.md#al-dhafra-interception).
 
+In either Rafale, drag up and slightly right to look down at the left knee. The French flight card shows Provence Six and runway 31 L at Al Dhafra, or a solo display at Le Bourget. The `kneeboard` flag on the `Markings` mesh reserves the five rows below the four panel labels. Both share a static canvas that updates only when the card changes. The switch caps, worn key edges and recessed fasteners use the existing cabin paint material.
+
 ## Layout references
 
 These are original game models. The sources below informed instrument placement and proportions. Panel spacing, secondary systems and the simplified sights are illustrative. No source photographs are embedded in the models.

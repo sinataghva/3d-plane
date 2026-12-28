@@ -2,6 +2,7 @@
 Distances are metres relative to the pilot's eyes. See public/cockpits/README.md.
 """
 import bpy
+import bmesh
 import sys
 from mathutils import Vector
 from math import sin, cos, pi
@@ -47,7 +48,7 @@ def edge(a,b,color):
     for i in range(len(a)):
         face([a[i-1],b[i-1],b[i],a[i]],color)
 
-def plate(shape,d,thick,c,bevel=.002):
+def plate(shape,d,thick,c,bevel=.002,worn=False):
     a=[point(x,y,d) for x,y in shape]
     b=[point(x,y,d+thick) for x,y in shape]
     if bevel:
@@ -55,18 +56,27 @@ def plate(shape,d,thick,c,bevel=.002):
         center=sum(a,Vector())/len(a)
         inset=[v+(center-v).normalized()*bevel for v in a]
         a=[v+Vector((0,bevel*.6,0)) for v in a]
-        edge(inset,a,c)
+        if worn:
+            # Patchy rub at the exposed lip, with no overlapping decals.
+            for i,v in enumerate(inset):
+                steps=(0,.06,.12,.19,.76,.81,.94,1) if (inset[i-1]-v).length>.03 else (0,1)
+                for j,(p,q) in enumerate(zip(steps,steps[1:])):
+                    tint=(slate,grey,graphite,c,c,slate,c)[(j+i)%7]
+                    face([inset[i-1].lerp(v,p),a[i-1].lerp(a[i],p),
+                          a[i-1].lerp(a[i],q),inset[i-1].lerp(v,q)],tint)
+        else:
+            edge(inset,a,c)
         face(inset,c)
     else:
         face(a,c)
     edge(a,b,c)
     face(b[::-1],c)
 
-def box(x,y,d,w,h,t,c,r=.003):
+def box(x,y,d,w,h,t,c,r=.003,worn=False):
     a,b=w/2,h/2
     r=min(r,a*.6,b*.6)
     plate([(x-a+r,y-b),(x+a-r,y-b),(x+a,y-b+r),(x+a,y+b-r),
-           (x+a-r,y+b),(x-a+r,y+b),(x-a,y+b-r),(x-a,y-b+r)],d,t,c,min(.002,r*.38,t*.42))
+           (x+a-r,y+b),(x-a+r,y+b),(x-a,y+b-r),(x-a,y-b+r)],d,t,c,min(.002,r*.38,t*.42),worn)
 
 def rod(start,end,r,c,n=10,r2=None):
     a,b=point(*start),point(*end)
@@ -130,11 +140,149 @@ def gauge(x,y,d,r,kind):
     disc(x,y,d-.016,r*.89,rubber,.003,32)
     tile(x,y,d-.0165,r*1.63,r*1.63,kind,True)
 
-def mfd(x,y,d,w,h,name,buttons=True):
-    inset(x,y,d,w+.046,h+.046,dark)
+def fastener(x,y,d,r):
+    # Rolled rim, shallow countersink and dark hex socket, all in the paint batch.
+    def ring(radius,depth):
+        return [point(x+r*radius*cos(i*pi/6),y+r*radius*sin(i*pi/6),d-depth*r) for i in range(12)]
+    foot=ring(1,-.12)
+    rim=ring(.82,.31)
+    socket=ring(.38,.31)[::2]
+    base=ring(.38,.08)[::2]
+    edge(rim,foot,slate)
+    for i in range(6):
+        face([rim[2*i-2],rim[2*i-1],rim[2*i],socket[i],socket[i-1]],steel)
+    edge(base,socket,dark)
+    face(base,black)
+
+def softkey(x,y,d,vertical,wear):
+    # Tapered rubber skirt and a polished bevel where fingers rub the keys.
+    def outline(w,h,depth):
+        if vertical:
+            w,h=h,w
+        return [point(x+s*w/2,y+t*h/2,d-depth) for s,t in ((-1,-1),(1,-1),(1,1),(-1,1))]
+    foot=outline(.019,.013,-.001)
+    base=outline(.016,.011,.006)
+    bevel=outline(.015,.010,.009)
+    cap=outline(.013,.008,.010)
+    edge(base,foot,rubber)
+    edge(bevel,base,black)
+    edge(cap,bevel,slate if wear else graphite)
+    face(cap,'424852' if wear else '303741')
+    face(outline(.004,.0013,.01035),'bcb9aa' if wear else ivory)
+
+def flight_suit(side):
+    # Join only the fabric loops for smooth normals. The longitudinal seam
+    # follows the folds and uses their actual triangles rather than decals.
+    angles=[i*pi/10 for i in range(-10,10)]+[.76,.78,.80,.83,.85]
+    angles.sort()
+    previous=None
+    for d,r,h,fold in ((-.13,.094,-.57,0),(.04,.093,-.584,.002),
+                       (.07,.095,-.59,.004),(.082,.092,-.60,.002),
+                       (.096,.097,-.594,.005),(.119,.093,-.604,.003),
+                       (.135,.098,-.603,.006),(.15,.093,-.613,.002),
+                       (.19,.097,-.615,0),(.34,.093,-.583,0),
+                       (.365,.091,-.578,.002),(.38,.095,-.571,.003),
+                       (.393,.092,-.568,.002),(.407,.091,-.56,.002),
+                       (.432,.088,-.564,.001),(.45,.083,-.578,.001),
+                       (.47,.071,-.595,0),(.50,.06,-.73,0),(.51,.053,-.79,0)):
+        ring=[]
+        for a in angles:
+            phase=a*4+side+d*18
+            radius=r+fold*sin(phase)
+            x=side*(.107+.105*d+radius*sin(a))
+            ring.append(point(x,h+radius*cos(a),d+fold*1.5*cos(phase)))
+        if previous:
+            for i,a in enumerate(angles):
+                tint='404a3b'
+                if a in (.78,.85):
+                    tint='57614e'
+                elif a in (.80,.83):
+                    tint='343d30'
+                elif d in (.082,.119,.15,.393):
+                    tint='3b4435'
+                elif d in (.096,.135,.38):
+                    tint='46503f'
+                f=[previous[i-1],ring[i-1],ring[i],previous[i]]
+                face(f if side<0 else f[::-1],tint,smooth=True)
+        previous=ring
+
+def thigh_pocket():
+    # Curved patch, stitched hem and zipper over the right thigh.
+    def patch(a,d,lift):
+        u=(d-.19)/.15
+        r=.097-.004*u+lift
+        return point(.107+.105*d+r*sin(a),-.615+.032*u+r*cos(a),d)
+    previous=None
+    for d,lift,tint in ((.194,-.004,None),(.20,.006,'2e362d'),
+                        (.205,.009,'59614e'),(.209,.009,'434d3f'),
+                        (.287,.011,'515b49'),(.292,.011,'677059'),
+                        (.297,.010,'384033'),(.300,.010,'7d8277'),
+                        (.305,.010,'252b23'),(.31,.013,'626a55'),
+                        (.328,.011,'485241'),(.332,.009,'646c55'),
+                        (.338,-.004,'2d372e')):
+        band=[patch(a,d,lift if abs(a)<.61 else -.004) for a in
+              (-.67,-.60,-.57,-.4,-.2,0,.2,.4,.57,.60,.67)]
+        if previous:
+            for i in range(1,len(band)):
+                color='2f392e' if i in (1,10) else '636b56' if i in (2,9) else tint
+                face([previous[i-1],previous[i],band[i],band[i-1]],color,smooth=True)
+        previous=band
+    for i in range(-9,10):
+        a=i*.056
+        face([patch(a+u,d,.0107) for u,d in ((0,.295),(.022,.295),(.022,.302),(0,.302))],grey)
+    # Pull tab with a dark webbing loop.
+    p,q=patch(.425,.30,.012),patch(.34,.274,.015)
+    rod((p.x,p.z,p.y),(q.x,q.z,q.y),.004,steel,6,.003)
+    box(q.x,q.z-.005,q.y-.022,.012,.007,.026,'292f25')
+
+def kneeboard():
+    global shade
+    for side in (-1,1):
+        flight_suit(side)
+    thigh_pocket()
+    # Build the clipboard face-on, then tilt both surfaces around the left leg.
+    start={s:len(batches[joint,s][0]) for s in ('Paint','Markings')}
+    box(0,0,0,.170,.212,.025,rubber,.009)
+    box(0,0,-.002,.166,.208,.005,dark,.008)
+    for y in (-.063,.063):
+        box(0,y,.012,.188,.032,.093,'262c26',.01)
+    box(-.006,0,-.005,.137,.188,.004,'bfb79f',.002)
+    box(-.006,.095,-.011,.078,.018,.012,graphite)
+    rod((-.04,.088,-.011),(.028,.088,-.011),.0025,steel)
+    for i in (-1,1):
+        fastener(-.006+i*.031,.097,-.011,.0027)
+    rod((.073,-.073,-.008),(.073,.073,-.008),.004,black)
+    rod((.073,-.072,-.008),(.073,-.083,-.008),.004,steel,8,.0006)
+    for i in (-1,1):
+        box(.073,i*.045,-.014,.016,.012,.014,'363933')
+    # First four label tiles occupy row zero. The card spans two columns
+    # and five half-height rows below them. See cockpitDisplays.js.
+    assert len(tiles['Markings'])<=4
+    shade='Markings'
+    corners=[(-1,-1),(1,-1),(1,1),(-1,1)]
+    face([point(-.006+s*.068,t*.093,-.0055) for s,t in corners],white,
+         [((1+s*.985)/8,1-(3.5-t*2.47)/16) for s,t in corners])
+    shade='Paint'
+    origin=point(-.146,-.479,.27)
+    for surface,index in start.items():
+        verts=batches[joint,surface][0]
+        verts[index:]=[origin+Vector((v.x,.96*v.z+.28*v.y,.28*v.z-.96*v.y)) for v in verts[index:]]
+
+def mfd(x,y,d,w,h,name,buttons=True,raf=False):
+    if raf:
+        box(x,y,d+.002,w+.050,h+.050,.014,black)
+        box(x,y,d,w+.046,h+.046,.008,dark,.006,worn=True)
+        for i in (-1,1):
+            u=x+i*(w/2+.014)
+            fastener(x+i*(w/2+.0175),y+h/2+.0175,d,.0044)
+            for j in range(-2,3):
+                softkey(x+j*w*.19,y+i*(h/2+.014),d,False,(i+j)%3==0)
+                softkey(u,y+j*h*.19,d,True,(j-i)%4==0)
+    else:
+        inset(x,y,d,w+.046,h+.046,dark)
     box(x,y,d-.006,w+.011,h+.011,.012,black)
     tile(x,y,d-.0066,w,h,name)
-    if buttons:
+    if buttons and not raf:
         for i in (-1,1):
             for j in range(5):
                 box(x+(j-2)*w*.19,y+i*(h/2+.014),d-.006,.014,.009,.007,grey)
@@ -249,16 +397,22 @@ def hood(half,top,side,d,c,flat=.38):
         a,b=point(*p),point(*q)
         face([a,b,b+Vector((0,.24,0)),a+Vector((0,.24,0))],dark)
 
-def sight(y,d,w,h,style):
+def sight(y,d,w,h,style,raf=False):
     global shade
-    box(0,y-h*.5-.022,d-.03,w+.028,.047,.124,black)
+    box(0,y-h*.5-.022,d-.03,w+.028,.047,.124,black,worn=raf)
     for s in (-1,1):
         x=s*(w/2+.007)
         rod((x,y-h*.5-.03,d),(x,y+h*.32,d+.014),.008,graphite)
-        disc(x,y-h*.35,d-.009,.003,steel)
+        if raf:
+            fastener(x,y-h*.35,d-.0037,.0048)
+        else:
+            disc(x,y-h*.35,d-.009,.003,steel)
     for s in (-1,1):
-        box(s*w*.42,y-h*.5-.012,d-.036,.023,.024,.024,graphite)
-        disc(s*w*.42,y-h*.5-.012,d-.038,.0042,rim)
+        box(s*w*.42,y-h*.5-.012,d-.036,.023,.024,.024,graphite,worn=raf)
+        if raf:
+            fastener(s*w*.42,y-h*.5-.012,d-.036,.0062)
+        else:
+            disc(s*w*.42,y-h*.5-.012,d-.038,.0042,rim)
     shade='Glass'
     a=w/2
     b=h/2
@@ -274,26 +428,32 @@ def warning(x,y,d,w,label='GEAR'):
     for j in range(3):
         box(x+(j-1)*w*.26,y-.01,d-.003,w*.19,.007,.004,[gold,'62c78b',red][j])
 
-def switches(x,y,d,w,caption):
+def switches(x,y,d,w,caption,raf=False):
     inset(x,y,d,w,.064)
     legend(x,y+.016,d-.001,w*.68,caption)
     for i in range(4):
         u=x+w*(i-1.5)/5
         disc(u,y-.009,d-.006,.008,black)
-        rod((u,y-.008,d-.005),(u,y-.016,d-.023),.003,red if i==0 else rim,8)
+        if raf:
+            disc(u,y-.009,d-.008,.006,steel,.003,6)
+            rod((u,y-.009,d-.007),(u,y-.016,d-.023),.0025,rim,8)
+            rod((u,y-.014,d-.019),(u,y-.018,d-.027),.004,red if i==0 else dark,10)
+        else:
+            rod((u,y-.008,d-.005),(u,y-.016,d-.023),.003,red if i==0 else rim,8)
 
 def modern(raf):
     arch(0,.439,.247,-.115,.455,dark if raf else graphite)
     hood(.425,-.128,-.34,.717,black if raf else graphite,.31)
     consoles(-.375,.375,.764,'rafale' if raf else 'mirage')
-    sight(0,.632,.212 if raf else .19,.20,'HUD')
+    sight(0,.632,.212 if raf else .19,.20,'HUD',raf)
     if raf:
-        mfd(0,-.245,.624,.198,.177,'MAP',False)
+        mfd(0,-.245,.624,.198,.177,'MAP',raf=True)
         for s in (-1,1):
-            mfd(s*.227,-.393,.682,.165,.141,'NAV' if s<0 else 'PFD',False)
+            mfd(s*.227,-.393,.682,.165,.141,'NAV' if s<0 else 'PFD',raf=True)
             gauge(.359*s,-.416,.677,.034,'RPM' if s<0 else 'ADI')
             warning(.211*s,-.265,.689,.077,'SYST' if s<0 else 'TRAIN')
-            switches(.237*s,-.536,.667,.18,'ECLAIRAGE' if s<0 else 'SECOURS')
+            switches(.237*s,-.536,.667,.18,'ECLAIRAGE' if s<0 else 'SECOURS',raf)
+        kneeboard()
         box(0,-.485,.645,.19,.237,.09,dark)
         tile(0,-.401,.642,.14,.044,'RADIO')
         stick(.324,-.302,.406)
@@ -499,6 +659,8 @@ def export(name):
         bpy.context.collection.objects.link(obj)
         obj.location=pivot
         obj['surface']=material
+        if material=='Markings' and name=='rafale':
+            obj['kneeboard']=True
         if material in tiles:
             obj['tiles']=','.join(tiles[material])
         mat=bpy.data.materials.get(material) or bpy.data.materials.new(name=material)
@@ -510,6 +672,17 @@ def export(name):
             mat.node_tree.links.new(vc.outputs['Color'],bs.inputs['Base Color'])
             bs.inputs['Roughness'].default_value=.59
             bs.inputs['Metallic'].default_value=.26
+        if any(smooth):
+            bm=bmesh.new()
+            bm.from_mesh(mesh)
+            fabric=[]
+            for polygon,flag in zip(bm.faces,smooth):
+                if flag:
+                    polygon.smooth=True
+                    fabric.extend(polygon.verts)
+            bmesh.ops.remove_doubles(bm,verts=fabric,dist=.00001)
+            bm.to_mesh(mesh)
+            bm.free()
         mesh.materials.append(mat)
     bpy.ops.wm.save_as_mainfile(filepath=str(source/(name+'.blend')))
     bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')),export_format='GLB',export_extras=True,export_yup=True)

@@ -364,6 +364,57 @@ function instrument(c, kind, s, picture, altitude) {
     ring(8, '#929da0', 7);
 }
 
+/** Static print in the lower part of the Rafale label atlas.
+ * @param {Pen} c @param {number} w @param {boolean} gulf */
+function flightCard(c, w, gulf) {
+    c.save();
+    c.translate(0, w / 2);
+    c.scale(w / 128, w / 128);
+    c.fillStyle = '#c9c4ad';
+    c.fillRect(0, 0, 256, 320);
+    c.fillStyle = '#2c3638';
+    c.fillRect(0, 0, 256, 56);
+    c.font = 'bold 19px sans-serif';
+    c.fillStyle = '#f2edd9';
+    c.fillText(gulf ? '01.007  PROVENCE' : 'RAFALE  SOLO DISPLAY', 14, 45, 224);
+    const fields = gulf
+        ? [
+              ['INDICATIF', 'Provence Six'],
+              ['DÉPART', 'Al Dhafra'],
+              ['PISTE', '31 L']
+          ]
+        : [
+              ['INDICATIF', 'Rafale Solo'],
+              ['DÉPART', 'Le Bourget'],
+              ['VOL', 'Présentation']
+          ];
+    const { line } = art(c);
+    c.lineCap = 'round';
+    fields.forEach(([label, word], i) => {
+        const y = 80 + 64 * i;
+        c.fillStyle = '#434439';
+        c.font = 'bold 14px monospace';
+        c.fillText(label, 15, y);
+        line(15, y + 37, 238, y + 37, '#8e8d7f', 1.5);
+        c.save();
+        c.translate(23 + 4 * i, y + 30);
+        c.rotate(-0.021 - i * 0.008);
+        c.font = 'bold 28px "Bradley Hand", "Segoe Print", cursive';
+        c.fillStyle = '#233b59';
+        c.fillText(word, 0, 0, 176);
+        c.restore();
+        c.strokeStyle = '#6e716d';
+        c.strokeRect(212, y + 6, 19, 19);
+        line(215, y + 14, 222, y + 21, '#233b59', 3);
+        line(222, y + 21, 237 - i, y + 2, '#233b59', 3);
+    });
+    c.font = 'bold 19px monospace';
+    c.fillStyle = '#363935';
+    c.fillText('FICHE DE VOL', 15, 292);
+    c.fillText(gulf ? 'P6' : 'RSD', 200, 292);
+    c.restore();
+}
+
 const { sin, cos } = Math;
 /** The front-facing UV islands are packed by scripts/cockpits/build.py.
  * @param {T.Mesh} mesh @param {string} tier */
@@ -379,11 +430,13 @@ export function displaySurface(mesh, tier) {
             ? 576
             : 864;
     const canvas = document.createElement('canvas');
-    canvas.width = width;
+    const card = labels && mesh.userData.kneeboard === true;
+    // The four printed labels above the card occupy half of a UV row.
+    canvas.width = card ? width / 2 : width;
     const names = String(tiles).split(',');
     // Crop unused UV rows to avoid uploading an empty atlas on every refresh.
     const cols = labels ? 8 : sight ? 1 : 6;
-    const rows = Math.ceil(names.length / cols);
+    const rows = card ? 6 : Math.ceil(names.length / cols);
     const w = width / cols,
         h = labels ? w / 2 : w;
     canvas.height = rows * h;
@@ -392,6 +445,7 @@ export function displaySurface(mesh, tier) {
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     texture.flipY = false;
+    texture.repeat.x = width / canvas.width;
     texture.repeat.y = (labels ? 16 : cols) / rows;
     if (!labels) {
         texture.generateMipmaps = false;
@@ -407,11 +461,15 @@ export function displaySurface(mesh, tier) {
     mesh.material = material;
     mesh.renderOrder = sight ? 20 : 1;
 
+    let gulfCard = false;
     let last = -Infinity;
     /** @param {Flight} state @param {HTMLCanvasElement|null} picture @param {number} now @param {number} dim */
     return function refresh(state, picture, now, dim) {
-        if (labels && last !== -Infinity) return;
-        if (now - last < (sight ? 33 : 60)) return;
+        const gulf = card && missionDisplays.has(state);
+        if (labels) {
+            if (last !== -Infinity && gulf === gulfCard) return;
+            gulfCard = gulf;
+        } else if (now - last < (sight ? 33 : 60)) return;
         last = now;
         c.clearRect(0, 0, canvas.width, canvas.height);
         const altitude = labels ? 0 : getAltitude(state);
@@ -435,6 +493,7 @@ export function displaySurface(mesh, tier) {
             } else instrument(c, name, state, picture, altitude);
             c.restore();
         });
+        if (card) flightCard(c, w, gulf);
         material.color.setScalar(1 + 0.12 * dim);
         texture.needsUpdate = true;
     };

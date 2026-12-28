@@ -46,3 +46,32 @@ The local Blender exports under `provence/` serve the following roles.
 | `parking/` | The five teammates use `near.glb` and `far.glb` from the taxi queue through airborne patrol. |
 | `mica/` | The generic arcade missile uses two levels of detail. Keep `stations.json` aligned with the wing stores when changing the rig. |
 | `shahed/` | `full.glb` and `compact.glb` supply the drone models. |
+
+### Player Rafale finishing pass
+
+The Solo Display and Provence player exports have separate paint, crew and
+markings. Both use a simplified version of the original Mistral studio pilot
+with a helmet inspired by the [LA100 reference collection](https://www.flightgear.ch/ch-la100).
+The name and patch are fictional. Paris keeps its white helmet, gold harness
+and display livery. Only the player models contain the close-up crew. Leave
+the teammate and missile assets on their existing distance tiers.
+
+The finished GLBs are self-contained. To repeat the offline process, use the
+original unweathered exports from revision `458126ed` as `baseline/rafale.glb`,
+`baseline/b-full.glb` and `baseline/b-compact.glb` under a working directory
+named by `$work`. The conversion also requires the separate Blender studio
+source `Mistral.blend`, which is outside the public distribution. Retain the
+converted pilot fragments when iterating on paint alone.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P scripts/aircraft/rafalePilot.py -- Mistral.blend "$work"
+for model in "$work"/baseline/{rafale,b-full,b-compact}.glb; do
+    node scripts/aircraft/rafalePaint.mjs "$model" "$work/paint"
+done
+node scripts/aircraft/rafaleRefresh.mjs "$work" public/aircraft
+```
+
+This last step replaces the three player exports. It keeps the original
+hinges and normal maps, combines the nozzle parts and fits the glazing seal.
+The build derives the compact Solo Display textures from the full model.
+The [cockpit](../cockpits/README.md) is a separate load.
