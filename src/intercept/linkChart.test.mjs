@@ -75,7 +75,9 @@ it('shares pan and zoom for picking, reserves labels and leaves free clicks to n
     expect(chart.showPlace('Bandar-e Jask', 'town', 1)).toBe(true);
     expect(chart.showPlace('Ajman', 'city', 1)).toBe(false);
     expect(chart.showPlace('Ajman', 'city', 1.5)).toBe(true);
-    expect(chart.showPlace('Bastak', 'town', 2)).toBe(true);
+    expect(chart.showPlace('Bastak', 'town', 1)).toBe(true);
+    expect(chart.showPlace('Qeshm', 'town', 1)).toBe(true);
+    expect(chart.showPlace('Khalifa Port', 'port', 1)).toBe(true);
     const ctx = createCanvas(600, 380).getContext('2d');
     viewport.zoomAt(4, 300, 190);
     viewport.pan(10, -20);
@@ -111,22 +113,16 @@ it('points the selected arrow east until the report goes stale, then fades the l
     }
 });
 
-it('restricts the minimap to visual drones and always retains ground impact pins', () => {
+it('draws impact pins independently of track symbols on both charts', () => {
     const ctx = createCanvas(160, 160).getContext('2d');
     const pixel = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
-    const state = { pins: [{ x: 100, z: 100 }], drones: [report], shots: [] };
-    const aims = [{ id: 1, radar: true, visual: false }];
-    const draw = markers(state, aims, { tracks: [report] });
-    draw(ctx, project, 160);
-    expect(pixel(50, 60)).toBe(0);
-    expect(pixel(100, 100)).toBe(255);
-    aims[0].visual = true;
-    draw(ctx, project, 160);
-    expect(pixel(50, 60)).toBe(255);
-    ctx.clearRect(0, 0, 160, 160);
-    draw(ctx, project, 0);
-    expect(pixel(50, 60)).toBe(0);
-    expect(pixel(100, 100)).toBe(255);
+    const draw = markers({ pins: [{ x: 100, z: 100 }], drones: [report] });
+    for (const size of [160, 0]) {
+        ctx.clearRect(0, 0, 160, 160);
+        draw(ctx, project, size);
+        expect(pixel(50, 60)).toBe(0);
+        expect(pixel(100, 100)).toBe(255);
+    }
 });
 
 it('points every Rafale nose along yaw and reserves a P6 call sign even in a crowd', () => {

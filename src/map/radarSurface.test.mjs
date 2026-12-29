@@ -93,11 +93,11 @@ it('blends to the parent before an edge enters the rotated radar and ignores sta
     state.yawAngle = Math.PI / 4;
     draw();
     expect(pixel()).toEqual([0, 255, 0]);
-    near.rect.x = state.position.x - 8000 * Math.SQRT1_2 - 1000;
+    near.rect.x = state.position.x - 5000;
     draw();
     expect(pixel()[1]).toBeCloseTo(128, -1);
     expect(pixel()[2]).toBeCloseTo(128, -1);
-    near.rect.x = state.position.x - 5000;
+    near.rect.x = state.position.x - 4000;
     draw();
     expect(pixel()).toEqual([0, 0, 255]);
     parent.rect.x = state.position.x + 10000;

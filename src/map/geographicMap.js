@@ -1,40 +1,12 @@
-const PARIS_OVERVIEW_TOWNS = new Set([
-    'Paris',
-    'Saint-Denis',
-    'Vincennes',
-    'Versailles',
-    'Créteil',
-    'Nanterre',
-    'Boulogne-Billancourt'
-]);
+import { drawMiniPlaces, drawMiniScale, placeMiniLabel } from './miniLabels.js';
 /** @typedef {{position:{x:number,z:number},yawAngle:number,number:number,active?:boolean}} FormationContact */
 /** @typedef {{position:{x:number,z:number},yawAngle:number,aircraft:'atlas',active?:boolean}} AtlasContact */
 /** @typedef {FormationContact | AtlasContact} AirContact */
 const ATLAS_COLOR = '#67efac';
-// Negative x anchors the right edge. Zero centres the caption on its marker.
-const PLACE_OFFSETS = [
-    [7, -10],
-    [7, 18],
-    [7, 34]
-];
-const TOUCH_PLACE_OFFSETS = [
-    [7, -10],
-    [7, 18],
-    [-7, -10],
-    [-7, 18],
-    [7, 34]
-];
-const CONTACT_OFFSETS = [
-    [20, -17],
-    [20, 26],
-    [-20, -17],
-    [-20, 26],
-    [0, -30],
-    [0, 40]
-];
+import { mapPlaces } from './mapPlaces.js';
+import { drawChartLabels } from './chartLabels.js';
 import { drawRange, reserveRangeLabels } from '../range/map.js';
 import { isJet } from '../aircraft/capabilities.js';
-import { regionalLandmarks } from '../scenery/regionalLandmarks.js';
 import {
     destinationProjection,
     getDestination,
@@ -47,8 +19,6 @@ import { drawPagedRadar } from './radarSurface.js';
 import { formatHeading } from '../ui/hud.js';
 /** @type {WeakMap<import('../scenery/geography.js').Geography, HTMLCanvasElement>} */
 const canvases = new WeakMap();
-/** @type {WeakMap<import('../scenery/geography.js').Geography, import('../scenery/geography.js').GeoFeature|undefined>} */
-const palaces = new WeakMap();
 /** @param {import('../scenery/geography.js').Geography} world */
 export function mapImage(world) {
     const stream = world.data.buildingStream ?? world.data.city;
@@ -143,6 +113,20 @@ export const flightMarkers = new WeakMap();
  * }>} */
 export const overviewLayers = new WeakMap();
 
+/** @type {WeakMap<object,{
+ * draw:(ctx:CanvasRenderingContext2D,project:(p:number[])=>number[],size:number,yaw:number,boxes:number[][])=>void,
+ * pick:(x:number,y:number)=>boolean
+ * }>} */
+export const miniLayers = new WeakMap();
+
+// The HUD and full map use the same circuit guide.
+/** @param {import('../flight/physics.js').PlaneState} state */
+function circuitEnabled(state) {
+    if (!isJet(state.aircraft) || typeof document === 'undefined') return false;
+    const mode = document.getElementById('guide-mode');
+    return mode instanceof HTMLSelectElement && mode.value === 'circuit';
+}
+
 /** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] @param {boolean} [touch] */
 export function drawOverview(
     ctx,
@@ -180,46 +164,19 @@ export function drawOverview(
         left + (p[0] - world.minX) * scale,
         top + (p[1] - world.minZ) * scale
     ];
-    /** @type {{name:string,point:number[],priority:number,icon?:string,color?:string}[]} */
-    const labels = world.data.places
-        .filter(
-            (p) => !layer || layer.showPlace(p.name, p.kind, view?.zoom ?? 1)
-        )
-        .filter(
-            (p) =>
-                !world.data.airfield?.includes('LFPB') ||
-                (view?.zoom ?? 1) > 1.5 ||
-                PARIS_OVERVIEW_TOWNS.has(p.name)
-        )
-        .filter((p) =>
-            [
-                'city',
-                'town',
-                'village',
-                ...((view?.zoom ?? 1) > 1.5 ? ['hamlet', 'suburb'] : [])
-            ].includes(p.kind)
-        )
-        .map((p) => ({
-            ...p,
-            priority:
-                parisOverview && p.name === 'Paris'
-                    ? 0
-                    : p.kind === 'city'
-                      ? 2
-                      : 3
-        }));
-    labels.unshift({
-        name:
-            world.data.airfieldLabel ||
-            world.data.airfield ||
-            'Saint-Cyr · LFPZ',
-        point: [world.spawn.x, world.spawn.z],
-        priority: 0
-    });
-    const landmarks = regionalLandmarks(world.data);
-    for (const landmark of landmarks) {
-        if (detail) {
-            const [x, y] = project([landmark.x, landmark.z]);
+    const zoom = view?.zoom ?? 1;
+    /** @type {import('./chartLabels.js').ChartLabel[]} */
+    const labels = [...extraLabels];
+    // Cull before measuring, allocating or sorting per-frame labels. The
+    // priority order and landmark projections are shared with the minimap.
+    for (const { point, name, kind, rank } of mapPlaces(world)) {
+        const x = left + (point[0] - world.minX) * scale;
+        const y = top + (point[1] - world.minZ) * scale;
+        if (x < 0 || x > width || y < 0 || y > height) continue;
+        if (rank > 5 && zoom < 1.6) continue;
+        if (layer && kind !== 'airport' && !layer.showPlace(name, kind, zoom))
+            continue;
+        if (detail && kind === 'landmark') {
             ctx.fillStyle = '#ffe3a0';
             ctx.strokeStyle = '#65492a';
             ctx.lineWidth = 1;
@@ -232,89 +189,25 @@ export function drawOverview(
             ctx.fill();
             ctx.stroke();
         }
-        if (parisOverview && !['eiffel', 'sacre'].includes(landmark.id))
-            continue;
-        labels.push({
-            name: landmark.name,
-            point: [landmark.x, landmark.z],
-            priority: 1
-        });
+        labels.push({ name, kind, point, priority: rank });
     }
-    if (world.data.airfield?.includes('LFPB')) {
-        for (const [
-            name,
-            lat,
-            lon
-        ] of /** @type {[string,number,number][]} */ ([
-            ['Charles de Gaulle · LFPG', 49.0097, 2.5479],
-            ['Orly · LFPO', 48.7262, 2.3652]
-        ]))
-            labels.push({
-                name,
-                priority: 0,
-                point: [
-                    (lon - world.data.origin[1]) *
-                        111320 *
-                        Math.cos((world.data.origin[0] * Math.PI) / 180),
-                    (world.data.origin[0] - lat) * 111320
-                ]
-            });
-    }
-    labels.push(...extraLabels);
-    if (
-        !detail &&
-        world.data.airfield?.includes('OIII') &&
-        !landmarks.some((l) => l.id === 'sarband')
-    ) {
-        const darband = world.data.places.find((p) => p.id === 5904296730);
-        if (darband)
-            labels.push({
-                name: `Darband · ${darband.name}`,
-                point: darband.point,
-                priority: 2
-            });
-    }
-    if (!palaces.has(world))
-        palaces.set(
-            world,
-            world.data.features.find((f) => f.palace)
-        );
-    const palace = palaces.get(world);
-    if (palace && !landmarks.some((l) => l.id === 'versailles'))
-        labels.unshift({
-            name: 'Château de Versailles',
-            point: palace.points[0],
-            priority: 1
-        });
-    if (
-        isJet(state.aircraft) &&
-        document.getElementById('guide-mode') instanceof HTMLSelectElement &&
-        /** @type {HTMLSelectElement} */ (document.getElementById('guide-mode'))
-            .value === 'circuit'
-    ) {
+    if (circuitEnabled(state)) {
         jetWaypoints(world).forEach((p, i) =>
             labels.push({
                 name: `${i + 1} · ${p.name}`,
                 point: [p.x, p.z],
-                priority: 1
+                priority: -1
             })
         );
     }
-    /** @type {number[][]} */ const boxes = detail
-        ? [
-              [0, height - 50, 260, height],
-              [8, 4, 55, 36]
-          ]
-        : [];
-    const placeFont = `${height < 400 ? 11 : 13}px system-ui`;
-    ctx.font = placeFont;
+    /** @type {number[][]} */ const boxes = [];
     reserveRangeLabels(boxes, world, scale, project);
     const x = Math.max(world.minX, Math.min(world.maxX, state.position.x)),
         z = Math.max(world.minZ, Math.min(world.maxZ, state.position.z));
     const p = project([x, z]);
     // Keep the ruler clear of the departure and nearby contacts on short charts.
     const shortChart = layer && height < 400;
-    const desired = (shortChart ? 44 : 100) / scale;
+    const desired = (height < 400 || width < 560 ? 44 : 100) / scale;
     const power = 10 ** Math.floor(Math.log10(desired));
     const meters =
         ([1, 2, 5, 10].find((n) => n * power >= desired) ?? 10) * power;
@@ -323,20 +216,14 @@ export function drawOverview(
     const rulerY = shortChart ? 6 : height - 44;
     const destination = getDestination();
     const formation = contacts.filter((c) => 'number' in c);
-    /** @param {number[]} box */
-    const overlaps = (box) =>
-        boxes.some(
-            (b) =>
-                box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
-        );
-    if (touch || layer) {
+    {
         // Keep the map furniture and aircraft clear before placing captions.
         boxes.push(
             [8, 4, 55, 36],
             [rulerX - 4, rulerY - 4, rulerX + rulerWidth + 4, rulerY + 44]
         );
         if (parisOverview) boxes.push([6, height - 93, 162, height - 44]);
-        boxes.push([p[0] - 16, p[1] - 16, p[0] + 16, p[1] + 16]);
+        if (!layer) boxes.push([p[0] - 16, p[1] - 16, p[0] + 16, p[1] + 16]);
         if (destination) {
             const [dx, dy] = project([destination.x, destination.z]);
             boxes.push([dx - 10, dy - 22, dx + 10, dy + 3]);
@@ -367,9 +254,14 @@ export function drawOverview(
         if (formation.length && !individual)
             labels.push({
                 name:
-                    (paris ? 'Patrouille' : 'Golden Crown') +
+                    (paris
+                        ? touch
+                            ? 'Patrouille'
+                            : 'Patrouille de France'
+                        : 'Golden Crown') +
                     ' · ' +
                     formation.length +
+                    (touch ? '' : paris ? ' Alpha Jets' : ' F-5s') +
                     (formation.some((c) => c.active) ? ' · You lead' : ''),
                 point: [groupX / formation.length, groupY / formation.length],
                 priority: -1,
@@ -377,115 +269,17 @@ export function drawOverview(
             });
     }
     const overlay = layer?.layout(ctx, project, scale, width, height, boxes, p);
-    labels.sort((a, b) => a.priority - b.priority);
-    const rich = detail?.metrics.style === 'rich';
-    const styledLabels =
-        Boolean(detail) || world.data.airfield?.includes('OIII');
-    let streetCount = 0;
-    const streetLimit = Math.max(
-        6,
-        Math.min(
-            rich ? 44 : 32,
-            Math.floor((width * height) / (rich ? 16000 : 22000))
-        )
-    );
-    for (const label of labels) {
-        const street = label.priority >= 6;
-        if (street && streetCount >= streetLimit) continue;
-        if (label.color) ctx.font = 'bold 11px system-ui';
-        else if (styledLabels)
-            ctx.font = `${label.priority < 2 ? '600 ' : ''}${height < 400 ? (street ? 10 : 12) : street ? 12 : 14}px system-ui`;
-        else if (touch) ctx.font = placeFont;
-        ctx.direction = /[\u0600-\u06ff]/.test(label.name) ? 'rtl' : 'ltr';
-        const [x, y] = project(label.point),
-            textWidth =
-                ctx.measureText(label.name).width + (label.icon ? 16 : 0);
-        if (x < 0 || x > width || y < 0 || y > height) continue;
-        const offsets = label.color
-            ? CONTACT_OFFSETS
-            : touch
-              ? TOUCH_PLACE_OFFSETS
-              : PLACE_OFFSETS;
-        for (const [dx, dy] of offsets) {
-            const leftEdge =
-                x + dx - (dx < 0 ? textWidth : dx === 0 ? textWidth / 2 : 0);
-            const tx = Math.max(4, Math.min(width - textWidth - 8, leftEdge));
-            const ty = y + dy,
-                box = [
-                    tx - 4,
-                    ty - (styledLabels && !street ? 15 : 13),
-                    tx + textWidth + 4,
-                    ty + 5
-                ];
-            if (
-                ty < 15 ||
-                ty > height - 10 ||
-                (touch && box[2] > width) ||
-                overlaps(box)
-            )
-                continue;
-            ctx.fillStyle = styledLabels && street ? '#eee8dbeb' : '#10242de8';
-            ctx.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
-            if (styledLabels) {
-                ctx.strokeStyle = street ? '#817d7044' : '#dce8e544';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(
-                    box[0],
-                    box[1],
-                    box[2] - box[0],
-                    box[3] - box[1]
-                );
-            }
-            ctx.fillStyle =
-                label.color ??
-                (styledLabels && street
-                    ? '#24383d'
-                    : label.priority < 2
-                      ? '#ffe3a0'
-                      : label.icon
-                        ? '#bfe8ff'
-                        : '#fff');
-            ctx.textAlign = 'left';
-            ctx.direction = /[\u0600-\u06ff]/.test(label.name) ? 'rtl' : 'ltr';
-            ctx.fillText(label.name, tx + (label.icon ? 16 : 0), ty);
-            ctx.direction = 'ltr';
-            if (label.icon) ctx.fillText(label.icon, tx, ty);
-            if (
-                !touch ||
-                (!label.color && !overlaps([x - 3, y - 3, x + 3, y + 3]))
-            ) {
-                ctx.beginPath();
-                ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            boxes.push(
-                street
-                    ? [
-                          box[0] - (rich ? 20 : 30),
-                          box[1] - (rich ? 10 : 14),
-                          box[2] + (rich ? 20 : 30),
-                          box[3] + (rich ? 10 : 14)
-                      ]
-                    : box
-            );
-            if (street) streetCount++;
-            break;
-        }
-    }
-    ctx.direction = 'ltr';
+    drawChartLabels(ctx, labels, boxes, project, {
+        width,
+        height,
+        zoom,
+        gulf: Boolean(layer),
+        rich: detail?.metrics.style === 'rich'
+    });
     for (const contact of contacts) {
         const p = project([contact.position.x, contact.position.z]);
         if ('aircraft' in contact) {
             drawAtlasContact(ctx, p[0], p[1], contact.yawAngle, 0.62);
-            if (touch) continue;
-            ctx.textAlign = 'left';
-            ctx.font = 'bold 11px system-ui';
-            ctx.strokeStyle = '#10242d';
-            ctx.lineWidth = 3;
-            const label = contact.active ? 'A400M Atlas · You' : 'A400M Atlas';
-            ctx.strokeText(label, p[0] + 13, p[1] + 14);
-            ctx.fillStyle = ATLAS_COLOR;
-            ctx.fillText(label, p[0] + 13, p[1] + 14);
             continue;
         }
         drawAircraft(
@@ -496,51 +290,9 @@ export function drawOverview(
             contact.active ? 0.64 : 0.38,
             contact.active ? '#ffffff' : '#69d2ff'
         );
-        if (!touch && view && view.zoom >= 32) {
-            ctx.fillStyle = '#fff';
-            ctx.font = '11px system-ui';
-            ctx.textAlign = 'left';
-            ctx.fillText(
-                (world.data.airfield?.includes('LFPB') ? 'Athos ' : 'F-5 ') +
-                    contact.number,
-                p[0] + 7,
-                p[1] - 7
-            );
-        }
     }
     if (!layer)
         drawAircraft(ctx, p[0], p[1], state.yawAngle, height < 400 ? 0.75 : 1);
-    if (!touch && formation.length && (!view || view.zoom < 32)) {
-        const centre = formation.reduce(
-            (sum, contact) => [
-                sum[0] + contact.position.x,
-                sum[1] + contact.position.z
-            ],
-            [0, 0]
-        );
-        const group = project([
-            centre[0] / formation.length,
-            centre[1] / formation.length
-        ]);
-        ctx.font = 'bold 11px system-ui';
-        ctx.textAlign = 'left';
-        const label = world.data.airfield?.includes('LFPB')
-            ? 'Patrouille de France · ' +
-              formation.length +
-              ' Alpha Jets' +
-              (formation.some((c) => c.active) ? ' · You lead' : '')
-            : 'Golden Crown · ' + formation.length + ' F-5s';
-        const tx = Math.max(
-            8,
-            Math.min(width - ctx.measureText(label).width - 8, group[0] + 18)
-        );
-        const ty = Math.max(18, Math.min(height - 50, group[1] - 20));
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#10242d';
-        ctx.strokeText(label, tx, ty);
-        ctx.fillStyle = '#69d2ff';
-        ctx.fillText(label, tx, ty);
-    }
     ctx.fillStyle = '#edf5f1';
     ctx.font = '12px system-ui';
     ctx.textAlign = 'left';
@@ -594,22 +346,45 @@ export function drawOverview(
         north = (world.spawn.z - pilot.position.z) / 1000;
     return `Heading ${formatHeading(pilot.yawAngle)}° · ${Math.abs(east).toFixed(1)} km ${east < 0 ? 'W' : 'E'} / ${Math.abs(north).toFixed(1)} km ${north < 0 ? 'S' : 'N'} of airfield${formation.length ? (world.data.airfield?.includes('LFPB') ? ' · Blue: Patrouille Alpha Jets · Gold: Rafale' : ' · Blue: Golden Crown F-5s · Gold: F-4') : ''}${contacts.length > formation.length ? ' · Green: A400M Atlas' : ''}${outside ? ' · Outside detailed area' : ''}`;
 }
-/** @param {CanvasRenderingContext2D} ctx @param {number} size @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {AirContact[]} [contacts] @param {import("../flight/physics.js").PlaneState} [primary] */
+/** @param {CanvasRenderingContext2D} ctx @param {number} size @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {AirContact[]} [contacts] @param {import("../flight/physics.js").PlaneState} [primary] @param {number} [range] */
 export function drawRadar(
     ctx,
     size,
     state,
     world,
     contacts = [],
-    primary = state
+    primary = state,
+    range = isJet(state.aircraft) ? 8000 : 1800
 ) {
-    const range = isJet(state.aircraft) ? 8000 : 1800;
-    const scale = size / range;
+    const center = size / 2,
+        radius = center - 1;
+    const scale = (2 * radius) / range;
+    const angle = state.yawAngle - Math.PI / 2;
+    const cos = Math.cos(angle),
+        sin = Math.sin(angle);
+    /** @param {number[]} point @param {number} [inset] */
+    function project([x, z], inset = 0) {
+        const dx = (x - state.position.x) * scale,
+            dz = (z - state.position.z) * scale;
+        const f = inset
+            ? Math.min(1, (radius - inset) / Math.max(1, Math.hypot(dx, dz)))
+            : 1;
+        return [
+            center + (dx * cos - dz * sin) * f,
+            center + (dx * sin + dz * cos) * f
+        ];
+    }
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(center, center, radius, 0, Math.PI * 2);
+    ctx.clip();
     ctx.fillStyle = '#10242d';
     ctx.fillRect(0, 0, size, size);
     ctx.save();
-    ctx.translate(size / 2, size / 2);
-    ctx.rotate(state.yawAngle - Math.PI / 2);
+    ctx.translate(center, center);
+    ctx.rotate(angle);
     const stream = world.data.buildingStream ?? world.data.city;
     if (stream && (stream.index?.mapWidth ?? 0) > CLOSE_DETAIL_WIDTH)
         drawPagedRadar(ctx, world, stream, state.position, scale, range);
@@ -622,143 +397,110 @@ export function drawRadar(
             world.depth * scale
         );
     ctx.restore();
-    const nearby = regionalLandmarks(world.data)
-        .map((l) => ({
-            ...l,
-            distance: Math.hypot(l.x - state.position.x, l.z - state.position.z)
-        }))
-        .sort((a, b) => a.distance - b.distance)
-        .slice(0, 2);
-    for (const l of nearby) {
-        const dx = (l.x - state.position.x) * scale,
-            dz = (l.z - state.position.z) * scale,
-            angle = state.yawAngle - Math.PI / 2;
-        const x = size / 2 + dx * Math.cos(angle) - dz * Math.sin(angle),
-            y = size / 2 + dx * Math.sin(angle) + dz * Math.cos(angle);
-        if (
-            Math.hypot(x - size / 2, y - size / 2) > size / 2 - 25 ||
-            Math.hypot(x - size / 2, y - size / 2) < 22
-        )
-            continue;
-        ctx.font = '10px system-ui';
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#10242d';
-        ctx.fillStyle = '#ffe3a0';
-        const name = l.name.split(' · ')[0];
-        ctx.strokeText(name, x, y - 6);
-        ctx.fillText(name, x, y - 6);
-    }
-    const destination = getDestination();
-    if (destination) {
-        const dx = (destination.x - state.position.x) * scale,
-            dz = (destination.z - state.position.z) * scale;
-        const angle = state.yawAngle - Math.PI / 2;
-        let x = dx * Math.cos(angle) - dz * Math.sin(angle),
-            y = dx * Math.sin(angle) + dz * Math.cos(angle);
-        const factor = Math.min(
-            1,
-            (size / 2 - 18) / Math.max(1, Math.hypot(x, y))
-        );
-        x *= factor;
-        y *= factor;
-        drawDestinationPin(ctx, size / 2 + x, size / 2 + y);
-    }
+
+    const compact = size < 130;
+    const boxes = [
+        [0, size - 19, compact ? 34 : 49, size],
+        [size - (compact ? 47 : 60), size - 14, size, size]
+    ];
+    /** @param {number} x @param {number} y @param {number} r */
+    const reserve = (x, y, r) => boxes.push([x - r, y - r, x + r, y + r]);
+    const northX = center + sin * (radius - 10),
+        northY = center - cos * (radius - 10);
     drawRange(
         ctx,
         world,
         scale,
-        ([x, z]) => {
-            const angle = state.yawAngle - Math.PI / 2,
-                dx = (x - state.position.x) * scale,
-                dz = (z - state.position.z) * scale;
-            const f = Math.min(
-                1,
-                (size / 2 - 12) / Math.max(1, Math.hypot(dx, dz))
-            );
-            return [
-                size / 2 + (dx * Math.cos(angle) - dz * Math.sin(angle)) * f,
-                size / 2 + (dx * Math.sin(angle) + dz * Math.cos(angle)) * f
-            ];
+        (p) => {
+            const pt = project(p, 10);
+            reserve(pt[0], pt[1], 6);
+            return pt;
         },
         true
     );
-    for (const contact of contacts) {
-        const atlas = 'aircraft' in contact;
-        const dx = (contact.position.x - state.position.x) * scale;
-        const dz = (contact.position.z - state.position.z) * scale;
-        const angle = state.yawAngle - Math.PI / 2;
-        let x = dx * Math.cos(angle) - dz * Math.sin(angle);
-        let y = dx * Math.sin(angle) + dz * Math.cos(angle);
-        const factor = Math.min(
-            1,
-            (size / 2 - (atlas ? 13 : 9)) / Math.max(1, Math.hypot(x, y))
-        );
-        x *= factor;
-        y *= factor;
-        if (atlas) {
-            drawAtlasContact(
-                ctx,
-                size / 2 + x,
-                size / 2 + y,
-                contact.yawAngle - angle,
-                0.5
-            );
-            ctx.font = 'bold 10px system-ui';
-            ctx.textAlign = 'left';
-            const radius = size / 2 - 3;
-            const labelY = Math.max(23, Math.min(size - 16, size / 2 + y + 10));
-            // Keep the label away from the player marker and inside the circular bezel.
-            const dy = Math.max(
-                Math.abs(labelY - size / 2),
-                Math.abs(labelY - 9 - size / 2)
-            );
-            const room = Math.sqrt(Math.max(0, radius * radius - dy * dy));
-            const width = ctx.measureText('A400M').width;
-            const offset = x < 0 ? x - 12 - width : x + 12;
-            const labelX =
-                size / 2 + Math.max(-room, Math.min(room - width, offset));
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = '#10242d';
-            ctx.strokeText('A400M', labelX, labelY);
-            ctx.fillStyle = ATLAS_COLOR;
-            ctx.fillText('A400M', labelX, labelY);
-        } else {
-            drawAircraft(
-                ctx,
-                size / 2 + x,
-                size / 2 + y,
-                contact.yawAngle - angle,
-                0.22,
-                '#69d2ff'
-            );
-        }
+    const destination = getDestination();
+    if (destination) {
+        const f = compact ? 0.6 : 0.8;
+        const [x, y] = project([destination.x, destination.z], 21 * f);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(f, f);
+        drawDestinationPin(ctx, 0, 0);
+        ctx.restore();
+        boxes.push([x - 9 * f, y - 21 * f, x + 9 * f, y + 2]);
     }
-    const dx = (primary.position.x - state.position.x) * scale;
-    const dz = (primary.position.z - state.position.z) * scale;
-    const angle = state.yawAngle - Math.PI / 2;
-    let x = dx * Math.cos(angle) - dz * Math.sin(angle);
-    let y = dx * Math.sin(angle) + dz * Math.cos(angle);
-    const factor = Math.min(1, (size / 2 - 12) / Math.max(1, Math.hypot(x, y)));
-    x *= factor;
-    y *= factor;
-    flightMarkers.get(primary)?.(
-        ctx,
-        ([mx, mz]) => {
-            const east = (mx - state.position.x) * scale,
-                south = (mz - state.position.z) * scale;
-            return [
-                size / 2 + east * Math.cos(angle) - south * Math.sin(angle),
-                size / 2 + east * Math.sin(angle) + south * Math.cos(angle)
-            ];
-        },
-        size
-    );
-    drawAircraft(
-        ctx,
-        size / 2 + x,
-        size / 2 + y,
-        primary.yawAngle - angle,
-        0.48
-    );
+    const tactical = miniLayers.get(primary);
+    if (tactical) tactical.draw(ctx, project, size, state.yawAngle, boxes);
+    else {
+        const [px, py] = project([primary.position.x, primary.position.z], 10);
+        reserve(px, py, 9);
+        let atlasPoint;
+        for (const contact of contacts) {
+            const atlas = 'aircraft' in contact;
+            const [x, y] = project(
+                [contact.position.x, contact.position.z],
+                atlas ? 12 : 6
+            );
+            reserve(x, y, atlas ? 10 : 5);
+            if (atlas) {
+                drawAtlasContact(
+                    ctx,
+                    x,
+                    y,
+                    contact.yawAngle - angle,
+                    compact ? 0.36 : 0.5
+                );
+                atlasPoint = [x, y];
+            } else
+                drawAircraft(
+                    ctx,
+                    x,
+                    y,
+                    contact.yawAngle - angle,
+                    0.22,
+                    '#69d2ff'
+                );
+        }
+        flightMarkers.get(primary)?.(ctx, project, size);
+        drawAircraft(ctx, px, py, primary.yawAngle - angle, 0.48);
+        if (atlasPoint)
+            placeMiniLabel(
+                ctx,
+                size,
+                boxes,
+                atlasPoint[0],
+                atlasPoint[1],
+                'A400M',
+                ATLAS_COLOR,
+                11,
+                compact ? 9 : 10
+            );
+    }
+    if (circuitEnabled(state)) {
+        jetWaypoints(world).forEach((point, i) => {
+            const [x, y] = project([point.x, point.z]);
+            if (Math.hypot(x - center, y - center) < radius - 9)
+                placeMiniLabel(
+                    ctx,
+                    size,
+                    boxes,
+                    x,
+                    y,
+                    String(i + 1),
+                    '#ffdf95',
+                    0,
+                    11
+                );
+        });
+    }
+    placeMiniLabel(ctx, size, boxes, northX, northY, 'N', '#f6ffff', 0, 10);
+    drawMiniPlaces(ctx, size, boxes, world, project);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(142,202,230,.3)';
+    ctx.beginPath();
+    ctx.arc(center, center, radius + 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    drawMiniScale(ctx, size, range);
+    ctx.restore();
 }

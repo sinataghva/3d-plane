@@ -18,9 +18,9 @@ export function drawPagedRadar(ctx, world, stream, { x, z }, scale, range) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'medium';
 
-    // Cover even the rotated corners. If a window falls behind, fade the
-    // whole image to its parent before a straight page edge can enter view.
-    const radius = range * Math.SQRT1_2;
+    // The bezel clips the chart to a circle before rotation. Its footprint
+    // is independent of heading, even at the widest automatic zoom.
+    const radius = range / 2;
     /** @param {import('three').Vector4} rect */
     function opacity(rect) {
         const right = rect.x + rect.z,

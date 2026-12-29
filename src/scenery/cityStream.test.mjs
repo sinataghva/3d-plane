@@ -54,16 +54,28 @@ it('rejects truncated or invalid collision cells', () => {
         );
 });
 
-function stream(keys) {
+function stream(keys, overview = null) {
     return createCityStream(
         '/city/',
         new Set(keys),
         () => false,
         null,
-        null,
+        overview,
         {}
     );
 }
+
+it('retains the decoded map for repeated use and closes it with the flight', () => {
+    const bitmap = { close: vi.fn() };
+    const city = stream([], bitmap);
+    expect(city.overview).toBe(bitmap);
+    expect(bitmap.close).not.toHaveBeenCalled();
+    city.dispose();
+    expect(bitmap.close).toHaveBeenCalledTimes(1);
+    // The fallback HTML image has no close method.
+    expect(() => stream([], { width: 2048 }).dispose()).not.toThrow();
+});
+
 const response = (value) =>
     new globalThis.Response(gzipSync(JSON.stringify(value)));
 it('prioritizes the current position, aborts stale requests and releases loaded packs', async () => {

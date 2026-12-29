@@ -6,8 +6,8 @@ const EDGE = 512,
 const PIXELS = SIZE * SIZE * 4;
 /** @typedef {{controller:AbortController,lease?:import('./sceneryBudget.js').Lease,image?:ImageBitmap,retry:number}} Tile */
 
-/** Independent of the pannable map. The rotating window plus its lead
- * margin fits into at most two rows and two columns of the level 3 grid.
+/** Independent of the pannable map. The circular view plus its lead
+ * margin fits into at most three rows and three columns of the level 3 grid.
  * @param {string} url @param {number} columns
  * @param {import('./sceneryBudget.js').Budget} [budget] */
 export function createMiniMapPages(url, columns, budget) {
@@ -66,8 +66,14 @@ export function createMiniMapPages(url, columns, budget) {
             if (closed) return;
             const { minX, minZ, width, depth } = world;
             const span = width / columns;
-            const lead = Math.min(span * 0.49, radius + 800);
-            if (lead <= radius) return;
+            // A 12 km radius plus 800 m of prefetch fits inside one Gulf
+            // tile span. Never expand the cache if a future view exceeds it.
+            const lead = radius + 800;
+            if (lead >= span) {
+                for (const [id, page] of pages) drop(id, page);
+                firstVisible = Infinity;
+                return;
+            }
             const left = Math.max(0, Math.floor((x - minX - lead) / span));
             const right = Math.min(
                 columns - 1,
@@ -91,26 +97,33 @@ export function createMiniMapPages(url, columns, budget) {
                     const id = j * columns + i;
                     const page = pages.get(id);
                     if (page?.image) continue;
-                    if (!page || now >= page.retry) request(id);
-                    // Fade the complete chart to the resident terrain before
-                    // a missing tile can enter even a rotated corner.
-                    const margin =
+                    // Skip corners outside the disc. An unavailable corner
+                    // must not fade the whole chart when it cannot be seen.
+                    const margin = Math.hypot(
                         Math.max(
-                            Math.abs(x - minX - (i + 0.5) * span),
-                            Math.abs(z - minZ - (j + 0.5) * span)
-                        ) -
-                        span / 2;
-                    coverage = Math.min(
-                        coverage,
-                        (margin - radius) / (lead - radius)
+                            0,
+                            Math.abs(x - minX - (i + 0.5) * span) - span / 2
+                        ),
+                        Math.max(
+                            0,
+                            Math.abs(z - minZ - (j + 0.5) * span) - span / 2
+                        )
                     );
+                    if (margin >= lead) continue;
+                    if (!page || now >= page.retry) request(id);
+                    coverage = Math.min(coverage, (margin - radius) / 800);
                 }
             }
             if (coverage <= 0 || !pages.size) {
                 firstVisible = Infinity;
                 return;
             }
-            firstVisible = Math.min(now, firstVisible);
+            // Restore detail gradually even if a pending tile finished
+            // loading halfway through the fade to the ground surface.
+            firstVisible = Math.max(
+                Math.min(now, firstVisible),
+                now - coverage * 180
+            );
             ctx.globalAlpha = Math.min(coverage, (now - firstVisible) / 180);
             const pad = (span * PAD) / EDGE;
             for (const [id, { image }] of pages) {

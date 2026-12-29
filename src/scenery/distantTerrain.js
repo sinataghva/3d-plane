@@ -139,7 +139,7 @@ export function reliefGrid(bounds, height) {
 }
 
 /** @param {import('./geography.js').Geography} world
- * @param {THREE.MeshLambertMaterial} material @param {HTMLImageElement} image */
+ * @param {THREE.MeshLambertMaterial} material @param {HTMLImageElement | ImageBitmap} image */
 export function createDistantTerrain(world, material, image) {
     const { width, depth, minX, minZ, baseElevation } = world;
     const canvas = document.createElement('canvas');

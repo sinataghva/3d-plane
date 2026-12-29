@@ -58,7 +58,17 @@ export function setupMobileViewport() {
                     const control = event.target.closest(
                         'button, a, summary, [role="button"]'
                     );
-                    if (
+                    // A second minimap tap may pick the next grouped report.
+                    // Keep the canvas target and tap coordinates in that case.
+                    if (event.target.id === 'mini-map-canvas') {
+                        event.target.dispatchEvent(
+                            new MouseEvent('click', {
+                                bubbles: true,
+                                clientX: touch.clientX,
+                                clientY: touch.clientY
+                            })
+                        );
+                    } else if (
                         control instanceof HTMLElement &&
                         !control.matches('[data-key], [data-stick]')
                     )

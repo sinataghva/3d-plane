@@ -23,8 +23,8 @@ function fixture(limit = 16 * 1024 ** 2) {
     vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('createImageBitmap', decode);
     const ctx = { drawImage: vi.fn(), globalAlpha: 1 };
-    const draw = (x = center, z = center) =>
-        pages.draw(ctx, world, x, z, 8000 * Math.SQRT1_2);
+    const draw = (x = center, z = center, radius = 4000) =>
+        pages.draw(ctx, world, x, z, radius);
     return { budget, pages, fetch, decode, close, ctx, draw };
 }
 
@@ -92,5 +92,44 @@ it('defers minimap work without consuming protected flight memory', async () => 
     await flush();
     expect(fetch).not.toHaveBeenCalled();
     expect(budget.stats().streamBytes).toBe(0);
+    pages.dispose();
+});
+
+it('keeps the complete 24 km chart and sheds surplus tiles when slowing down', async () => {
+    const { pages, ctx, budget, draw, fetch, close } = fixture();
+    const x = center + world.width / 64; // centre of a tile
+    draw(x, x, 12000);
+    await flush();
+    draw(x, x, 12000);
+    expect(fetch).toHaveBeenCalledTimes(9);
+    expect(ctx.drawImage).toHaveBeenCalledTimes(9);
+    expect(budget.stats().streamBytes).toBe(9 * bytes);
+    draw(x, x, 2000);
+    expect(fetch).toHaveBeenCalledTimes(9);
+    expect(close).toHaveBeenCalledTimes(8);
+    expect(budget.stats().streamBytes).toBe(bytes);
+    pages.dispose();
+});
+
+it('skips the four corners outside the circular lead and fades back after a partial load', async () => {
+    const { pages, ctx, draw, fetch } = fixture();
+    const now = vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    const x = center + world.width / 64;
+    const alpha = [];
+    ctx.drawImage.mockImplementation(() => alpha.push(ctx.globalAlpha));
+    draw(x, x, 8000);
+    await flush();
+    draw(x, x, 8000);
+    now.mockReturnValue(200);
+    draw(x, x, 8000);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(alpha.at(-1)).toBe(1);
+    const diagonal = (Math.SQRT2 * world.width) / 64;
+    draw(x, x, diagonal - 400);
+    expect(alpha.at(-1)).toBeCloseTo(0.5);
+    await flush();
+    now.mockReturnValue(218);
+    draw(x, x, diagonal - 400);
+    expect(alpha.at(-1)).toBeCloseTo(0.6);
     pages.dispose();
 });

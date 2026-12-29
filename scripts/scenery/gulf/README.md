@@ -106,11 +106,11 @@ the number of 512-pixel columns in the finest grid. The Gulf reaches 132×.
 | Above 66× through 99× | 132 | 6.24 | Same features with more pixels |
 | Above 99× through 132× | 264 | 3.12 | Local streets and building outlines |
 
-The heading-up Rafale minimap covers 8 km across at level 3, the same
+The heading-up Rafale minimap covers 4–24 km across at level 3, the same
 detail as a 20× chart. Chart zoom and panning are independent. The
 `package` stage uses the 32-column vector pages and the resident airport
 to render 512 px tiles with two-pixel gutters. Repackage after changes
 to level 3 paint. The region advertises these images with `radarColumns`.
-The minimap loads at most four nearby tiles (4.06 MiB decoded) through
+The minimap loads at most nine nearby tiles (9.14 MiB decoded) through
 the shared map queue, and renders up to twice its CSS resolution.
 While it waits for full coverage it shows the existing ground imagery.

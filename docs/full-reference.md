@@ -27,7 +27,7 @@ portrait and landscape. Turn the phone to landscape to fly.
 Select **Al Dhafra** or open `/3d-plane/?mission=al-dhafra`. You fly **Provence Six (P6)**. The first four drones launch on mission start. Four more launch every two minutes. French radio calls have captions.
 
 1. **Scramble.** Follow P5 at about 13 km/h. Manage the gap yourself. Turn left onto **31L** toward the Gulf and wait for clearance. Rotate gently at 230 km/h and raise the gear with **G**.
-2. **Find your sector.** Hold **M** or tap the minimap. You draw A, B, C, E or F at random. A teammate always covers the inland reserve D. Two drones in each wave head for destinations in their starting sector and two head inland toward D. Each drone can change hands individually as it crosses boundaries. Follow the pilot ID on the track.
+2. **Find your sector.** Hold **M** or tap empty space on the minimap. You draw A, B, C, E or F at random. A teammate always covers the inland reserve D. Two drones in each wave head for destinations in their starting sector and two head inland toward D. Each drone can change hands individually as it crosses boundaries. Follow the pilot ID on the track.
 3. **Choose a contact.** In chase view, the arrow points toward the nearest live contact assigned to you without a missile already on the way. **BRG** gives its bearing from north. Select a diamond on the map to replace that cue with the drone’s own heading and speed. Tap the selected track name to restore automatic guidance. The selection changes only the cue.
 4. **Intercept.** Turn the nose toward a drone within **16 km**. Press **Space** or tap **Lock** to search. In chase view the white rings turn red on lock. In the cockpit look for **LOCK** on the glass or a green arrow toward an off-glass lock. Press **Space** again or tap **Launch**. **ENG** means a missile is in flight. Tap **Cancel** while searching or use **Esc** to cancel a search or lock. Opening the map also cancels acquisition. Flight and missiles already launched continue.
 5. **Follow a MICA.** Hold **U** or press and hold **Follow** to watch your latest missile. Move the mouse or drag the view to orbit. The Rafale keeps flying. Release to return immediately. On a hit, keep holding to watch the damaged drone fall. The camera returns 1.35 seconds after water or ground contact. On a miss, it returns 1.5 seconds after the shot ends.
@@ -38,7 +38,7 @@ Select **Al Dhafra** or open `/3d-plane/?mission=al-dhafra`. You fly **Provence 
 | Display | What it shows |
 | --- | --- |
 | Forward radar | **Q** or a tap on the range cycles **160 → 80 → 20 km**. The search volume stays at 160 km and 140° × 140°. The scope stays level through a bank. An amber circle identifies the nearest available local return. Red confirms lock. |
-| Minimap and outside view | Drone symbols require visual contact. Look for red brackets around drones and green numbered brackets around visible teammates. |
+| Minimap and outside view | The minimap shows nearby L16 reports. Select a diamond or tap repeatedly to cycle through a group. Look for red brackets around drones and green numbered brackets around visible teammates. |
 | L16 map | A solid diamond marks a local detection, a hollow diamond a shared report. Yellow indicates a missile in flight and grey indicates a last sighting for up to ten seconds. An arrow shows the direction of travel. Select a report to see which sensors contributed. Tap again to cycle grouped tracks. |
 | Rafale cockpit | The left screen shows the local radar and accepts a tap to change range. The centre screen shows L16. The lock cue stays on the head-up display. |
 
@@ -965,7 +965,11 @@ in 0.2× steps. Wider charts scale the zoom limit with the number of map
 tiles and use proportional steps. The Gulf reaches **132×**. Tehran adds detail above 4×, 8× and 12×.
 
 The heading-up minimap keeps its own range when the full map changes.
-Jets show 8 km across and other aircraft show 1.8 km. The Gulf minimap uses the same
+The minimap adjusts smoothly with ground speed, aiming for 36 seconds of horizontal
+travel to the rim. **R** gives that radius. The Robin covers 1.8–5 km across,
+Luxeuil covers 4–20 km and other flights cover 4–24 km. Both charts prioritize
+aircraft, guidance and reports, showing additional place names as space allows.
+The Gulf minimap uses the same
 level 3 detail as the 20× flight map, including the airport surfaces.
 While nearby map tiles load, it shows the terrain already under the aircraft.
 

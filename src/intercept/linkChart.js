@@ -1,3 +1,4 @@
+import { overviewNames, coastal } from '../map/gulfPlaces.js';
 import { drawSensor, tint } from './airIcons.js';
 /** @typedef {import('./types').Tactical} Tactical */
 /** @typedef {import('./types').Report} Report */
@@ -47,7 +48,7 @@ export function pickReport(groups, x, y, selected, radius) {
 
 /** @param {Context} ctx @param {Tactical} picture @param {Project} project
  * @param {number} scale @param {boolean} coverage */
-function drawZones(ctx, picture, project, scale, coverage) {
+export function drawZones(ctx, picture, project, scale, coverage) {
     ctx.save();
     // Clip the illustrative footprints to the chart, including its margins.
     ctx.beginPath();
@@ -106,12 +107,20 @@ function drawZones(ctx, picture, project, scale, coverage) {
 const headingLength = 18,
     selectedLength = 26;
 
-/** @param {Context} ctx @param {Group} group @param {Tactical} picture */
-export function drawTrack(ctx, { report: t, x, y }, picture) {
+/** @param {Context} ctx @param {Group} group @param {Tactical} picture
+ * @param {number} [heading] map heading in radians @param {number} [size] */
+export function drawTrack(
+    ctx,
+    { report: t, x, y },
+    picture,
+    heading = 0,
+    size = 1
+) {
     const chosen = t.id === picture.selected;
     const colour = t.age ? '#bac5cd' : t.engaged ? '#ffdb6c' : '#ff8372';
     ctx.save();
     ctx.translate(x, y);
+    if (size !== 1) ctx.scale(size, size);
     ctx.globalAlpha = t.age ? Math.max(0, 1 - t.age / 10) : 1;
     if (chosen) {
         ctx.beginPath();
@@ -123,12 +132,12 @@ export function drawTrack(ctx, { report: t, x, y }, picture) {
         ctx.lineWidth = 2;
         ctx.stroke();
     }
-    // Both displays are north-up. Arrow length is independent of zoom and speed.
+    // Keep the diamond upright and rotate just its arrow on heading-up maps.
     if (!t.age) {
         const tip = chosen ? selectedLength : headingLength;
         const wing = chosen ? 5 : 3;
         ctx.save();
-        ctx.rotate((t.heading * Math.PI) / 180);
+        ctx.rotate((t.heading * Math.PI) / 180 - heading);
         ctx.beginPath();
         ctx.moveTo(0, chosen ? -12 : -6);
         ctx.lineTo(0, -tip);
@@ -161,22 +170,6 @@ export function drawTrack(ctx, { report: t, x, y }, picture) {
     ctx.restore();
 }
 
-// Leave room for contacts at map fit. Retain regional context from both shores.
-const overviewNames = new Set([
-    'Abu Dhabi',
-    'Dubai',
-    'Sharjah',
-    'Umm Al Quwain',
-    'Ras Al Khaimah',
-    'Fujairah',
-    'Al Ain',
-    'Sohar',
-    'Kish',
-    'Bandar Abbas',
-    'Bandar-e Jask',
-    'Khasab'
-]);
-
 /** @param {Tactical} picture @param {()=>void} refresh */
 export function createChart(picture, refresh) {
     /** @type {Group[]} */
@@ -189,7 +182,9 @@ export function createChart(picture, refresh) {
             return (
                 zoom >= 2 ||
                 (zoom >= 1.5 && kind === 'city') ||
-                overviewNames.has(name)
+                kind === 'port' ||
+                overviewNames.has(name) ||
+                coastal.includes(name)
             );
         },
         /** @param {boolean} enabled */
@@ -220,8 +215,14 @@ export function createChart(picture, refresh) {
                     sensor.id === 'P6' && playerPoint
                         ? playerPoint
                         : project([sensor.x, sensor.z]);
-                const r =
-                    sensor.kind === 'ground' ? 9 : sensor.id === 'P6' ? 17 : 14;
+                const r = Math.ceil(
+                    size *
+                        (sensor.kind === 'ground'
+                            ? 9
+                            : sensor.id === 'P6'
+                              ? 17
+                              : 14)
+                );
                 boxes.push([x - r, y - r, x + r, y + r]);
                 return { sensor, x, y };
             });
@@ -270,12 +271,9 @@ export function createChart(picture, refresh) {
                 }
                 if (text === 'P6') {
                     const tx = x + gap + w < width ? x + gap : x - gap - w;
-                    labels.push([
-                        tx + 3,
-                        Math.max(9, Math.min(height - 9, y)),
-                        text,
-                        color
-                    ]);
+                    const ty = Math.max(9, Math.min(height - 9, y));
+                    boxes.push([tx, ty - 8, tx + w, ty + 8]);
+                    labels.push([tx + 3, ty, text, color]);
                 }
             }
             const player = sensors.find((p) => p.sensor.id === 'P6');

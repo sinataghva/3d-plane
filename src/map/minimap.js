@@ -1,6 +1,7 @@
 import { getDestination, drawDestinationPin } from './destination.js';
 import { getGeography } from '../scenery/geography.js';
-import { drawRadar } from './geographicMap.js';
+import { createMiniZoom, miniSpan } from './miniZoom.js';
+import { drawRadar, miniLayers } from './geographicMap.js';
 /**
  * @typedef {import('../flight/physics.js').PlaneState} PlaneState
  */
@@ -125,6 +126,24 @@ export function createMiniMap() {
 
     const radarContext = context;
     const size = canvas.width;
+    const zoom = createMiniZoom();
+    let dialSize = canvas.clientWidth || size;
+    // Observe the actual HUD, including touch control and cockpit layout changes.
+    new ResizeObserver(([entry]) => {
+        if (entry.contentRect.width > 0)
+            dialSize = Math.round(entry.contentRect.width);
+    }).observe(canvas);
+    /** @type {PlaneState | undefined} */
+    let aircraft;
+    canvas.addEventListener('click', (event) => {
+        const layer = aircraft && miniLayers.get(aircraft);
+        if (!layer) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) * dialSize) / rect.width;
+        const y = ((event.clientY - rect.top) * dialSize) / rect.height;
+        // An empty area still opens the full map via the parent button.
+        if (layer.pick(x, y)) event.stopPropagation();
+    });
     const centerX = size / 2;
     const centerY = canvas.height / 2;
 
@@ -261,30 +280,28 @@ export function createMiniMap() {
          */
         update({ planeState, contacts = [], primary = planeState }) {
             const world = getGeography();
-            const stream = world?.data.buildingStream ?? world?.data.city;
-            const ratio = stream?.minimap
-                ? Math.min(window.devicePixelRatio || 1, 2)
-                : 1;
-            const pixels = Math.round(size * ratio);
-            if (canvas.width !== pixels) {
-                canvas.width = canvas.height = pixels;
-                radarContext.setTransform(
-                    pixels / size,
-                    0,
-                    0,
-                    pixels / size,
-                    0,
-                    0
-                );
-            }
+            aircraft = primary;
             if (world) {
+                const pixels = Math.round(
+                    dialSize * Math.min(2, window.devicePixelRatio || 1)
+                );
+                if (canvas.width !== pixels)
+                    canvas.width = canvas.height = pixels;
+                const ratio = pixels / dialSize;
+                radarContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+                const range = zoom(
+                    miniSpan(planeState, world.data.airfield),
+                    performance.now()
+                );
+                canvas.dataset.range = String(Math.round(range));
                 drawRadar(
                     radarContext,
-                    size,
+                    dialSize,
                     planeState,
                     world,
                     contacts,
-                    primary
+                    primary,
+                    range
                 );
                 return;
             }

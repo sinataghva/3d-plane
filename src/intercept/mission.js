@@ -67,7 +67,7 @@ export async function createMission(
     );
     const { picture } = link;
     const tacticalMap = createLinkMap(plane, picture);
-    flightMarkers.set(plane, markers(state, aims, picture));
+    flightMarkers.set(plane, markers(state));
     let cold = true,
         blocked = false,
         held = false,

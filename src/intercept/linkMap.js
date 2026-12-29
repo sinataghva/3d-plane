@@ -1,6 +1,7 @@
 import { paintKey } from './airIcons.js';
 import './linkMap.css';
-import { overviewLayers } from '../map/geographicMap.js';
+import { miniLayers, overviewLayers } from '../map/geographicMap.js';
+import { createMiniChart } from './miniChart.js';
 import { createChart, trackName } from './linkChart.js';
 
 /** @param {import('../flight/physics.js').PlaneState} plane
@@ -130,15 +131,19 @@ export function createLinkMap(plane, picture) {
         setCoverage(coverage.getAttribute('aria-pressed') !== 'true');
         redraw();
     };
+    const mini = createMiniChart(picture);
+    miniLayers.set(plane, mini);
     overviewLayers.set(plane, chart);
     map?.classList.add('has-link');
     canvas?.after(panel);
     return {
         reset() {
+            mini.reset();
             setCoverage();
             refresh();
         },
         dispose() {
+            miniLayers.delete(plane);
             overviewLayers.delete(plane);
             map?.classList.remove('has-link');
             panel.remove();

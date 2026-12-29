@@ -108,21 +108,28 @@ export function cityCollision(buffer) {
 
 /** @param {string} url @param {boolean} compact @param {import("./sceneryBudget.js").Budget} budget */
 export async function loadCity(url, compact, budget, gpu = false) {
-    async function image(size = 2048) {
+    /** @param {number} size */
+    async function image(size) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.src = url + size + '.webp';
         await img.decode();
         return img;
     }
-    // Keep one canvas for terrain uploads, including after device recovery.
-    // A long-lived decoded <img> also retains full-size CPU copies in Chromium.
-    async function ground() {
-        const size = compact ? 3072 : 4096;
+    // Keep one decoded overview. Scaling an <img> past half resolution
+    // can trigger another synchronous WebP decode on the first zoom.
+    /** @param {number} size */
+    async function decoded(size) {
         if (typeof createImageBitmap !== 'function') return image(size);
         const response = await fetch(url + size + '.webp');
         if (!response.ok) throw Error('Unable to load ground surface');
-        const bitmap = await createImageBitmap(await response.blob());
+        return createImageBitmap(await response.blob());
+    }
+    // Keep one canvas for terrain uploads, including after device recovery.
+    async function ground() {
+        const size = compact ? 3072 : 4096;
+        const bitmap = await decoded(size);
+        if (!('close' in bitmap)) return bitmap;
         try {
             const canvas = document.createElement('canvas');
             canvas.width = bitmap.width;
@@ -159,7 +166,7 @@ export async function loadCity(url, compact, budget, gpu = false) {
             return { safety: undefined, collision: cityCollision(raw) };
         }),
         gpu ? loadGroundPages(url, budget) : ground(),
-        image()
+        decoded(2048)
     ]);
     let tint;
     if (land) {
@@ -198,7 +205,7 @@ export async function loadCity(url, compact, budget, gpu = false) {
 
 /** @param {string} url @param {Set<string>} available
  * @param {(x:number,z:number,y:number)=>boolean|undefined} collision
- * @param {HTMLImageElement | HTMLCanvasElement} surface @param {HTMLImageElement} overview
+ * @param {HTMLImageElement | HTMLCanvasElement} surface @param {HTMLImageElement | ImageBitmap} overview
  * @param {{trees:number,buildings:number}} counts
  * @param {HTMLImageElement} [tint] @param {import('./sceneryBudget.js').Budget} [budget] @param {Record<string,number>} [packBytes] @param {Awaited<ReturnType<typeof openCollisionPages>>} [safety] @param {ReturnType<typeof openDirectory>} [index]
  * @param {number} [radarColumns] */
@@ -506,6 +513,7 @@ export function createCityStream(
         dispose() {
             closed = true;
             minimap?.dispose();
+            if (overview && 'close' in overview) overview.close();
             safety?.dispose();
             index?.dispose();
             for (const [name, task] of tasks) remove(name, task);
