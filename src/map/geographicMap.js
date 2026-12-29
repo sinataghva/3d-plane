@@ -127,7 +127,7 @@ function circuitEnabled(state) {
     return mode instanceof HTMLSelectElement && mode.value === 'circuit';
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] @param {boolean} [touch] */
+/** @param {CanvasRenderingContext2D} ctx @param {number} width @param {number} height @param {import('../flight/physics.js').PlaneState} state @param {import('../scenery/geography.js').Geography} world @param {import('./mapViewport.js').MapView} [view] @param {ReturnType<typeof import('./detailMap.js').createDetailMap>} [detail] @param {AirContact[]} [contacts] @param {boolean} [touch] @param {import("./chartLabels.js").LabelMotion} [motion] */
 export function drawOverview(
     ctx,
     width,
@@ -137,7 +137,8 @@ export function drawOverview(
     view,
     detail,
     contacts = [],
-    touch = false
+    touch = false,
+    motion
 ) {
     const { scale, w, h, left, top } = destinationProjection(
         width,
@@ -270,6 +271,7 @@ export function drawOverview(
     }
     const overlay = layer?.layout(ctx, project, scale, width, height, boxes, p);
     drawChartLabels(ctx, labels, boxes, project, {
+        motion,
         width,
         height,
         zoom,

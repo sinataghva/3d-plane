@@ -176,6 +176,8 @@ export function createChart(picture, refresh) {
     let groups = [];
     let coverage = false;
     const finger = matchMedia('(pointer:coarse)');
+    /** @type {Map<string,number>} */
+    let sides = new Map();
     return {
         /** @param {string} name @param {string} kind @param {number} zoom */
         showPlace(name, kind, zoom) {
@@ -246,16 +248,25 @@ export function createChart(picture, refresh) {
             }
             /** @type {Array<[number,number,string,string]>} */
             const labels = [];
+            // Hold the side of each live symbol during a pinch, but never
+            // fade or retain an old report once its sensor data changes.
+            const previous = sides;
+            sides = new Map();
             /** @param {number} x @param {number} y @param {string} text @param {string} color */
-            function reserve(x, y, text, color, gap = 12) {
+            function reserve(x, y, text, color, gap = 12, id = text) {
                 if (x < 0 || x > width || y < 0 || y > height) return;
                 const w = text.length * 7 + 6;
-                for (const [tx, ty] of [
+                const options = [
                     [x + gap, y],
                     [x - gap - w, y],
                     [x - w / 2, y - gap - 8],
                     [x - w / 2, y + gap + 8]
-                ]) {
+                ];
+                const order = [0, 1, 2, 3];
+                const first = previous.get(id);
+                if (first) order.unshift(...order.splice(first, 1));
+                for (const side of order) {
+                    const [tx, ty] = options[side];
                     if (tx < 1 || tx + w >= width || ty < 9 || ty > height - 9)
                         continue;
                     if (
@@ -267,6 +278,7 @@ export function createChart(picture, refresh) {
                         continue;
                     boxes.push([tx, ty - 8, tx + w, ty + 8]);
                     labels.push([tx + 3, ty, text, color]);
+                    if (finger.matches) sides.set(id, side);
                     return;
                 }
                 if (text === 'P6') {
@@ -283,7 +295,14 @@ export function createChart(picture, refresh) {
                 reserve(chosen.x, chosen.y, trackName(chosen.report.id), own);
             for (const g of groups)
                 if (g !== chosen && g.ids.length > 1)
-                    reserve(g.x, g.y, '×' + g.ids.length, '#fff');
+                    reserve(
+                        g.x,
+                        g.y,
+                        '×' + g.ids.length,
+                        '#fff',
+                        12,
+                        'group-' + g.report.id
+                    );
             for (const { sensor, x, y } of sensors)
                 if (sensor.id !== 'P6')
                     reserve(

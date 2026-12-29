@@ -1,4 +1,5 @@
 import { createMapViewport } from './mapViewport.js';
+import { createLabelMotion } from './chartLabels.js';
 import {
     getDestination,
     setDestination,
@@ -76,6 +77,7 @@ export function createWorldMap(planeState) {
         .querySelector('header')
         ?.insertBefore(clear, document.getElementById('close-world-map'));
     const touch = matchMedia('(pointer: coarse)');
+    let motion = createLabelMotion();
     const help = dialog.querySelector('footer span:last-child');
     const desktopHelp = help?.textContent ?? '';
     const hint = document.createElement('span');
@@ -290,6 +292,7 @@ export function createWorldMap(planeState) {
     /** @type {HTMLElement | null} */
     let previousFocus = null;
     function close() {
+        motion = createLabelMotion();
         keyOpened = false;
         pointers.clear();
         moved = true;
@@ -449,7 +452,8 @@ export function createWorldMap(planeState) {
                 viewport.view,
                 detailed ? detail : undefined,
                 contacts,
-                touch.matches
+                touch.matches,
+                touch.matches ? motion : undefined
             );
             canvas.dataset.detailLevel = String(level);
             canvas.dataset.detailMetrics = JSON.stringify(
@@ -457,7 +461,11 @@ export function createWorldMap(planeState) {
             );
             if (detailed && detail?.metrics.pending)
                 hint.textContent += ' · Preparing local detail…';
-            if (detailed && detail?.metrics.pending && !detailFrame)
+            if (
+                ((detailed && detail?.metrics.pending) ||
+                    (touch.matches && motion.animating)) &&
+                !detailFrame
+            )
                 detailFrame = requestAnimationFrame(() => {
                     detailFrame = 0;
                     draw();

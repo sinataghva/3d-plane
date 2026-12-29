@@ -1,8 +1,65 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { expect, it, vi } from 'vitest';
-import { drawChartLabels, labelBudget } from './chartLabels.js';
+import {
+    createLabelMotion,
+    drawChartLabels,
+    labelBudget
+} from './chartLabels.js';
 import { mapPlaces } from './mapPlaces.js';
 import { referenceFrame } from '../scenery/referenceFrame.js';
+
+it('keeps names anchored through subpixel motion and holds the side that still fits', () => {
+    const ctx = createCanvas(726, 247).getContext('2d');
+    const text = vi.spyOn(ctx, 'fillText');
+    const motion = createLabelMotion();
+    const labels = [{ name: 'Argenteuil', point: [290, 40], priority: 2 }];
+    function move(dx, boxes = []) {
+        drawChartLabels(ctx, labels, boxes, ([x, y]) => [x + dx, y], {
+            width: 726,
+            height: 247,
+            zoom: 1.86,
+            gulf: false,
+            rich: false,
+            motion
+        });
+        return text.mock.calls.at(-1)[1] - dx;
+    }
+    const first = move(0);
+    for (const dx of [0.2, 0.6, 1.3, 1.8, 0.1, -0.5])
+        expect(move(dx)).toBeCloseTo(first);
+    const otherSide = move(0, [[297, 18, 409, 63]]);
+    expect(otherSide).toBeLessThan(290);
+    expect(move(0.6)).toBeCloseTo(otherSide);
+});
+
+it('eases place names in and out, yielding immediately to reserved symbols and rotation', () => {
+    const ctx = createCanvas(726, 247).getContext('2d');
+    const motion = createLabelMotion();
+    const label = { name: 'Versailles', point: [180, 100], priority: 2 };
+    function paint(now, visible, boxes = [], width = 726) {
+        drawChartLabels(ctx, visible ? [label] : [], boxes, (p) => p, {
+            width,
+            height: 247,
+            zoom: 1.86,
+            gulf: false,
+            rich: false,
+            motion,
+            now
+        });
+        return motion.visible.get(label.name)?.alpha;
+    }
+    expect(paint(0, false)).toBeUndefined();
+    expect(paint(20, true)).toBe(0);
+    expect(paint(100, true)).toBeCloseTo(0.5);
+    expect(paint(180, true)).toBe(1);
+    expect(motion.animating).toBe(false);
+    expect(paint(220, false)).toBeCloseTo(0.75);
+    expect(paint(240, false, [[160, 80, 200, 120]])).toBeUndefined();
+    expect(paint(260, true, [], 390)).toBe(1);
+    expect(paint(300, false, [], 390)).toBeCloseTo(0.75);
+    expect(paint(440, false, [], 390)).toBeUndefined();
+    expect(motion.animating).toBe(false);
+});
 
 it('budgets by actual drawable size after the mobile header and footer', () => {
     expect(labelBudget(726, 263, 1.86, false)).toBe(16);

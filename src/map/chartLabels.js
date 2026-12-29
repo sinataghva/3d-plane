@@ -1,4 +1,18 @@
 /** @typedef {{name:string,point:number[],kind?:string,priority:number,icon?:string,color?:string}} ChartLabel */
+/** @typedef {{label:ChartLabel,anchor:number[],alpha:number}} Placement */
+
+// Each touch chart owns just the captions still being painted. Keep the
+// anchor relative to the place so it follows the map throughout a pinch.
+export function createLabelMotion() {
+    return {
+        visible: /** @type {Map<string, Placement>} */ (new Map()),
+        width: 0,
+        height: 0,
+        time: 0,
+        animating: false
+    };
+}
+/** @typedef {ReturnType<typeof createLabelMotion>} LabelMotion */
 
 // Limit geographic detail even when many short names would technically fit.
 // At fit, compact screens carry 12 regional names or 18 on the wider Gulf chart.
@@ -53,14 +67,27 @@ function drawAnchor(ctx, x, y) {
  * @param {ChartLabel[]} labels
  * @param {number[][]} boxes
  * @param {(p:number[])=>number[]} project
- * @param {{width:number,height:number,zoom:number,gulf:boolean,rich:boolean}} options */
+ * @param {{width:number,height:number,zoom:number,gulf:boolean,rich:boolean,motion?:LabelMotion,now?:number}} options */
 export function drawChartLabels(
     ctx,
     labels,
     boxes,
     project,
-    { width, height, zoom, gulf, rich }
+    { width, height, zoom, gulf, rich, motion, now = performance.now() }
 ) {
+    const previous =
+        motion?.width === width && motion.height === height
+            ? motion.visible
+            : undefined;
+    const step =
+        motion && previous ? Math.min(1, (now - motion.time) / 160) : 1;
+    if (motion) {
+        motion.width = width;
+        motion.height = height;
+        motion.time = now;
+        motion.visible = new Map();
+        motion.animating = false;
+    }
     const compact = width < 560 || height <= 410;
     const limit = labelBudget(width, height, zoom, gulf);
     const streetLimit = Math.max(
@@ -85,44 +112,99 @@ export function drawChartLabels(
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    labels.sort((a, b) => a.priority - b.priority);
-    for (const label of labels) {
+    labels.sort((a, b) => {
+        const rank = a.priority - b.priority;
+        if (rank || !previous) return rank;
+        return Number(previous.has(b.name)) - Number(previous.has(a.name));
+    });
+    for (const label of labels) place(label);
+    // Let outgoing captions fade only in free space. Live contacts and
+    // newly occupied space always take precedence.
+    if (motion && previous) {
+        for (const old of previous.values()) {
+            if (
+                old.label.priority >= 0 &&
+                !used.has(old.label.name) &&
+                old.alpha > step
+            )
+                place(old.label, true);
+        }
+    }
+    ctx.restore();
+
+    /** @param {ChartLabel} label @param {boolean} [leaving] */
+    function place(label, leaving = false) {
         const { name, kind, color, icon, priority } = label;
         const flight = priority < 0;
         const street = !kind && priority >= 6;
-        if (!flight && (used.has(name) || placeCount >= limit)) continue;
-        if (street && streetCount >= streetLimit) continue;
+        if (!leaving && !flight && (used.has(name) || placeCount >= limit))
+            return;
+        if (!leaving && street && streetCount >= streetLimit) return;
         const [x, y] = project(label.point);
-        if (x < 0 || x > width || y < 0 || y > height) continue;
+        if (x < 0 || x > width || y < 0 || y > height) return;
         const port = kind === 'port';
         const gold = kind === 'airport' || kind === 'landmark' || flight;
         const r = port ? 5 : 3;
         const point = [x - r, y - r, x + r, y + r];
-        if ((priority > 1 || port) && overlaps(point, 1)) continue;
+        const prior = previous?.get(name);
+        const old =
+            prior &&
+            (flight ||
+                (prior.label.point[0] === label.point[0] &&
+                    prior.label.point[1] === label.point[1]))
+                ? prior
+                : undefined;
+        if ((priority > 1 || port) && overlaps(point, old ? 0 : 1)) return;
         const size = color ? 11 : (compact ? 11 : 13) - (street ? 1 : 0);
         const boxHeight = size + 6;
         ctx.font = (street ? '' : '600 ') + size + 'px system-ui';
         ctx.direction = /[\u0600-\u06ff]/.test(name) ? 'rtl' : 'ltr';
         const length = Math.ceil(ctx.measureText(name).width) + (icon ? 16 : 0);
-        if (length + 8 > width) continue;
-        for (const [dx, dy] of color ? callsigns : names) {
+        if (length + 8 > width) return;
+        const offsets = color ? callsigns : names;
+        const choices =
+            old && old.anchor !== offsets[0]
+                ? [old.anchor, ...offsets.filter((a) => a !== old.anchor)]
+                : offsets;
+        for (const anchor of choices) {
+            const retained = old?.anchor === anchor;
+            if (leaving && !retained) return;
+            const [side, dy] = anchor;
+            const dx = motion && !color ? Math.sign(side) * (r + 5) : side;
             const left = x + dx - (dx < 0 ? length : dx === 0 ? length / 2 : 0);
-            const tx = Math.round(
-                Math.max(4, Math.min(width - length - 4, left))
-            );
-            const ty = Math.round(y + dy);
+            // Rounding just the caption makes its edge alternate between
+            // touching and covering its own fractional anchor each pixel.
+            const clamped = Math.max(4, Math.min(width - length - 4, left));
+            const tx = motion ? clamped : Math.round(clamped);
+            const ty = motion
+                ? Math.max(boxHeight - 4, Math.min(height - 6, y + dy))
+                : Math.round(y + dy);
             const box = [tx - 4, ty + 5 - boxHeight, tx + length + 4, ty + 5];
-            const gap = flight ? 0 : compact ? 3 : 6;
+            // Require more clearance to enter than to stay. A tiny reversal
+            // of a pinch should not swap two competing names back and forth.
+            const gap =
+                (flight ? 0 : compact ? 3 : 6) - (retained && !flight ? 2 : 0);
             if (box[1] < 1 || box[3] > height - 1 || overlaps(box, gap))
                 continue;
             if (
                 !color &&
-                box[0] < x + r &&
-                box[2] > x - r &&
-                box[1] < y + r &&
-                box[3] > y - r
+                box[0] < point[2] &&
+                box[2] > point[0] &&
+                box[1] < point[3] &&
+                box[3] > point[1]
             )
                 continue;
+            if (motion) {
+                let alpha = 1;
+                if (!flight && previous) {
+                    alpha = retained
+                        ? Math.min(1, old.alpha + (leaving ? -step : step))
+                        : 0;
+                }
+                motion.visible.set(name, { label, anchor, alpha });
+                if (alpha < 1) motion.animating = true;
+                ctx.globalAlpha = alpha * alpha * (3 - 2 * alpha);
+            }
             ctx.fillStyle = street
                 ? '#eee8dbeb'
                 : port
@@ -172,5 +254,4 @@ export function drawChartLabels(
             break;
         }
     }
-    ctx.restore();
 }

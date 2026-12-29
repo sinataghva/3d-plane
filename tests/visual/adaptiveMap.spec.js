@@ -58,6 +58,65 @@ test('Paris at 1.86× leaves room between names on a short phone map', async ({
     await page.screenshot({ path: info.outputPath('paris-186.png') });
 });
 
+for (const mission of ['paris', 'al-dhafra']) {
+    test(`${mission} keeps place names on the same side during a small pinch reversal`, async ({
+        page
+    }) => {
+        await page.goto(`/3d-plane/?mission=${mission}&automation=1&seed=2`);
+        await page.waitForFunction(
+            () =>
+                window.planeAutomation &&
+                !document.querySelector('#scenery-loading')
+        );
+        await page.locator('#mini-map').tap();
+        const result = await page
+            .locator('#world-map-canvas')
+            .evaluate(async (canvas) => {
+                const ctx = canvas.getContext('2d');
+                const draw = ctx.fillText.bind(ctx);
+                let frame = new Map();
+                ctx.fillText = (name, x, y, ...args) => {
+                    if (ctx.globalAlpha > 0.5 && name.length >= 4)
+                        frame.set(name, [x, y]);
+                    draw(name, x, y, ...args);
+                };
+                const rect = canvas.getBoundingClientRect();
+                canvas.dispatchEvent(
+                    new Event('gesturestart', { cancelable: true })
+                );
+                let previous = new Map(),
+                    compared = 0,
+                    jumps = 0;
+                for (let i = 0; i < 36; i++) {
+                    await new Promise(requestAnimationFrame);
+                    frame = new Map();
+                    canvas.dispatchEvent(
+                        Object.assign(
+                            new Event('gesturechange', { cancelable: true }),
+                            {
+                                clientX: rect.x + rect.width / 2,
+                                clientY: rect.y + rect.height / 2,
+                                scale:
+                                    1.86 + 0.012 * Math.sin((i * Math.PI) / 6)
+                            }
+                        )
+                    );
+                    for (const [name, [x, y]] of frame) {
+                        if (!previous.has(name)) continue;
+                        const [px, py] = previous.get(name);
+                        compared++;
+                        if (Math.hypot(x - px, y - py) > 12) jumps++;
+                    }
+                    previous = frame;
+                }
+                canvas.dispatchEvent(new Event('gestureend'));
+                return { compared, jumps };
+            });
+        expect(result.compared).toBeGreaterThan(150);
+        expect(result.jumps).toBe(0);
+    });
+}
+
 test('a grouped report on the Rafale minimap cycles without opening the full map', async ({
     page
 }, info) => {
