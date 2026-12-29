@@ -56,11 +56,7 @@ function rigRafale(root, model) {
             const fin = o.name.startsWith('Fin'),
                 h = fin ? parts.rudder : parts.elevons[side];
             // splitSurface consumes its input. Keep the library source intact.
-            const [fixed, flap] = splitSurface(
-                o.geometry.clone(),
-                h,
-                fin ? -0.54 : 0
-            );
+            const [fixed, flap] = splitSurface(o.geometry.clone(), h);
             cuts.push(fixed, flap);
             o.geometry = fixed;
             const panel = new T.Mesh(flap, o.material);

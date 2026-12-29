@@ -119,6 +119,36 @@ it('avoids faint reflections and waits for a complete first mirror frame', () =>
     effect.dispose();
 });
 
+it('drops the old shoreline across camera cuts without extra mirror renders', () => {
+    let time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const camera = view();
+    const renderer = {
+        domElement: { width: 1440 },
+        getRenderTarget: () => null,
+        setRenderTarget: vi.fn(),
+        render: vi.fn()
+    };
+    const effect = shoreReflection(
+        new T.Scene(),
+        /** @type {any} */ (renderer),
+        camera,
+        new T.Group(),
+        /** @type {any} */ (surface())
+    );
+    for (const x of [8000, 0]) {
+        effect.update();
+        expect(effect.uniforms.gain.value).toBeGreaterThan(0);
+        time += 12;
+        camera.position.x = x;
+        effect.update();
+        expect(effect.uniforms.gain.value).toBe(0);
+        time += 150;
+    }
+    expect(renderer.render).toHaveBeenCalledTimes(2);
+    effect.dispose();
+});
+
 it('spreads even small first draws across frames and finishes after a brief glimpse', () => {
     let time = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => time);

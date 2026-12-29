@@ -29,6 +29,37 @@ for (const [type, span, length] of /** @type {const} */ ([
     });
 }
 
+it('tapers the Rafale rudder from the tail fairing to just below the pod', () => {
+    const { airplane } = createParisJet('rafale');
+    const { rudder } = airplane.userData.jetParts;
+    airplane.updateMatrixWorld(true);
+    // Inspect the painted side in local coordinates relative to the pivot.
+    const { position, normal } = rudder.children[1].geometry.attributes;
+    const root = [],
+        tip = [];
+    let sealed = 0;
+    for (let i = 0; i < position.count; i++) {
+        const height = position.getY(i);
+        if (height < 1e-5) root.push(position.getX(i));
+        if (height > 1.859) tip.push(position.getX(i));
+        if (normal.getX(i) > 0.8 && Math.abs(position.getZ(i)) < 1e-5) sealed++;
+    }
+    expect(sealed).toBeGreaterThan(0);
+    expect(Math.max(...root)).toBeCloseTo(0, 3);
+    expect(Math.max(...tip)).toBeCloseTo(-1.302, 3);
+    expect(Math.max(...root) - Math.min(...root)).toBeCloseTo(1, 1);
+    expect(Math.max(...tip) - Math.min(...tip)).toBeCloseTo(0.66, 1);
+    const box = new THREE.Box3().setFromObject(rudder, true);
+    expect(box.min.y).toBeCloseTo(2.27, 3);
+    expect(box.max.y).toBeCloseTo(4.13, 3);
+    for (const angle of [-0.46, 0.46]) {
+        rudder.setRotationFromAxisAngle(rudder.userData.axis, angle);
+        box.setFromObject(rudder, true);
+        expect(box.min.y).toBeGreaterThan(2.233);
+        expect(box.max.y).toBeLessThan(4.18);
+    }
+});
+
 it('fits the single-seat Rafale canopy and sets both exhausts forward of the swept fin tip', () => {
     const { airplane } = createParisJet('rafale');
     const { flame } = airplane.userData.jetParts;

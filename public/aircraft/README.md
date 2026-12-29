@@ -68,10 +68,15 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/aircraft/rafalePilo
 for model in "$work"/baseline/{rafale,b-full,b-compact}.glb; do
     node scripts/aircraft/rafalePaint.mjs "$model" "$work/paint"
 done
-node scripts/aircraft/rafaleRefresh.mjs "$work" public/aircraft
+node scripts/aircraft/rafaleRefresh.mjs "$work" public/aircraft public/aircraft/provence/rafale
 ```
 
-This last step replaces the three player exports. It keeps the original
-hinges and normal maps, combines the nozzle parts and fits the glazing seal.
+This last step replaces the three player exports. The final argument preserves
+the finished Provence fin and fuselage textures from each current model,
+including the swept rudder seam and roundels on the curved intake shoulders.
+Omit it only to regenerate the original paint. The script combines the nozzle
+parts and fits the glazing seal. The shared flight rig animates the rudder
+between the fixed root and the antenna housing. Teammates use static meshes
+with the markings baked into both distance tiers.
 The build derives the compact Solo Display textures from the full model.
 The [cockpit](../cockpits/README.md) is a separate load.

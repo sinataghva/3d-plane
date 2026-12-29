@@ -49,11 +49,17 @@ export function oceanSurface(mat, sea, mirrors) {
         background = mat.emissiveNode;
     const bank = inverse(texture(sea.mask, st).level(4).r).mul(valid);
     const shallows = smoothstep(0.01, 0.48, bank);
+    // Bend successive copies of the large swell in two directions. Anchor
+    // the bends to the chart so the pattern stays put while climbing.
+    const bend = texturePhase(1 / 690, 0.71, 0.82, -0.83, 0.33)
+        .mul(2 * Math.PI)
+        .sin()
+        .mul(0.16);
     const swell = texture(
         sea.swell,
-        texturePhase(1 / 264, 0.91, 0.41, -0.41, 0.91).add(
-            time.mul(vec2(0.012, 0.002))
-        )
+        texturePhase(1 / 264, 0.91, 0.41, -0.41, 0.91)
+            .add(bend)
+            .add(time.mul(vec2(0.012, 0.002)))
     );
     const waves = texture(
         sea.swell,
@@ -77,7 +83,7 @@ export function oceanSurface(mat, sea, mirrors) {
     // gradient and let the repeating crest pattern disappear.
     const detail = inverse(
         smoothstep(350, 1650, N.cameraPosition.y.sub(sea.level))
-    );
+    ).mul(inverse(smoothstep(650, 5400, range)));
     const slope = wave.mul(chop.mul(0.25).add(0.265)).mul(detail);
     const normal = vec3(slope.x, 1, slope.y).normalize();
     const eye = fromEye.normalize();

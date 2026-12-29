@@ -53,14 +53,46 @@ test('local detail is independent of bounds and responds to height, camera and a
     const small = targets(32768),
         large = targets(1048576);
     expect(large).toEqual(small);
-    expect(large.some((t) => t.level === 2 && t.x === -1 && t.z === -2)).toBe(
+    expect(small.some((t) => t.level === 1)).toBe(false);
+    expect(large.some((t) => t.level === 3 && t.x === -1 && t.z === -2)).toBe(
         true
     );
-    expect(targets(32768, 1200).every((t) => t.level !== 2)).toBe(true);
+    expect(targets(32768, 1200).every((t) => t.level !== 3)).toBe(true);
     expect(targets(32768, 12000)).toHaveLength(0);
     expect(targets(32768, 200, 30).length).toBeLessThan(small.length);
     expect(targets(32768, 200, 600, 0.008).length).toBeLessThan(small.length);
     expect(targets(32768, 20, 600, 0.00015, -1)[0].x).toBeLessThan(small[0].x);
+});
+
+test('high passes retain local 9 m and 5 m detail without extending fog or fine layers', () => {
+    const below = (altitude, focal, density = 0.00015) =>
+        groundTargets(
+            centered(1048576),
+            { x: 100, y: altitude, z: 100 },
+            { x: 0, y: -1, z: 0 },
+            altitude,
+            focal,
+            density,
+            new Map()
+        );
+    for (const focal of [256, 600]) {
+        const tiles = below(4758, focal);
+        expect(tiles.some((t) => t.x === 1 && t.z === 0)).toBe(true);
+        expect(new Set(tiles.map((t) => t.level))).toEqual(new Set([0, 1]));
+        // A 64-slot touch atlas keeps four spares. Both resolutions directly
+        // below the pilot must survive even when the horizon fills the rest.
+        for (const level of [0, 1]) {
+            const local = tiles.filter((t) => t.level === level);
+            expect(local.length).toBeLessThanOrEqual(49);
+            expect(
+                tiles
+                    .slice(0, 60)
+                    .some((t) => t.level === level && t.x === 0 && t.z === 0)
+            ).toBe(true);
+        }
+        expect(below(4758, focal, 0.00045)).toHaveLength(0);
+        expect(below(12000, focal)).toHaveLength(0);
+    }
 });
 
 test('mobile graphics tiers trim distant terrain while keeping the near 1 m page', () => {
@@ -77,7 +109,7 @@ test('mobile graphics tiers trim distant terrain while keeping the near 1 m page
             new Map()
         );
         expect(
-            tiles.some((t) => t.level === 2 && t.x === -1 && t.z === -2)
+            tiles.some((t) => t.level === 3 && t.x === -1 && t.z === -2)
         ).toBe(true);
         return tiles.length;
     });

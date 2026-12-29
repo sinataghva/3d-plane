@@ -24,7 +24,12 @@ export async function createProvence(
 ) {
     state.taxiSteering = true;
     const review = import.meta.env.DEV && state.mission === 'gulf';
-    const requested = review ? (options.get('intercept') ?? '') : 'endless';
+    const study = options.get('intercept') ?? '';
+    const rehearsal =
+        import.meta.env.DEV &&
+        options.get('automation') === '1' &&
+        ['homing', 'rack'].includes(study);
+    const requested = review || rehearsal ? study : 'endless';
     const mode = [
         'radar',
         'visual',

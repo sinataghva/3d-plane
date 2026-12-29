@@ -4,6 +4,7 @@ import { createLinkMap } from './linkMap.js';
 import { createLinkCockpit } from './linkCockpit.js';
 import { createGame } from './game.js';
 import { createActors } from './actors.js';
+import { bindMicaFollow } from './micaFollow.js';
 import { createHud } from './hud.js';
 import { createContacts } from './contacts.js';
 import { markers } from './markers.js';
@@ -77,6 +78,7 @@ export async function createMission(
     function action() {
         if (
             !blocked &&
+            !follow.active() &&
             !plane.isCrashed &&
             !held &&
             !mustRelease &&
@@ -105,12 +107,23 @@ export async function createMission(
             blocked
         )
             return;
+        if (
+            event.code === 'KeyU' &&
+            !document.querySelector('dialog[open], #scenery-loading')
+        ) {
+            event.preventDefault();
+            follow.hold();
+        }
         if (event.code === 'Space' && !held) action();
         if (event.key === 'Escape') cancel();
     }
     window.addEventListener('keydown', key, true);
-    window.addEventListener('blur', cancel);
-    window.addEventListener('flight-input-clear', cancel);
+    function clear() {
+        follow.release();
+        cancel();
+    }
+    window.addEventListener('blur', clear);
+    window.addEventListener('flight-input-clear', clear);
     const hud = createHud(
         canvas,
         mode,
@@ -121,10 +134,17 @@ export async function createMission(
         picture,
         plane
     );
+    const follow = bindMicaFollow(canvas, hud.follow);
     const releaseCockpit = createLinkCockpit(plane, picture, camera, hud.cycle);
     /** @param {number} dt @param {boolean} trigger */
     function advance(dt, trigger) {
-        game.step(dt, aims, trigger);
+        game.step(
+            dt,
+            aims,
+            trigger,
+            follow.active() ? follow.track.position : null
+        );
+        follow.step(state.shots, dt, state.wrecks);
         link.move();
     }
     const map = document.getElementById('world-map');
@@ -138,6 +158,7 @@ export async function createMission(
             picture,
             support: link.status(),
             actors: actors.stats(),
+            following: follow.active(),
             caption: radio.caption,
             elapsed
         }),
@@ -148,6 +169,22 @@ export async function createMission(
         Object.assign(window, { gulfGame: api });
     return {
         friends: link.friends,
+        /** @param {boolean} hidden */
+        prepareView(hidden) {
+            follow.restore(camera);
+            if (hidden || plane.isCrashed || map?.hasAttribute('open'))
+                follow.release();
+            return follow.active();
+        },
+        get followPosition() {
+            return follow.active() ? follow.track.position : null;
+        },
+        get followVelocity() {
+            return follow.active() ? follow.track.velocity : null;
+        },
+        get followPreview() {
+            return follow.active() ? null : follow.track.preview;
+        },
         get finished() {
             return state.status !== 'running';
         },
@@ -158,7 +195,8 @@ export async function createMission(
             return state.lock !== 'idle';
         },
         reset() {
-            cancel();
+            clear();
+            follow.track.reset();
             game.reset();
             actors.reset();
             contacts.reset();
@@ -172,6 +210,13 @@ export async function createMission(
         step(dt, pressed) {
             if (state.status !== 'running') {
                 elapsed = Math.min(18, elapsed + dt);
+                game.step(
+                    dt,
+                    aims,
+                    false,
+                    follow.active() ? follow.track.position : null
+                );
+                follow.step(state.shots, dt, state.wrecks);
                 return;
             }
             if (!pressed) mustRelease = false;
@@ -186,7 +231,7 @@ export async function createMission(
             }
             // Opening the live map hides the seeker. Keep the clock and
             // in-flight shots advancing without allowing a hidden launch.
-            if (map?.hasAttribute('open')) {
+            if (map?.hasAttribute('open') || follow.active()) {
                 cancel();
                 mustRelease = pressed;
                 advance(dt, false);
@@ -207,6 +252,9 @@ export async function createMission(
             tones.update(state.lock, silent);
             contacts.sample(state, picture.sensors);
             link.sample();
+            // Radar, visual spotting and acquisition belong to the pilot.
+            // Cull and draw missiles and burst effects from the actual eye.
+            follow.render(camera);
             actors.update(elapsed ? { ...state, time } : state);
             if (cold) {
                 cold = false;
@@ -222,7 +270,9 @@ export async function createMission(
                 )
                     audio.maverickLaunch(state.ammo % 2 ? -1 : 1);
                 if (cue.kind === 'kill' || cue.kind === 'impact') {
-                    const p = plane.position;
+                    const p = follow.active()
+                        ? camera.position
+                        : plane.position;
                     audio.bombImpact(
                         'ground',
                         Math.hypot(p.x - cue.x, p.y - cue.y, p.z - cue.z)
@@ -231,13 +281,22 @@ export async function createMission(
                 radio.cue(cue, state.score);
             }
             if (squad && !blocked) radio.patrol(picture);
-            hud.update(state, aims, cockpit, radio.caption, blocked, elapsed);
+            hud.update(
+                state,
+                aims,
+                cockpit,
+                radio.caption,
+                blocked,
+                elapsed,
+                follow.active()
+            );
             picture.range = hud.range;
         },
         dispose() {
             window.removeEventListener('keydown', key, true);
-            window.removeEventListener('blur', cancel);
-            window.removeEventListener('flight-input-clear', cancel);
+            window.removeEventListener('blur', clear);
+            window.removeEventListener('flight-input-clear', clear);
+            follow.dispose();
             tacticalMap.dispose();
             releaseCockpit();
             flightMarkers.delete(plane);

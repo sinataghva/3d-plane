@@ -57,6 +57,24 @@ def blend(values, u, v):
         (1-a)*values[j+1, i] + a*values[j+1, i+1])*b
 
 
+def repair_qeshm(tile, checksum):
+    """Interpolate two corrupt coastal patches in this specific source snapshot."""
+    if checksum != '6a3377d721356244d89af091bafb55c18f7b699a10ff90d195d8818ad57031ff':
+        return
+    # Alternating depths and spires (-1745 to +1543 m) also contaminate
+    # neighbouring land during resampling. Fill from the intact perimeter
+    # before resampling, then let the usual coastline pass set sea level.
+    for left, top, right, bottom in [(152, 45, 160, 53), (186, 25, 194, 36)]:
+        patch = tile[top-1:bottom+1, left-1:right+1]
+        middle = patch[1:-1, 1:-1]
+        middle[:] = 0
+        # Jacobi relaxation with a fixed one-pixel border. The largest
+        # window is 8 by 11 pixels, so 256 iterations suffice at float32.
+        for _ in range(256):
+            middle[:] = (patch[:-2, 1:-1] + patch[2:, 1:-1] +
+                         patch[1:-1, :-2] + patch[1:-1, 2:]) * 0.25
+
+
 def mosaic(lon, lat, zoom, args, records):
     """Include bilinear neighbours across any source tile edge."""
     u, v = pixel_axes(lon, lat, zoom)
@@ -82,6 +100,8 @@ def mosaic(lon, lat, zoom, args, records):
         h = (rgb[:, :, 0]-128)*256 + rgb[:, :, 1] + rgb[:, :, 2]/256
         if h.min() < -11000 or h.max() > 9000:
             raise ValueError(f'Invalid height in {release}')
+        if release == 'terrarium/10/670/433':
+            repair_qeshm(h, entry['sha256'])
         i, j = 256*(x-x0), 256*(y-y0)
         data[j:j+256, i:i+256] = h
         return dict(entry, role='terrain', credit=DEM)

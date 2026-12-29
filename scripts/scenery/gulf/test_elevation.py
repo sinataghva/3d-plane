@@ -10,10 +10,22 @@ import shapely as sh
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from elevation import blend, coastal_posts, grade, mosaic, STEP
+from elevation import blend, coastal_posts, grade, mosaic, repair_qeshm, STEP
 
 
 class TerrainTests(unittest.TestCase):
+    def test_qeshm_repair_is_local_and_snapshot_specific(self):
+        slope = np.indices((256, 256), dtype=np.float32).sum(axis=0)
+        slope[44, 99] = 900
+        tile = slope.copy()
+        tile[45:53, 152:160] = 1543
+        tile[25:36, 186:194] = -1745
+        raw = tile.copy()
+        repair_qeshm(tile, 'different source')
+        np.testing.assert_array_equal(tile, raw)
+        repair_qeshm(tile, '6a3377d721356244d89af091bafb55c18f7b699a10ff90d195d8818ad57031ff')
+        np.testing.assert_allclose(tile, slope, atol=0.002)
+
     def test_interpolation_at_edges(self):
         surface = np.array([[1, 3], [5, 7]])
         coords = np.array([0, .5, 1])

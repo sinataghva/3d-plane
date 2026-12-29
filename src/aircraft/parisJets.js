@@ -163,13 +163,12 @@ export function createParisJet(type, number = 1) {
         ? [3.05, 2.21, 0]
         : [3.63, 2.49, 0];
     airplane.add(gear, canopy, propeller);
-    /** @param {THREE.Mesh} mesh @param {THREE.Group} pivot @param {number} [sweep] */
-    function hinge(mesh, pivot, sweep = 0) {
+    /** @param {THREE.Mesh} mesh @param {THREE.Group} pivot */
+    function hinge(mesh, pivot) {
         mesh.updateMatrix();
         const [fixed, moving] = splitSurface(
             mesh.geometry.applyMatrix4(mesh.matrix),
-            pivot,
-            sweep
+            pivot
         );
         mesh.position.set(0, 0, 0);
         mesh.geometry = fixed;
@@ -751,8 +750,11 @@ export function createParisJet(type, number = 1) {
     }
     const rudder = new THREE.Group();
     rudder.name = 'Rudder';
-    rudder.position.set(-5.87, 2.1, 0);
-    rudder.userData.axis = new THREE.Vector3(-0.54, 1, 0).normalize();
+    // The hinge runs aft of the serial, about 35° from vertical. The
+    // trailing corner rises as it swings, so leave room under the pod.
+    rudder.position.set(-5.46, 2.27, 0);
+    rudder.userData.axis = new THREE.Vector3(-0.7, 1, 0).normalize();
+    rudder.userData.hingeTop = 4.13;
     if (!alpha) airplane.add(rudder);
     const finPoints = alpha
         ? [
@@ -787,7 +789,7 @@ export function createParisJet(type, number = 1) {
     airplane.add(tail);
     tail.add(stabilizer);
     if (!alpha) tail.add(rudder);
-    if (!alpha) hinge(stabilizer, rudder, -0.54);
+    if (!alpha) hinge(stabilizer, rudder);
     for (const side of [-1, 1]) {
         const shape = new THREE.Shape(
             finPoints.map(([x, y]) => new THREE.Vector2(x, y))
@@ -805,7 +807,7 @@ export function createParisJet(type, number = 1) {
         g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         const face = piece(g, white, [0, 0, side * 0.061]);
         face.material = parisPaint(alpha, 'fin', alpha ? 1 : side);
-        if (!alpha) hinge(face, rudder, -0.54);
+        if (!alpha) hinge(face, rudder);
     }
     if (alpha) airplane.add(athosNumber(number));
     const seats = alpha

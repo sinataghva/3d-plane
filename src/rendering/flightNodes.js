@@ -376,6 +376,7 @@ function terrain(mat, data) {
             count,
             samples,
             tileSize,
+            aerial,
             meters
         } = data.metric;
         const cameraMetric = uniform(view);
@@ -383,7 +384,16 @@ function terrain(mat, data) {
         const fogStrength = oneMinus(
             smoothstep(0.86, 1.76, dist.mul(cameraMetric.y))
         );
+        // Preserve across-track detail when looking at sloping ground.
+        // Fade both axes together at grazing angles to suppress shimmer.
         const span = N.length(N.fwidth(fromEye.xz));
+        const footprint = N.min(
+            N.length(N.dFdx(fromEye.xz)),
+            N.length(N.dFdy(fromEye.xz))
+        );
+        const aerialRange = N.length(
+            fromEye.mul(vec3(1, aerial.heightScale, 1))
+        );
         for (let l = 0; l < meters.length; l++) {
             const unit = meters[l],
                 s = unit * 256;
@@ -405,9 +415,17 @@ function terrain(mat, data) {
                 .add(2)
                 .div(columns * tileSize);
             const sample = texture(map, coord).level(0).rgb;
-            const limit = N.min(cameraMetric.x.mul(unit * 1.95), s * 2.68);
-            const sizeFade = oneMinus(smoothstep(limit.mul(0.52), limit, dist));
-            const angle = oneMinus(smoothstep(unit * 2.4, unit * 6.8, span));
+            const wide = unit >= aerial.finest;
+            const focal = wide ? cameraMetric.z : cameraMetric.x;
+            const limit = N.min(focal.mul(unit * 1.95), s * 2.68);
+            const sizeFade = oneMinus(
+                smoothstep(limit.mul(0.52), limit, wide ? aerialRange : dist)
+            );
+            const angle = wide
+                ? oneMinus(smoothstep(unit * 1.45, unit * 3.6, footprint)).mul(
+                      oneMinus(smoothstep(unit * 5, unit * 12, span))
+                  )
+                : oneMinus(smoothstep(unit * 2.4, unit * 6.8, span));
             const mixWeight = meta.z
                 .mul(boundary)
                 .mul(angle)

@@ -79,8 +79,7 @@ for (const gpu of [false, true]) {
             const size = 256,
                 target = new T.WebGLRenderTarget(size, size);
             renderer.setRenderTarget(target);
-            async function read(x, z, t, shadow = true) {
-                // Three updates each camera's shadow once per animation frame.
+            async function read(x, z, t, shadow = true, reflect = false) {
                 await new Promise(requestAnimationFrame);
                 root.position.set(x, 0, z);
                 mesh.castShadow = instances.castShadow = shadow;
@@ -88,6 +87,15 @@ for (const gpu of [false, true]) {
                 camera.lookAt(x + t, 0.12, z);
                 light.position.set(x - 1.42, 2.1, z + 0.61);
                 light.target.position.set(x, 0, z);
+                if (reflect) {
+                    // The shoreline mirror runs first with aircraft hidden.
+                    // Its refresh must not erase the main view's shadows.
+                    const mirror = camera.clone();
+                    mirror.userData.shorePass = true;
+                    mesh.visible = instances.visible = false;
+                    renderer.render(scene, mirror);
+                    mesh.visible = instances.visible = true;
+                }
                 renderer.render(scene, camera);
                 if (gpu)
                     return renderer.readRenderTargetPixelsAsync(
@@ -115,7 +123,10 @@ for (const gpu of [false, true]) {
                 return total / (size * size);
             }
             const control = await read(0, 0, 0, false);
-            const shadowStrength = difference(control, await read(0, 0, 0));
+            const shadowStrength = difference(
+                control,
+                await read(0, 0, 0, true, gpu)
+            );
             let max = 0;
             for (const step of [0, 0.0013, 0.0171, 0.0325, 0.0013, 0]) {
                 const near = await read(0, 0, step);

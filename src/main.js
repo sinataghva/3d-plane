@@ -673,6 +673,8 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         () => !!visualScenario || interior.ready(controlledState())
     );
     const cameraShortcut = createCameraShortcut(cameraMode);
+    // Temporary camera label for instruments. Retain the selected flight view.
+    const missileView = { ...cameraMode, getMode: () => 'MICA' };
     const hud = createHud();
     const cockpitOverlay = createCockpitOverlay();
     const destinationBeacon = createDestinationBeacon(scene);
@@ -1989,15 +1991,20 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         syncPlaneMesh({ airplane, propeller, planeState });
         range?.suspend(!!goldenPlayable?.active);
         range?.available();
+        const hidden =
+            experience.paused || photoMode.active || document.hidden || !safe;
+        const followingMica = combat?.prepareView(hidden);
         const mode = photoMode.active ? 'orbit' : cameraMode.getMode();
+        const cockpit = mode === 'cockpit' && !followingMica;
         bombing?.render(
             planeState,
             !goldenPlayable?.active && mode === 'cockpit'
         );
-        machEffect?.render(mode === 'cockpit', planeState.isCrashed);
-        flightClip(mode);
-        const modeChanged = mode !== lastCameraMode;
-        lastCameraMode = mode;
+        machEffect?.render(cockpit, planeState.isCrashed);
+        flightClip(followingMica ? 'follow' : mode);
+        const instruments = followingMica ? missileView : cameraMode;
+        const modeChanged = instruments.getMode() !== lastCameraMode;
+        lastCameraMode = instruments.getMode();
         if (modeChanged && goldenPlayable?.active && !photoMode.active) {
             const feedback = document.getElementById('flight-feedback');
             if (feedback)
@@ -2009,7 +2016,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         updateAirplaneCockpitVisibility({
             airplane,
             propeller,
-            isCockpit: !goldenPlayable?.active && mode === 'cockpit'
+            isCockpit: !goldenPlayable?.active && cockpit
         });
         if (goldenPlayable?.active && !goldenPlayable.flight.isCrashed)
             displayMotion = impactMotion(goldenPlayable.flight);
@@ -2080,7 +2087,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
                 delta: timer.getDelta()
             });
         interior.position(
-            mode === 'cockpit' &&
+            cockpit &&
                 !photoMode.active &&
                 !range?.following &&
                 !crashView.model &&
@@ -2090,17 +2097,16 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
             timer.getDelta()
         );
         if (range) controls.enabled = mode !== 'maverick' && !range.following;
+        if (combat) controls.enabled = !followingMica;
         if (trafficBench) trafficBench.position();
         provence?.update(document.hidden ? 0 : Math.min(timer.getDelta(), 0.1));
-        combat?.render(
-            mode === 'cockpit',
-            experience.paused || photoMode.active || document.hidden || !safe,
-            flightAudio
-        );
-        const specialView = range?.render(
-            experience.paused ? 0 : timer.getDelta(),
-            photoMode.active
-        );
+        combat?.render(cockpit, hidden, flightAudio);
+        const specialView =
+            followingMica ||
+            range?.render(
+                experience.paused ? 0 : timer.getDelta(),
+                photoMode.active
+            );
         bombing?.projectMarker(
             camera,
             planeState,
@@ -2116,7 +2122,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
             viewedState,
             keyboard,
             experience.paused || !!goldenReview?.active || !document.hasFocus(),
-            mode === 'cockpit' && !crashView.model,
+            cockpit && !crashView.model,
             {
                 radio: range?.speaking || combat?.speaking,
                 seeker: combat?.seeker,
@@ -2141,7 +2147,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         if (modeChanged || timestamp - lastHudUpdate >= 100) {
             experience.update(viewedState);
             if (!goldenPlayable?.active) jetControls.update();
-            hud.update({ planeState: viewedState, cameraMode });
+            hud.update({ planeState: viewedState, cameraMode: instruments });
             lastHudUpdate = timestamp;
         }
         if (timestamp - lastRadarUpdate >= 1000 / 15) {
@@ -2185,7 +2191,8 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         // Render at most once per browser frame, including automation substeps.
         // A follow camera can be kilometres from the aircraft. Keep all
         // ground detail and shadows on the bomb or missile through impact.
-        const followPosition = range?.followPosition;
+        const weaponView = combat ?? range;
+        const followPosition = weaponView?.followPosition;
         const sceneryPosition = followPosition ?? camera.position;
         const detailPosition =
             followPosition ??
@@ -2201,7 +2208,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
             experience.paused || document.hidden
                 ? 0
                 : Math.min(timer.getDelta(), 0.1),
-            mode === 'cockpit'
+            cockpit
         );
         const pixels = focalPixels(camera, renderer.domElement);
         const detailFactor = detailScale(pixels);
@@ -2211,7 +2218,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         // the pilot. Use simulation velocity on entry where available.
         if (followPosition) {
             const dt = timer.getDelta();
-            const velocity = range?.followVelocity;
+            const velocity = weaponView?.followVelocity;
             if (velocity) streamVelocity.copy(velocity);
             else if (
                 wasFollowing &&
@@ -2236,7 +2243,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         wasFollowing = !!followPosition;
         airbase.userData.streamVelocity = streamVelocity;
         airbase.userData.pilotPosition = planeState.position;
-        airbase.userData.followPreview = range?.followPreview;
+        airbase.userData.followPreview = weaponView?.followPreview;
         groundDetail.update(
             detailPosition,
             scene.userData.quality,
@@ -2307,7 +2314,11 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
             !specialView
                 ? (range?.cockpitPicture(renderer) ?? null)
                 : null;
-        cockpitOverlay.update({ planeState: viewedState, cameraMode, picture });
+        cockpitOverlay.update({
+            planeState: viewedState,
+            cameraMode: instruments,
+            picture
+        });
         if (range && mode === 'maverick' && !range.following)
             range.tv.render(renderer, scene, camera);
         else interior.render(viewedState, keyboard, picture);

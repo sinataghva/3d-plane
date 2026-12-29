@@ -99,9 +99,11 @@ test('fast low flight and turns keep loading bounded without shader errors', asy
 });
 for (const mobile of [false, true])
     test(`Tehran fine terrain, flight and concurrent map ${mobile ? 'mobile' : 'desktop'}`, async ({
-        browser
+        browser,
+        baseURL
     }, info) => {
         const page = await browser.newPage({
+            baseURL,
             viewport: mobile
                 ? { width: 844, height: 390 }
                 : { width: 1280, height: 720 },
@@ -120,13 +122,11 @@ for (const mobile of [false, true])
             const url = new URL(r.url());
             if (
                 url.protocol !== 'data:' &&
-                url.origin !== 'http://127.0.0.1:5173'
+                url.origin !== new URL(baseURL).origin
             )
                 external.push(r.url());
         });
-        await page.goto(
-            'http://127.0.0.1:5173/3d-plane/?mission=tehran&automation=1'
-        );
+        await page.goto('/3d-plane/?mission=tehran&automation=1');
         await page.waitForFunction(() => window.planeAutomation);
         const start = Date.now();
         await ready(page);
@@ -141,7 +141,7 @@ for (const mobile of [false, true])
         if (gpu) {
             expect(runway.groundMetric).toBe(true);
             expect(runway.groundTextureCapacity).toBe(mobile ? 64 : 100);
-            expect(runway.groundMetersPerPixel).toEqual([9, 3, 1]);
+            expect(runway.groundMetersPerPixel).toEqual([9, 5, 3, 1]);
             expect(runway.groundPageFailures).toBe(0);
             expect(runway.groundPageMisses).toBe(0);
             expect(runway.groundCloseResolution).toBe(50641);

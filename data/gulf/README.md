@@ -10,6 +10,8 @@ Flight and aviation details are illustrative. The interception flight uses runwa
 under ODbL 1.0, via Geofabrik [GCC states](https://download.geofabrik.de/asia/gcc-states.html)
 and [Iran](https://download.geofabrik.de/asia/iran.html). Both source snapshots have replication timestamp 2026-12-25T21:21:35Z. The chart includes inferred building heights and graded runway surfaces.
 
+Two small areas on the south coast of Qeshm use heights interpolated from surrounding samples to remove spikes in the source tile.
+
 Elevation from Mapzen Terrain Tiles / Tilezen, including USGS GMTED2010, SRTM and NOAA ETOPO1. See [terrain attribution](../terrain-attribution.md).
 
 ## Local build

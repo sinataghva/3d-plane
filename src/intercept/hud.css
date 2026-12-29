@@ -80,6 +80,7 @@ body:has(#world-map[open]) #gulf-hud {
 }
 #gulf-action,
 #gulf-cancel,
+#gulf-follow,
 #gulf-retry {
     pointer-events: auto;
     cursor: pointer;
@@ -211,6 +212,9 @@ body:has(:is(#guide-card, #flight-feedback, #warning-banner):not([hidden]))
     height: var(--diameter);
 }
 #gulf-track {
+    top: 0;
+    left: 0;
+    will-change: transform;
     width: clamp(22px, 3.8vmin, 36px);
     aspect-ratio: 1;
 }
@@ -611,5 +615,46 @@ body:has(#gulf-hud.glass) #flight-data {
         translate: none;
         max-width: min(225px, 34vw);
         text-align: left;
+    }
+}
+
+#gulf-follow {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    bottom: calc(38px + var(--safe-bottom));
+    min-height: 40px;
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+#gulf-follow kbd {
+    color: #0c3036;
+    background: var(--mint);
+    font: inherit;
+}
+#gulf-hud.following #gulf-follow {
+    background: #136851;
+    border-color: var(--mint);
+}
+#gulf-hud.following
+    :is(
+        #gulf-markers,
+        #gulf-action,
+        #gulf-cancel,
+        #gulf-track,
+        #gulf-search,
+        #gulf-cue,
+        #gulf-scope
+    ) {
+    display: none;
+}
+@media (pointer: coarse), (max-width: 900px) and (max-height: 500px) {
+    #gulf-follow {
+        min-height: 44px;
+        bottom: calc(85px + var(--safe-bottom));
+        font-size: 12px;
+    }
+    #gulf-follow kbd {
+        display: none;
     }
 }

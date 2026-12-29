@@ -57,6 +57,8 @@ npm start
    zero, which can hide real depressions. Revision 2 also flattens all four
    posts of every 64 m square touched by a shoreline. This prevents high
    terrain from lifting narrow channels and lowers some coastal land.
+   Before resampling, the compiler interpolates two damaged patches on
+   Qeshm from their edges only for the known checksum of tile 10/670/433.
    Both airfield strips already share the wide departure grade.
 3. **Terrain packets.** `bake.mjs` writes elevation pages and parents to
    `work/`. Each fine page carries its shoreline classification or an 8 m

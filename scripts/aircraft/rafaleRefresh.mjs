@@ -340,7 +340,7 @@ function seal(doc, strip) {
     }
 }
 
-const [, , input, output] = argv;
+const [, , input, output, provencePaint] = argv;
 for (const key of ['rafale', 'b-full', 'b-compact']) {
     const base = read(join(input, 'baseline', key + '.glb'));
     if (!base.nodes.some((n) => n.name === 'Feather'))
@@ -354,6 +354,18 @@ for (const key of ['rafale', 'b-full', 'b-compact']) {
                 key + '-' + i + '.' + img.mimeType.split('/')[1]
             )
         );
+    }
+    // The hand-finished shoulder and fin maps postdate the unweathered exports.
+    if (provencePaint && key !== 'rafale') {
+        const source = read(join(provencePaint, key + '.glb'));
+        for (const name of ['b-finLeft', 'b-fin', 'b-body-relief', 'b-body']) {
+            const from = source.images.find((i) => i.name === name);
+            const to = base.images.find((i) => i.name === name);
+            if (!from || !to || from.mimeType !== to.mimeType)
+                throw Error(`Incompatible ${name} map for ${key}`);
+            base.bufferViews[to.bufferView].data =
+                source.bufferViews[from.bufferView].data;
+        }
     }
     const doc = assemble(
         base,

@@ -1,4 +1,5 @@
 import { Euler, Quaternion, Vector3 } from 'three';
+import { advanceWrecks, loseControl } from './wrecks.js';
 import { drawWave, waveRandom, WAVE_INTERVAL, GAME_SPEED } from './waves.js';
 
 /** @typedef {import('./types').Game} Game */
@@ -33,6 +34,7 @@ function initial() {
         targetId: null,
         drones: [],
         shots: [],
+        wrecks: [],
         events: [],
         pins: []
     };
@@ -233,12 +235,19 @@ export function createGame({
      * @param {Point} origin @param {Vector3} forward @param {Vector3} motion
      * @param {boolean} miss */
     function launch(target, release, origin, forward, motion, miss) {
-        const shot = { ...origin, ...release, id: ++id, targetId: target.id };
         const span = Math.hypot(
             target.x - origin.x,
             target.y - origin.y,
             target.z - origin.z
         );
+        const duration = 1.8 + span / 3500;
+        const shot = {
+            ...origin,
+            ...release,
+            id: ++id,
+            targetId: target.id,
+            remaining: duration
+        };
         state.shots.push(shot);
         animations.set(shot, {
             target,
@@ -247,7 +256,7 @@ export function createGame({
             motion,
             miss,
             elapsed: 0,
-            duration: 1.8 + span / 3500
+            duration
         });
         cue('launch', shot, '', shot.shooter);
     }
@@ -386,15 +395,17 @@ export function createGame({
         }
     }
 
-    /** @param {Drone} drone @param {string} [shooter] */
-    function resolve(drone, shooter) {
+    /** @param {Drone} drone @param {Shot} [hit] */
+    function resolve(drone, hit) {
         if (!tracks.delete(drone)) return;
         state.drones.splice(state.drones.indexOf(drone), 1);
         if (state.targetId === drone.id) cancel();
-        if (shooter) {
+        if (hit) {
+            const shooter = hit.shooter;
+            loseControl(state.wrecks, drone, hit);
             state.teamScore++;
             if (shooter === 'P6') state.score++;
-            cue('kill', drone, '', shooter);
+            cue('kill', hit, '', shooter);
         } else {
             // A late projectile must retire on this very tick, including
             // during the last impact, before end() clears active shots.
@@ -474,6 +485,14 @@ export function createGame({
                 .lerp(target, blend);
             // A near-pass frees the surviving contact for another attempt.
             if (a.miss) nextPosition.y += 80 * blend * blend;
+            else {
+                // Stage the proximity flash beside the damaged wing. The
+                // original hit decision and time are independent of this offset.
+                const offset = 4 * blend * blend;
+                nextPosition.x += Math.sin(target.yaw) * offset;
+                nextPosition.z += Math.cos(target.yaw) * offset;
+                nextPosition.y += blend * blend;
+            }
             const { x, y, z } = nextPosition;
             if (t > EPS) {
                 shot.yaw = Math.atan2(shot.z - z, x - shot.x);
@@ -482,11 +501,11 @@ export function createGame({
                     Math.hypot(x - shot.x, z - shot.z)
                 );
             }
-            Object.assign(shot, { x, y, z });
+            Object.assign(shot, { x, y, z, remaining: a.duration - elapsed });
             if (elapsed + EPS < a.duration && tracks.has(target)) continue;
             animations.delete(shot);
             state.shots.splice(state.shots.indexOf(shot), 1);
-            if (!a.miss && tracks.has(target)) resolve(target, shot.shooter);
+            if (!a.miss && tracks.has(target)) resolve(target, shot);
             else cue('miss', shot, '', shot.shooter);
         }
         for (const [d, t] of tracks) {
@@ -499,9 +518,11 @@ export function createGame({
         }
     }
     /** Fixed simulation tick. Action is a consumed rising edge.
-     * @param {number} dt @param {Aim[]} aims @param {boolean} action */
-    function step(dt, aims, action) {
-        if (state.status !== 'running' || !(dt > 0)) return;
+     * @param {number} dt @param {Aim[]} aims @param {boolean} action @param {Point|null} [eye] */
+    function step(dt, aims, action, eye = null) {
+        if (!(dt > 0)) return;
+        advanceWrecks(state.wrecks, dt, world, plane.position, eye);
+        if (state.status !== 'running') return;
         const p = plane.position;
         if (
             plane.isCrashed ||

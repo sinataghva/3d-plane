@@ -146,6 +146,7 @@ export function createHud(
         <button id="gulf-action" type="button" aria-keyshortcuts="Space"><kbd>Space</kbd><b></b></button>
         <button id="gulf-cancel" type="button" aria-label="Cancel search" aria-keyshortcuts="Escape" hidden><kbd>Esc</kbd>Cancel</button>
     </div>
+    <button id="gulf-follow" type="button" aria-keyshortcuts="U" aria-label="Hold to follow MICA" hidden>Hold <kbd>U</kbd> to follow</button>
     <div id="gulf-cue" hidden></div>
     <div id="gulf-caption" role="status" lang="fr" hidden></div>
     <div id="gulf-markers" aria-hidden="true"></div>
@@ -317,12 +318,21 @@ export function createHud(
     }
     return {
         cycle,
+        follow: el('follow'),
         get range() {
             return scope?.range ?? 160000;
         },
         /** @param {Game} game @param {Aim[]} aims @param {boolean} cockpit
          * @param {string} caption @param {boolean} hidden */
-        update(game, aims, cockpit, caption, hidden, elapsed = 2) {
+        update(
+            game,
+            aims,
+            cockpit,
+            caption,
+            hidden,
+            elapsed = 2,
+            following = false
+        ) {
             if (game.time < lastTime) {
                 lastScore = lastTeam = lastHits = 0;
                 scoreAt = teamAt = hitAt = -Infinity;
@@ -339,6 +349,7 @@ export function createHud(
                     ? aims.find((a) => a.id === game.targetId)
                     : null;
             if (hud.dataset.lock !== lock) hud.dataset.lock = lock;
+            hud.classList.toggle('following', following);
             hud.classList.toggle('cockpit', cockpit);
             const glass = cockpit && interior?.dataset.interior === 'rafale';
             hud.classList.toggle('glass', glass);
@@ -401,7 +412,7 @@ export function createHud(
             if (fire.disabled !== unavailable) fire.disabled = unavailable;
             if (captionBox.hidden !== !caption) captionBox.hidden = !caption;
             write(captionBox, caption);
-            const showResult = ended && elapsed >= 1.8;
+            const showResult = ended && !following && elapsed >= 1.8;
             if (result.hidden === showResult) result.hidden = !showResult;
             if (ended) {
                 write(
@@ -425,11 +436,16 @@ export function createHud(
                         (game.impacts === 1 ? ' impact' : ' impacts')
                 );
             }
+            // Move the entire reticle and label together. Repainting fractional
+            // left/top positions can leave thin strips of the old label behind.
+            if (target || lock === 'seeking') {
+                const x = Math.round((target?.x ?? 0.5) * width);
+                const y = Math.round((target?.y ?? 0.5) * height);
+                track.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+            }
             if (target) {
-                project(track, target.x, target.y);
                 write(info, 'LOCK  ' + distanceLabel(target.distance));
             } else if (lock === 'seeking') {
-                project(track, 0.5, 0.5);
                 write(info, '16 km');
             }
             // Radar-only contacts never receive a projected visual cue.

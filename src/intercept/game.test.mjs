@@ -496,3 +496,48 @@ describe('squadron launches', () => {
         expect(routes(g)).toEqual(routes(other));
     });
 });
+
+describe('MICA visual aftermath', () => {
+    it.each(['water', 'land'])(
+        'bursts beside the drone and finishes on %s without scoring twice',
+        (surface) => {
+            const { s, run, acquire, step, aim, world, reset } =
+                trial('homing');
+            world.obstacle = () => surface;
+            run(1);
+            acquire();
+            step(dt, [aim()], true);
+            const [shot] = s.shots;
+            for (let i = 0; i < 240 && !s.wrecks.length; i++) run(1);
+            const [wreck] = s.wrecks;
+            expect(wreck.shotId).toBe(shot.id);
+            const flash = s.events.find((e) => e.kind === 'kill');
+            expect(
+                Math.hypot(flash.x - wreck.x, flash.z - wreck.z)
+            ).toBeCloseTo(4);
+            expect(flash.y).toBeGreaterThan(wreck.y);
+            expect(s.drones).toHaveLength(0);
+            const time = s.time;
+            run(60);
+            expect(wreck.y).toBeLessThan(wreck.origin.y);
+            expect(wreck.roll).toBeGreaterThan(Math.PI);
+            expect(wreck.landed).toBe(-1);
+            run(180);
+            expect(wreck.landed).toBeGreaterThan(0);
+            expect(wreck.y).toBe(5);
+            expect(wreck.water).toBe(surface === 'water');
+            expect(s).toMatchObject({
+                time,
+                status: 'won',
+                score: 1,
+                teamScore: 1,
+                impacts: 0,
+                pins: []
+            });
+            run(160);
+            expect(s.wrecks).toHaveLength(0);
+            reset();
+            expect(s.score).toBe(0);
+        }
+    );
+});

@@ -67,6 +67,13 @@ export function sunShadow(light, raised, offset) {
             self.value.set(0, 0, 0)
     );
     const node = N.shadow(light);
+    // The shore pass hides the aircraft and runs before the flight view.
+    // Let it sample the last complete shadow map. Updating here would use
+    // this frame's one sun pass without the aircraft on every mirror refresh.
+    const updateShadow = node.updateBefore.bind(node);
+    node.updateBefore = (/** @type {any} */ frame) => {
+        if (!frame.camera.userData.shorePass) updateShadow(frame);
+    };
     const original = node.setupShadowCoord.bind(node);
     const shadow = light.shadow;
     const projection = projectView(shadow.matrix);

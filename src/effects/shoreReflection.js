@@ -167,6 +167,11 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
             camera.updateMatrixWorld();
             const turn = pose.angleTo(camera.quaternion),
                 step = position.distanceTo(camera.position);
+            // A cut to a distant follow camera (or back to the aircraft)
+            // can project a rectangle of the previous view onto the water.
+            // Discard its contribution immediately without forcing a draw.
+            const cut = step >= 180 || turn >= 0.6;
+            if (cut) uniforms.gain.value = 0;
             if (
                 now - scan > 110 ||
                 ((turn > 0.21 || step > 35) && now - scan > 45)
@@ -209,8 +214,7 @@ export function shoreReflection(scene, renderer, camera, aircraft, world) {
                     last = now;
                 }
             }
-            const visible =
-                (now - last < 250 && turn < 1.1 && step < 180) || last === now;
+            const visible = (now - last < 250 && !cut) || last === now;
             uniforms.gain.value +=
                 ((visible ? strength : 0) - uniforms.gain.value) *
                 (1 - Math.exp(-dt / 145));

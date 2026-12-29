@@ -24,10 +24,8 @@ export function updateFlightGuide(aircraft, roster, interception = false) {
         ...(interception
             ? [
                   ['Q', 'Radar range · 160 / 80 / 20 km'],
-                  [
-                      'Space',
-                      'Search within 16 km · press again when locked'
-                  ],
+                  ['Space', 'Search within 16 km · press again when locked'],
+                  ['Hold U', 'Follow your latest MICA · mouse to orbit'],
                   ['Esc', 'Cancel search or lock']
               ]
             : []),
@@ -129,5 +127,5 @@ export function updateFlightGuide(aircraft, roster, interception = false) {
     }
     const mobile = document.getElementById('mobile-guide');
     if (mobile)
-        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${interception ? ' · Tap range or left cockpit screen to zoom · Tap minimap for L16 · Lock then Launch' : ''}${atlas ? ' · Drop jumper to release' : ''}${jet && role === 'primary' ? ' · Boost for afterburner' : ''}${maneuver ? ' · ' + command : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · pinch to zoom · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
+        mobile.textContent = `Mobile: stick to steer · slider for thrust · video-camera button to switch view${interception ? ' · Tap range or left cockpit screen to zoom · Tap minimap for L16 · Lock then Launch · hold Follow to watch your MICA' : ''}${atlas ? ' · Drop jumper to release' : ''}${jet && role === 'primary' ? ' · Boost for afterburner' : ''}${maneuver ? ' · ' + command : ''}${weapon === 'bomb' ? ' · Drop bomb to release · tap the mixed weapon count to switch · drag TV to pan · pinch to zoom · Lock, then Launch · hold Follow' : ''}${weapon === 'smoke' ? ' · Smoke to toggle blue trail' : ''}.`;
 }

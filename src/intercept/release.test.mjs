@@ -22,7 +22,13 @@ it('releases all eight stores along the mounted rails of a moving, banked Rafale
     plane.attitude = new Quaternion().setFromEuler(
         new Euler(plane.rollAngle, plane.yawAngle, plane.pitchAngle, 'YZX')
     );
-    const world = { minX: -210000, maxX: 210000, minZ: -190000, maxZ: 190000 };
+    const world = {
+        minX: -210000,
+        maxX: 210000,
+        minZ: -190000,
+        maxZ: 190000,
+        height: () => 0
+    };
     const { state, step } = createGame({
         mode: 'rack',
         world,

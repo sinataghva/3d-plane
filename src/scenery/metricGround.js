@@ -1,3 +1,4 @@
+import { focalPixels } from './projectedDetail.js';
 import { elevationAt } from './heightPages.js';
 import { isStructuredBridge } from './roadStructures.js';
 import * as THREE from 'three';
@@ -11,12 +12,16 @@ import {
 import { parisCartography } from '../map/parisCartography.js';
 import { createGroundAtlas } from './groundAtlas.js';
 
-const meters = [9, 3, 1],
+const meters = [9, 5, 3, 1],
     count = 7,
     samples = 7,
     tileSize = 260;
 const lookup = count * samples;
 const radius = Math.floor(count / 2);
+// For the two aerial layers, horizontal reach limits the rolling window.
+// Vertical distance counts less here because the shader separately tests
+// metres per screen pixel. Fog still uses the full line-of-sight distance.
+const aerial = { finest: 5, heightScale: 0.23 };
 /** @typedef {{x:number,y:number,z:number}} Position */
 /** @typedef {import('./geography.js').Geography} World */
 /** @typedef {import('./geography.js').GeoFeature} Feature */
@@ -38,7 +43,8 @@ export function groundFocal(focal, mobile, tier) {
 /** Signed metric cells. Scanning is independent of total map area.
  * @param {Pick<World,'minX'|'maxX'|'minZ'|'maxZ'>} world @param {Position} p
  * @param {Position} dir @param {number} altitude @param {number} focal
- * @param {number} density @param {Map<string,unknown>} residents */
+ * @param {number} density @param {Map<string,unknown>} residents
+ * @param {number} [aerialFocal] */
 export function groundTargets(
     world,
     p,
@@ -46,18 +52,35 @@ export function groundTargets(
     altitude,
     focal,
     density,
-    residents
+    residents,
+    aerialFocal = focal
 ) {
     /** @type {Tile[]} */
     const list = [];
+    // Give the near layers their original slots on approach. As the 3 m
+    // layer starts fading, let 5 m tiles enter the pool centre-first.
+    const nearLimit = 3 * Math.min(focal * 1.95, 256 * 2.68);
+    const transition = THREE.MathUtils.smoothstep(
+        altitude / Math.max(1, nearLimit),
+        0.4,
+        0.95
+    );
     for (const [level, m] of meters.entries()) {
+        if (m === aerial.finest && !transition) continue;
         const span = m * 256,
             ox = Math.floor(p.x / span) - radius,
             oz = Math.floor(p.z / span) - radius;
-        const reach =
-            Math.min(2.78 * span, 2.1 * focal * m, 1.76 / density) +
-            Math.min(130, span * 0.25);
-        if (altitude > reach) continue;
+        const wide = m >= aerial.finest;
+        const height = wide ? altitude * aerial.heightScale : altitude;
+        const pixels = wide ? aerialFocal : focal;
+        const padding = Math.min(130, span * 0.25);
+        const reach = Math.min(2.78 * span, 2.1 * pixels * m) + padding;
+        const fog = 1.76 / density + padding;
+        if (height > reach || altitude > fog) continue;
+        const horizontalSq = Math.min(
+            reach * reach - height * height,
+            fog * fog - altitude * altitude
+        );
         for (let x = ox; x < ox + count; x++)
             for (let z = oz; z < oz + count; z++) {
                 if (
@@ -69,14 +92,16 @@ export function groundTargets(
                     continue;
                 const dx = (x + 0.5) * span - p.x,
                     dz = (z + 0.5) * span - p.z;
-                const near = Math.hypot(
-                    Math.max(0, Math.abs(dx) - span / 2),
-                    Math.max(0, Math.abs(dz) - span / 2),
-                    altitude
-                );
-                if (near > reach) continue;
+                const nearSq =
+                    Math.max(0, Math.abs(dx) - span / 2) ** 2 +
+                    Math.max(0, Math.abs(dz) - span / 2) ** 2;
+                if (nearSq > horizontalSq) continue;
                 const dot = dir.x * dx + dir.z * dz - dir.y * altitude;
-                if (dot < -0.68 * span && near > 0.85 * span) continue;
+                if (
+                    dot < -0.68 * span &&
+                    nearSq + altitude ** 2 > (0.85 * span) ** 2
+                )
+                    continue;
                 const id = key(level, x, z),
                     d = Math.hypot(dx, dz, altitude);
                 list.push({
@@ -85,9 +110,10 @@ export function groundTargets(
                     z,
                     level,
                     score:
-                        d / span -
+                        (wide ? Math.hypot(dx, dz, height) : d) / span -
                         (0.95 * dot) / Math.max(1, d) +
-                        level * 0.2 -
+                        (wide ? 0 : level - 2) * 0.2 +
+                        (m === aerial.finest ? (1 - transition) * 2.5 : 0) -
                         (residents.has(id) ? 0.32 : 0)
                 });
             }
@@ -194,7 +220,7 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
     table.minFilter = table.magFilter = THREE.LinearFilter;
     table.needsUpdate = true;
     const origins = meters.map(() => new THREE.Vector2()),
-        view = new THREE.Vector2(500, 0.00016);
+        view = new THREE.Vector3(500, 0.00016, 500);
     material.userData.metric = {
         map: atlas.texture,
         table,
@@ -204,6 +230,7 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
         count,
         samples,
         tileSize,
+        aerial,
         meters
     };
     const palette = detailRegion(world) ?? TEMPERATE_PALETTE;
@@ -545,11 +572,12 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
                 const slot = residents.get(tile.key);
                 if (!slot || slot.dirty) {
                     queued++;
-                    if (tile.level === 2) closePending++;
+                    if (meters[tile.level] === 1) closePending++;
                 }
             }
             for (const tile of wants.values())
-                if (tile.level === 2 && residents.has(tile.key)) close++;
+                if (meters[tile.level] === 1 && residents.has(tile.key))
+                    close++;
             // Upper bound at nadir. The fragment shader further reduces
             // this with slant distance, surface derivatives and edge fades.
             const strength = (/** @type {number} */ m) => {
@@ -607,13 +635,8 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
             }
             low = false;
             // Use one projection for both page requests and the shader fade.
-            const focal = groundFocal(
-                0.5 *
-                    renderer.domElement.height *
-                    camera.projectionMatrix.elements[5],
-                mobile,
-                scene.userData.tier
-            );
+            const projected = focalPixels(camera, renderer.domElement);
+            const focal = groundFocal(projected, mobile, scene.userData.tier);
             const density =
                 scene.fog instanceof THREE.FogExp2
                     ? Math.max(
@@ -621,7 +644,10 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
                           scene.userData.groundDensity ?? 0
                       )
                     : 0.00015;
-            view.set(focal, density);
+            // Keep the 1 and 3 m mobile limits. For aerial tiles allow
+            // enough reach to fill the existing window on a dense screen.
+            const aerialFocal = Math.max(focal, Math.min(projected, 352));
+            view.set(focal, density, aerialFocal);
             altitude = Math.max(0, p.y - world.height(p.x, p.z));
             if (now >= next) {
                 camera.getWorldDirection(direction);
@@ -639,7 +665,8 @@ export function metricGround(world, material, renderer, camera, scene, pages) {
                     altitude,
                     focal,
                     density,
-                    residents
+                    residents,
+                    aerialFocal
                 );
                 wants = new Map(
                     list

@@ -1,5 +1,5 @@
 /** Focal length in drawing-buffer pixels, including camera zoom.
- * @param {import('three').PerspectiveCamera} camera @param {HTMLCanvasElement} canvas */
+ * @param {import('three').Camera} camera @param {HTMLCanvasElement} canvas */
 export function focalPixels(camera, canvas) {
     return 0.5 * canvas.height * camera.projectionMatrix.elements[5];
 }

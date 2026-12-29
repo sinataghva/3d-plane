@@ -10,11 +10,25 @@ export interface Drone extends Point {
     zone: string;
     wave: number;
 }
+export interface Wreck extends Point {
+    origin: Point;
+    heading: number;
+    speed: number;
+    age: number;
+    landed: number;
+    clearance: number;
+    water: boolean;
+    shotId: number;
+    yaw: number;
+    pitch: number;
+    roll: number;
+}
 export interface Shot extends Point {
     shooter: string;
     id: number;
     targetId: number;
     station: number;
+    remaining: number;
     yaw: number;
     pitch: number;
     roll: number;
@@ -54,6 +68,7 @@ export interface Game {
     targetId: number | null;
     drones: Drone[];
     shots: Shot[];
+    wrecks: Wreck[];
     events: Cue[];
     pins: Cue[];
 }

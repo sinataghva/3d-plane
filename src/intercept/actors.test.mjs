@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createActors } from './actors.js';
+import { fallPosition } from './wrecks.js';
 import { MAX_DRONES } from './waves.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -229,5 +230,168 @@ it('separates same-rail squadron trails and reserves player mounts for player la
     expect(actors.stats()).toMatchObject({ shots: 10, mounted: 8, trails: 10 });
     actors.reset();
     expect(actors.stats()).toMatchObject({ shots: 0, mounted: 8, trails: 0 });
+    actors.dispose();
+});
+
+it('keeps the first smoke segment behind the nozzle between fast flight samples', async () => {
+    const { actors, game, scene } = await setup();
+    const missile = shot(0);
+    game.shots = [missile];
+    const trail = scene.getObjectByName('Gulf · trails and airborne bursts');
+    actors.update(game);
+    for (const time of [1 / 30, 1 / 20]) {
+        game.time = time;
+        missile.x = time * 2400;
+        actors.update(game);
+        const { position, color } = trail.geometry.attributes;
+        let smoke = 0;
+        for (let i = 0; i < (trail.geometry.drawRange.count / 6) * 4; i++) {
+            if (color.getX(i) > 1) continue;
+            smoke++;
+            expect(position.getX(i) + trail.position.x).toBeLessThanOrEqual(
+                missile.x - 1.54
+            );
+        }
+        expect(smoke).toBeGreaterThan(0);
+    }
+    actors.dispose();
+});
+
+it('keeps the close MICA exhaust steady across smoke sample boundaries', async () => {
+    const { actors, camera, scene, game } = await setup();
+    const missile = shot(0);
+    game.shots = [missile];
+    const trail = scene.getObjectByName('Gulf · trails and airborne bursts');
+    const geo = trail.geometry;
+    let initial;
+    for (let i = 0; i < 24; i++) {
+        game.time = i / 120;
+        missile.x = i * 10;
+        camera.position.set(missile.x - 9, 3, missile.z + 3);
+        camera.lookAt(missile.x, 0, missile.z);
+        actors.update(game);
+        const { position, color } = geo.attributes;
+        const hot = [];
+        for (let j = 0; j < (geo.drawRange.count / 6) * 4; j++) {
+            if (color.getX(j) <= 1) continue;
+            const x = position.getX(j) + trail.position.x - missile.x;
+            expect(x).toBeGreaterThan(-3.6);
+            expect(Math.abs(position.getY(j))).toBeLessThan(0.21);
+            hot.push([x, position.getY(j), position.getZ(j), color.getW(j)]);
+        }
+        expect(hot.length).toBeGreaterThan(0);
+        initial ??= hot;
+        expect(hot).toHaveLength(initial.length);
+        hot.forEach((v, j) =>
+            v.forEach((n, k) => expect(n).toBeCloseTo(initial[j][k], 4))
+        );
+    }
+    actors.dispose();
+});
+
+it('advects the close MICA wake only while the simulation clock advances', async () => {
+    const { actors, camera, scene, game } = await setup();
+    const missile = shot(0);
+    game.shots = [missile];
+    camera.position.set(-9, 3, missile.z + 3);
+    camera.lookAt(missile.x, 0, missile.z);
+    const geo = scene.getObjectByName(
+        'Gulf · trails and airborne bursts'
+    ).geometry;
+    function frame(time) {
+        game.time = time;
+        actors.update(game);
+        const { position, color } = geo.attributes;
+        const wake = [];
+        for (let i = 0; i < (geo.drawRange.count / 6) * 4; i += 4) {
+            if (color.getX(i) > 1) continue;
+            const x = (position.getX(i) + position.getX(i + 2)) / 2;
+            expect(x).toBeLessThan(-1.55);
+            wake.push(x);
+        }
+        return wake;
+    }
+    const initial = frame(0);
+    const moving = frame(1 / 120);
+    expect(moving).not.toEqual(initial);
+    expect(frame(1 / 120)).toEqual(moving);
+    actors.dispose();
+});
+
+it('keeps wreck smoke round and continuous at high descent speed and still on pause', async () => {
+    const { actors, game, scene } = await setup();
+    const w = {
+        ...shot(0),
+        origin: { ...drone(-60), y: 850 },
+        shotId: 2,
+        age: 5,
+        speed: 60,
+        heading: 0,
+        landed: -1
+    };
+    fallPosition(w, w.age, w);
+    game.wrecks = [w];
+    game.time = w.age;
+    actors.update(game);
+    const geo = scene.getObjectByName(
+        'Gulf · trails and airborne bursts'
+    ).geometry;
+    const { position, color } = geo.attributes;
+    const vertex = (i) => new T.Vector3().fromBufferAttribute(position, i);
+    const count = (geo.drawRange.count / 6) * 4;
+    const centres = [];
+    for (let i = 0; i < count; i += 4) {
+        if (color.getX(i) > 1) continue; // Wing fire
+        const corner = vertex(i);
+        expect(corner.distanceTo(vertex(i + 1))).toBeCloseTo(
+            corner.distanceTo(vertex(i + 3)),
+            3
+        );
+        centres.push((position.getY(i) + position.getY(i + 2)) / 2);
+    }
+    expect(centres.length).toBeGreaterThan(20);
+    for (let i = 1; i < 20; i++) {
+        expect(centres[i] - centres[i - 1]).toBeGreaterThan(0);
+        expect(centres[i] - centres[i - 1]).toBeLessThan(0.6);
+    }
+    const frozen = position.array.slice(0, count * 3);
+    actors.update(game);
+    expect(position.array.slice(0, count * 3)).toEqual(frozen);
+    actors.dispose();
+});
+
+it('draws a damaged body outside the live drone count and clears both on reset', async () => {
+    const { actors, game, scene } = await setup();
+    const w = {
+        ...shot(0),
+        origin: drone(-60),
+        shotId: 2,
+        age: 0.2,
+        speed: 60,
+        heading: 0,
+        landed: -1,
+        water: false
+    };
+    game.wrecks = [w];
+    actors.update(game);
+    expect(actors.stats()).toMatchObject({ wrecks: 1, drones: 0 });
+    const geo = scene.getObjectByName(
+        'Gulf · trails and airborne bursts'
+    ).geometry;
+    const hasFire = () => {
+        for (let i = 0; i < (geo.drawRange.count / 6) * 4; i += 4) {
+            if (geo.attributes.color.getX(i) > 1) return true;
+        }
+        return false;
+    };
+    expect(hasFire()).toBe(true);
+    w.landed = 0.4;
+    w.water = true;
+    actors.update(game);
+    expect(hasFire()).toBe(false);
+    expect(actors.stats().wrecks).toBe(0);
+    expect(actors.stats().particles).toBeGreaterThan(0);
+    actors.reset();
+    expect(actors.stats()).toMatchObject({ wrecks: 0, particles: 0 });
     actors.dispose();
 });

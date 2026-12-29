@@ -112,7 +112,8 @@ async function checkPhotoAnchor(page, mission) {
                             .backend === 'webgpu';
                     if (gpu && stats.groundMetric) {
                         return (
-                            stats.groundMetersPerPixel.join(',') === '9,3,1' &&
+                            stats.groundMetersPerPixel.join(',') ===
+                                '9,5,3,1' &&
                             Math.abs(
                                 stats.groundTextureResolution * 3 -
                                     stats.groundCloseResolution

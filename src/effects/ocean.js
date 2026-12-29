@@ -200,9 +200,11 @@ export function webglOcean(material, sun, sea) {
             local*=smoothstep(.04,.37,abs(mask-.5));
             ocean=mix(ocean,smoothstep(.32,.68,mask),local);
             ocean*=1.-smoothstep(.7,9.,abs(cameraPosition.y+ray.y-(${sea.level.toFixed(5)})));
-            vec3 a=texture2D(seaTexture,p/243.+vec2(.012,.002)*seaClock).rgb;
+            vec2 bend=.16*sin(mat2(.71,-.83,.82,.33)*p*(6.2831853/690.));
+            vec3 a=texture2D(seaTexture,p/243.+bend+vec2(.012,.002)*seaClock).rgb;
             vec3 b=texture2D(seaTexture,mat2(.8,-.6,.6,.8)*p/49.+vec2(.032,-.006)*seaClock).rgb;
             float detail=1.-smoothstep(350.,1650.,cameraPosition.y-(${sea.level.toFixed(5)}));
+            detail*=1.-smoothstep(650.,5400.,r);
             vec2 slope=(a.rg+b.rg-1.)*(.25+.23*seaAir.x)*detail;
             vec3 n=normalize(vec3(slope.x,1.,slope.y));
             vec3 refl=reflect(incident,n);
