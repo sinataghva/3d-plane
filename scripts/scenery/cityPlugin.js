@@ -10,7 +10,7 @@ import {
     publishRegion
 } from './productionAssets.mjs';
 import { openChart } from './chartArchive.mjs';
-import { readRegions, regionSources } from './regions.mjs';
+import { regionSources } from './regions.mjs';
 
 // Each region owns its cache key. Flight descriptions and preview choices
 // are bundled in the picker but do not invalidate immutable geographic assets.
@@ -21,7 +21,7 @@ function digest(patterns, settings = '') {
     return hash.digest('hex').slice(0, 16);
 }
 
-export function cityPlugin() {
+export function cityPlugin(descriptors) {
     const common = digest([
         'scripts/scenery/{rural.mjs,roads.mjs,buildings.mjs,citySources.js,regions.mjs,prepare-cities.mjs,collisionPages.mjs,featureDirectory.mjs,groundPages.mjs}',
         'src/{map,scenery}/*.js'
@@ -30,9 +30,9 @@ export function cityPlugin() {
         'scripts/scenery/{rural.mjs,mobile-aircraft.mjs}',
         'public/aircraft/{rafale.glb,day.webp}'
     ]);
-    const regions = readRegions().map(({ flights, ...region }) => {
+    const regions = descriptors.map((region) => {
         if (region.delivery)
-            return { ...region, flights, version: region.delivery.version };
+            return { ...region, version: region.delivery.version };
         const inputs = regionSources(region).map(
             (name) => 'data/' + region.id + '/' + name
         );
@@ -53,7 +53,7 @@ export function cityPlugin() {
                 JSON.stringify(region) +
                 (layers ? (process.env.TEHRAN_LAYERS ?? 'default') : '')
         );
-        return { ...region, flights, version };
+        return { ...region, version };
     });
     const jobs = [
         { id: '@shared', version: shared },

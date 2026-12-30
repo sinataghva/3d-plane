@@ -32,7 +32,7 @@ python3 scripts/scenery/import-elevation.py --luxeuil
 Pillow is needed for elevation import. The merged `cache/osm.json.gz` is an ignored,
 regenerable intermediate; all original source layers remain preserved.
 
-For the playable Mirage and its controls, see the [Luxeuil flight overview](../../README.md#luxeuil--haute-saône).
+For the playable Mirage and its controls, see the [Luxeuil flight overview](../../missions/luxeuil/README.md).
 
 ## Map and ground detail
 

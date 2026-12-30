@@ -201,7 +201,13 @@
 }
 .mission-cards {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* Keep Play and the credits in view as missions are added. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(100px, 1fr);
+    overflow: auto;
+    /* Leave room for keyboard focus outlines and the hover lift. */
+    padding: 5px;
+    margin: -5px;
     gap: clamp(6px, 0.85vw, 16px);
     --card-padding: clamp(8px, 0.9vw, 16px);
 }
@@ -317,8 +323,7 @@
     color: inherit;
 }
 
-/* Five equal rows on phones. Artwork and labels no longer compete for
-   space, and none of the five destinations gets an oversized slot. */
+/* In portrait the card list scrolls vertically instead. */
 @media (max-width: 1024px) and (orientation: portrait) {
     #mission-select {
         gap: clamp(7px, 1.3dvh, 13px);
@@ -328,7 +333,9 @@
         padding-bottom: 6px;
     }
     .mission-cards {
+        grid-auto-flow: row;
         grid-template-columns: minmax(0, 1fr);
+        max-height: 50dvh;
         gap: clamp(4px, 0.7dvh, 8px);
         --row-height: clamp(44px, 7dvh, 98px);
     }

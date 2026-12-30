@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { readRegions } from '../../scripts/scenery/regions.mjs';
+import { readCatalog } from '../../scripts/missions.mjs';
+
+const { regions, missions } = readCatalog();
 
 // A local map can have several flight IDs and no optional layers at all.
 // Discover the real catalog so a new airfield gets these checks automatically.
-for (const region of readRegions().filter((r) => r.provider === 'local')) {
+for (const region of regions.filter((r) => r.provider === 'local')) {
     const data = '/3d-plane/data/' + region.id + '/';
     const delivery = region.delivery?.terrain
         ? '/3d-plane/' +
@@ -14,7 +16,8 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
           region.id +
           '/'
         : undefined;
-    for (const flight of region.flights) {
+    for (const flight of missions.filter((m) => m.region === region.id)) {
+        const title = flight.title ?? region.title;
         for (const renderer of ['webgl', 'webgpu']) {
             test(`${flight.id} opens its own ${region.icao} package and map on ${renderer}`, async ({
                 page
@@ -56,7 +59,7 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                 expect(backend).toBe(
                     renderer === 'webgl' ? 'webgl2' : 'webgpu'
                 );
-                await expect(page).toHaveTitle(region.title + ' · Open Skies');
+                await expect(page).toHaveTitle(title + ' · Open Skies');
                 expect(packages).toContain(region.id + '/region.gz');
                 expect(packages).not.toContain(region.id + '/collision.gz');
                 // A verified empty departure sector has no contact body.
@@ -77,7 +80,7 @@ for (const region of readRegions().filter((r) => r.provider === 'local')) {
                 await page.locator('#mini-map').click();
                 await expect(page.locator('#world-map')).toBeVisible();
                 await expect(page.locator('#world-map header p')).toContainText(
-                    region.title
+                    title
                 );
                 await expect(
                     page.locator('#world-map a[download]')

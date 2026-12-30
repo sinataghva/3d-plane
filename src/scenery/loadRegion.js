@@ -3,13 +3,13 @@ import { referenceFrame } from './referenceFrame.js';
 import { openTerrainStream } from './terrainStream.js';
 import { registerDelivery } from './delivery.js';
 import { compactElevation } from './heightPages.js';
-import { packPath } from '../regions.js';
+import { packPath } from './regions.js';
 import { loadCity, unpack } from './cityStream.js';
 import { ruralDetail } from './ruralDetail.js';
 import { prepareRegion } from './regionalLife.js';
 import { createGeography } from './geography.js';
 
-/** @param {import('../regions.js').Region} spec @param {boolean} stream
+/** @param {import('./regions.js').Region} spec @param {boolean} stream
  * @param {boolean} compact @param {boolean} gpu @param {import("./sceneryBudget.js").Budget} budget */
 export async function loadRegion(spec, stream, compact, gpu, budget) {
     const url = packPath(spec);
@@ -24,7 +24,7 @@ export async function loadRegion(spec, stream, compact, gpu, budget) {
         throw error;
     }
 }
-/** @param {import('../regions.js').Region} spec @param {boolean} stream
+/** @param {import('./regions.js').Region} spec @param {boolean} stream
  * @param {boolean} compact @param {boolean} gpu @param {import("./sceneryBudget.js").Budget} budget @param {string} url */
 async function load(spec, stream, compact, gpu, budget, url) {
     const base = import.meta.env.BASE_URL + 'data/' + spec.id + '/';

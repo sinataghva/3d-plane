@@ -33,23 +33,5 @@
         "version": "9e945dd8c8579c4711fae2a498cc067a5f9fa3ec285d308eabda3565838cfb35",
         "terrain": true,
         "rural": false
-    },
-    "flights": [
-        {
-            "id": "al-dhafra",
-            "aircraft": "rafale",
-            "name": "Rafale C · 1/7 Provence",
-            "description": "Scramble from the apron and intercept incoming drones in a fictional arcade challenge.",
-            "traits": [
-                "Interception",
-                "Radar",
-                "Gulf coast"
-            ],
-            "order": 5,
-            "badge": "french",
-            "image": "al-dhafra.webp",
-            "preview": "gulf-patrol",
-            "portraitPreview": "gulf-patrol-portrait"
-        }
-    ]
+    }
 }

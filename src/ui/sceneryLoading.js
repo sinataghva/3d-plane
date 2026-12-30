@@ -1,95 +1,6 @@
-/** @type {Record<string, {image: string, caption: string, detail: string}[]>} */
-const SLIDES = {
-    'al-dhafra': [
-        {
-            image: 'apron',
-            caption: 'Provence Six · Runway 31L',
-            detail: 'Five Rafales ahead. Follow P5 at 13 km/h, then turn left onto 31L toward the Gulf.'
-        },
-        {
-            image: 'departure',
-            caption: 'Defend your sector',
-            detail: 'Hold M or tap the minimap for L16. Press Q or tap the radar range to zoom.'
-        },
-        {
-            image: 'contact',
-            caption: 'Visual contact',
-            detail: 'Within 16 km, tap Lock then Launch, or press Space to search and again on lock.'
-        }
-    ],
-    'saint-cyr': [
-        {
-            image: 'versailles',
-            caption: 'Above Versailles',
-            detail: 'Discover the palace and its gardens from the air.'
-        },
-        {
-            image: 'cockpit',
-            caption: 'Rain over Saint-Cyr',
-            detail: 'Choose Rain in the Flight deck for a wet approach.'
-        },
-        {
-            image: 'evening',
-            caption: 'An evening at Saint-Cyr',
-            detail: 'A quiet airfield, with room to wander.'
-        }
-    ],
-    luxeuil: [
-        {
-            image: 'mirage-countryside',
-            caption: 'Between the clouds',
-            detail: 'Trace the rivers of Haute-Saône through gaps in the clouds.'
-        },
-        {
-            image: 'mirage-afterburner',
-            caption: 'Light the afterburner',
-            detail: 'Start your departure from Luxeuil.'
-        },
-        {
-            image: 'mirage-evening',
-            caption: 'The evening flight',
-            detail: 'Find your own route through the sunset.'
-        }
-    ],
-    paris: [
-        {
-            image: 'rafale-display',
-            caption: 'Le Bourget',
-            detail: 'Depart in the Rafale C during the Paris Air Show.'
-        },
-        {
-            image: 'athos',
-            caption: 'Patrouille de France',
-            detail: 'Take the lead and call the tricolour Éclatement.'
-        },
-        {
-            image: 'seine',
-            caption: 'The Seine at sunset',
-            detail: 'Try Broken clouds at sunset for a pink sky over Paris.'
-        }
-    ],
-    tehran: [
-        {
-            image: 'phantom-azadi',
-            caption: 'Above Azadi Square',
-            detail: 'Explore Tehran in the F-4 Phantom.'
-        },
-        {
-            image: 'golden-crown',
-            caption: 'Fly with Golden Crown',
-            detail: 'Take command of the six-aircraft formation.'
-        },
-        {
-            image: 'phantom-mountains',
-            caption: 'Haze over the Alborz',
-            detail: 'Watch the distant ridges fade into the evening haze.'
-        }
-    ]
-};
-
 /** Local in-game photography for the selected flight.
  * @param {HTMLElement} element
- * @param {{id: string, title: string}} mission
+ * @param {import('../missions/catalog.js').Mission} mission
  */
 export function createSceneryLoading(element, mission) {
     element.classList.add('flight-loading');
@@ -120,7 +31,7 @@ export function createSceneryLoading(element, mission) {
     let animations = [];
     let disposed = false;
     let paused = false;
-    const photographs = SLIDES[mission.id] || [];
+    const photographs = mission.loadingSlides ?? [];
     const start = photographs.length
         ? Math.floor(Math.random() * photographs.length)
         : 0;
@@ -171,8 +82,7 @@ export function createSceneryLoading(element, mission) {
             wide.srcset = path + '-wide.webp';
             picture.append(portrait, wide, image);
             frame.append(picture);
-            if (slide.image === 'golden-crown')
-                image.style.objectPosition = 'center';
+            if (slide.centered) image.style.objectPosition = 'center';
             image.src = path + '.webp';
             const caption = document.createElement('figcaption');
             const title = document.createElement('h2');

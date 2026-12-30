@@ -34,25 +34,5 @@
         "stadium": 300,
         "milad": 435,
         "tabiat": 270
-    },
-    "flights": [
-        {
-            "id": "tehran",
-            "aircraft": "phantom",
-            "companions": ["golden-crown"],
-            "range": "southern",
-            "image": "tehran.png",
-            "preview": "phantom-stadium",
-            "portraitPreview": "phantom-stadium-portrait",
-            "name": "F-4 Phantom · Golden Crown F-5s",
-            "description": "Depart Mehrabad in the F-4, or take command of the Golden Crown F-5 formation.",
-            "traits": [
-                "Twin-engine jet",
-                "Imperial Iranian livery",
-                "Free flight"
-            ],
-            "order": 3,
-            "badge": "iiaf"
-        }
-    ]
+    }
 }

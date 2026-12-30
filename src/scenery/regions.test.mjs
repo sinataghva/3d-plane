@@ -8,7 +8,8 @@ import {
     readGeography,
     regionSources
 } from '../../scripts/scenery/regions.mjs';
-import { regions, packPath } from '../regions.js';
+import { readCatalog } from '../../scripts/missions.mjs';
+import { regions, packPath } from './regions.js';
 import { loadRegion } from './loadRegion.js';
 import { sceneryGrid, districtIndex } from './spatial.js';
 
@@ -69,7 +70,7 @@ function fixture() {
 it('discovers a map with no supplements and supports two flights with one asset root', async () => {
     const { root, spec, save, map, dem } = fixture();
     const [base] = readRegions(root);
-    expect(base.flights[0].id).toBe('new-valley');
+    expect(readCatalog(root, root).missions[0].id).toBe('new-valley');
     expect(regionSources(base)).toEqual([
         'local.json',
         'dem.json',
@@ -81,8 +82,11 @@ it('discovers a map with no supplements and supports two flights with one asset 
         { id: 'fast', name: 'Mirage', aircraft: 'mirage' }
     ];
     save('region.json', spec);
-    const [region] = readRegions(root);
-    expect(region.flights).toHaveLength(2);
+    const {
+        regions: [region],
+        missions
+    } = readCatalog(root, root);
+    expect(missions).toHaveLength(2);
     expect(packPath({ ...region, version: 'v1' })).toMatch(
         /cities\/v1\/new-valley\/$/
     );
@@ -90,7 +94,7 @@ it('discovers a map with no supplements and supports two flights with one asset 
         globalThis.Response.json(url.endsWith('dem.json') ? dem : map)
     );
     vi.stubGlobal('fetch', fetcher);
-    for (const flight of region.flights) {
+    for (const flight of missions) {
         const { life, world } = await loadRegion(
             { ...region, title: flight.name },
             false,
@@ -192,6 +196,6 @@ it('rejects invalid aircraft assignments at build time with the flight ID', () =
                 }
             ]
         });
-        expect(() => readRegions(root)).toThrow(/new-valley.*training/);
+        expect(() => readCatalog(root, root)).toThrow(/new-valley.*training/);
     }
 });

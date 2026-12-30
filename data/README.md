@@ -1,4 +1,6 @@
-# Cached geographic scenery
+# Scenery regions and cached sources
+
+A region describes a place the engine can load. A [mission](../missions/README.md) selects that region by ID and supplies the aircraft, activities and presentation. To add a flight over existing terrain, start with a mission file. The same map, elevation and scenery packs can serve multiple flights.
 
 Geographic sources are downloaded during data preparation and reused from
 preserved caches. Development scripts can download missing source files;
@@ -28,7 +30,7 @@ Only put a region definition in this directory when it is intended to ship.
 
 Vite discovers `data/<id>/region.json` at startup. Use a lowercase, hyphenated
 directory name and restart the dev server after changing a definition or its
-inputs. The catalog contains flight metadata. Only the selected map is loaded.
+inputs. The catalog contains region metadata. The browser loads the chart selected for the flight.
 The offline import scripts read the same bounds, origin and resolution.
 
 ```json
@@ -59,18 +61,10 @@ The offline import scripts read the same bounds, origin and resolution.
   `"departure": "longest"` or a runway reference and direction as in
   [Paris](paris/region.json). The latter needs an airport boundary with the
   declared ICAO code.
-- The default flight uses the region ID and the Robin. Add `flights` to offer
-  multiple aircraft on one map. Each entry needs a unique URL `id`, a display
-  `name` and an `aircraft` key. The existing region files show supported choices
-  and optional picker images. A custom loading slideshow is optional.
-- Each flight starts in its declared primary aircraft. An optional ordered
-  `companions` list supplies airborne takeovers. Omitting it keeps the
-  flight solo even on a chart shared with another flight. The Tehran and
-  Paris entries bind their existing display routines. Only the Phantom
-  flight with `"range": "southern"` starts the Southern Range scenario.
-  Keep authored routes and targets on compatible terrain. Aircraft behavior
-  and model keys live in [capabilities](../src/aircraft/capabilities.js).
-  Parked aircraft belong to scenery and do not enter the switch order.
+- Link a [mission definition](../missions/README.md#add-a-mission) to this region using its `id`.
+  A region without any assigned missions or inline flights gets a default
+  Robin flight with the region ID. Existing inline `flights` arrays are still
+  accepted. New showcases live in `missions/<id>/mission.json`.
 - Add a prepared `sources.life` for tree points, building tags and rail services.
   All providers derive vegetation and ground detail from the available map
   features. A local region can use woodland polygons alone.

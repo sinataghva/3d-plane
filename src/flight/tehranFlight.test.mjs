@@ -14,7 +14,7 @@ import {
 } from './physics.js';
 import { createInputController } from './input.js';
 import { describeTouchdown } from '../ui/experience.js';
-import { missionFor } from '../ui/missions.js';
+import { missionFor } from '../missions/catalog.js';
 import { buildingBase } from '../scenery/buildingFoundation.js';
 import { createRenderedHeight } from '../scenery/groundDetail.js';
 

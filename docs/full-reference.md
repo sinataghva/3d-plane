@@ -2,7 +2,7 @@
 
 For the one-click game link, basic controls, and local setup, start with the [main README](../README.md). This reference preserves the detailed flight, scenery, development, and performance notes.
 
-An educational browser-based 3D airplane simulator built with Three.js and Vite.
+Open Skies is a browser flight simulation engine built with Three.js and Vite. Its [showcase missions](../missions/README.md) combine shared systems with different aircraft and activities.
 
 Explore five regions with arcade flight physics, three standard camera modes, live instruments and a full-screen regional map. Choose a sightseeing flight, lead an air display or join a fictional scramble over the Gulf.
 
@@ -621,7 +621,11 @@ npm run test:visual:update
 
 ```text
 src/
-  aircraft/     Procedural light aircraft, Mirage, Phantom and static aircraft models
+  missions/     Resolve mission IDs and link flights to their regions
+  aircraft/     Capabilities, playable rosters, model loading and animation
+  display/      Formation flying, aircraft handoff and Atlas drops
+  range/        Southern Range activities for the Phantom
+  intercept/    Provence departure and interception
   flight/       Physics, controls, metrics and simulation clock
   scenery/      Geography, terrain, surfaces and airfield objects
   rendering/    Scene, cameras, quality and instancing
@@ -630,12 +634,15 @@ src/
   ui/           Mission selection, settings, HUD and styles
   map/          Cartography, minimap, full map and destinations
   automation/   Machine flight control and screenshot scenarios
+  launch.js     Flight selection and startup
   main.js       Application setup and game loop
+missions/      One folder per showcase with mission.json and a flight guide
 scripts/
+  missions.mjs  Discover and validate the mission catalog
   scenery/      Map/elevation source download and cached-data import tools
   flight/       Flight validation, planning and performance tools
   capture/      In-game preview capture
-data/          Each region has map.json, elevation.json and cache/
+data/          Region definitions, processed geography and source caches
 tests/
   fixtures/     Deterministic flight data
   visual/       Browser tests and screenshot baselines
@@ -643,58 +650,26 @@ public/        Audio, icons, scenario previews and app manifest
 note/          Ignored working notes and screenshots
 ```
 
-Unit tests stay beside the modules they exercise. Run scripts from the repository
-root. `dist/`, `test-results/` and dependency folders are generated and ignored;
-original source caches and regression screenshot baselines are intentionally kept.
-
-
-- `src/main.js`: App setup, render loop, and scene wiring
-- `src/aircraft/airplane.js`: Procedural airplane model and animated control surfaces
-- `src/flight/physics.js`: Light-aircraft physics and shared plane state
-- `src/aircraft/mirage.js`, `src/flight/jetPhysics.js`, `src/flight/jetAttitude.js`: Jet model and handling
-- `src/ui/missions.js` and `src/regions.js` load the picker and regional definitions from `data/*/region.json`
-- `src/intercept/` handles the Al Dhafra scramble, patrols, radar, shared contacts and radio
-- `src/ui/experience.js`, `src/flight/jetControls.js`: Settings, guides and throttle/gear controls
-- `src/map/worldMap.js`, `src/map/mapViewport.js`, `src/map/destination.js`: Full map and destination
-- `src/scenery/groundDetail.js`: Nearby road/runway surfaces and tile cache
-- `src/rendering/camera.js`: Chase, cockpit, and orbit camera handling
-- `src/ui/hud.js`: Flight data HUD
-- `src/aircraft/interior.js` and `cockpitDisplays.js` load the active seat and animate its instruments.
-- `src/ui/cockpitOverlay.js` provides fallback instruments while loading.
-- `src/map/minimap.js`: Radar/minimap rendering
-- `src/effects/machineGun.js`: Tracer firing behavior
-- `src/scenery/terrain.js`: Geographic scenery and batched buildings/trees
-- `src/scenery/geography.js`: Shared projection, terrain heights, runway and collision queries
-- `data/`: Local scenery, elevation and download cache
-- `src/effects/clouds.js`: Procedural clouds
-- `src/ui/warnings.js`: Flight warning logic
-- `tests/visual/`: Playwright visual regression tests and baselines
+Unit tests stay beside the modules they exercise. Run scripts from the repository root.
+Builds, test results and dependencies are generated locally. The repository keeps source caches and regression screenshot baselines.
 
 ## Customization
 
-The flight models use local Blender exports with procedural Three.js fallbacks. The world combines cached OSM
-footprints and land cover, real elevation, and generated building/tree meshes.
+To fly a different combination of existing content, [add a mission](../missions/README.md#add-a-mission). The [catalog builder](../scripts/missions.mjs) validates the definitions at startup. The [runtime catalog](../src/missions/catalog.js) resolves a mission ID to the same chart object used by the scenery loader. The [picker](../src/ui/missionPicker.js) and direct URLs share this lookup.
 
-See the [aircraft guide](../public/aircraft/README.md) to update the Blender airframes. The original procedural models are here.
+For new behavior, start in the subsystem that owns it.
 
-```text
-src/aircraft/airplane.js  # Light aircraft
-src/aircraft/mirage.js    # Mirage 2000
-src/aircraft/phantom.js   # F-4 Phantom
-```
-
-To change flight behavior, edit:
-
-```text
-src/flight/physics.js     # Light aircraft
-src/flight/jetPhysics.js  # Shared Mirage 2000 / F-4 Phantom handling
-```
-
-To add larger world objects such as buildings or future targets, start with:
-
-```text
-src/scenery/terrain.js
-```
+| Task | Entry points |
+| --- | --- |
+| Set up a flight and run the simulation | [Launcher](../src/launch.js), [main loop](../src/main.js) and [fixed simulation clock](../src/flight/simulationClock.js) |
+| Define an aircraft and its actions | [Aircraft guide](../public/aircraft/README.md), [capabilities](../src/aircraft/capabilities.js) and [roster](../src/aircraft/roster.js) |
+| Change flight behavior | [Shared state and Robin physics](../src/flight/physics.js), [jet physics](../src/flight/jetPhysics.js), [attitude](../src/flight/jetAttitude.js) and [Rafale controls](../src/flight/rafale.js) |
+| Inspect procedural fallback models | [Robin](../src/aircraft/airplane.js), [Mirage](../src/aircraft/mirage.js) and [Phantom](../src/aircraft/phantom.js) |
+| Set up cockpit instruments and views | [Seat](../src/aircraft/interior.js), [displays](../src/aircraft/cockpitDisplays.js), [fallback overlay](../src/ui/cockpitOverlay.js) and [camera](../src/rendering/camera.js) |
+| Configure guides and controls | [Flight deck](../src/ui/experience.js), [jet controls](../src/flight/jetControls.js), [HUD](../src/ui/hud.js) and [warnings](../src/ui/warnings.js) |
+| Build a chart or adjust ground contact | [Region guide](../data/README.md), [geography](../src/scenery/geography.js), [terrain](../src/scenery/terrain.js) and [ground detail](../src/scenery/groundDetail.js) |
+| Change navigation | [Minimap](../src/map/minimap.js), [world map](../src/map/worldMap.js), [viewport](../src/map/mapViewport.js) and [destinations](../src/map/destination.js) |
+| Adjust visual effects | [Clouds](../src/effects/clouds.js) and [tracers](../src/effects/machineGun.js) |
 
 ## Asset Conventions
 
@@ -887,7 +862,7 @@ freezes their movement; visual regression fixtures use a fixed cloud state.
 
 ## Experience development and automation
 
-`src/ui/missions.js` presents the regional catalog from `src/regions.js`.
+The [picker](../src/ui/missionPicker.js) and direct URLs use the same [mission catalog](../src/missions/catalog.js). To add a flight on an existing chart, follow the [mission guide](../missions/README.md#add-a-mission).
 `src/aircraft/mirage.js` and
 `src/aircraft/phantom.js` create the jets, while `src/aircraft/capabilities.js`
 declares jet and weapon behavior. `src/flight/jetPhysics.js` implements shared

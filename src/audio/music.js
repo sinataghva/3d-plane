@@ -6,9 +6,9 @@ const pickup = 0.16;
 // Terrain setup and the first rendered frame can each stall the JS thread
 // for several seconds. The audio thread can play already scheduled bars.
 const launchLookahead = 10;
-/** @param {string} aircraft @param {string} [mission] */
-export function musicTheme(aircraft, mission) {
-    return mission === gulf && aircraft === 'rafale' ? gulf : aircraft;
+/** @param {string} aircraft @param {string} [theme] */
+export function musicTheme(aircraft, theme) {
+    return theme === gulf && aircraft === 'rafale' ? gulf : aircraft;
 }
 /** The two Rafales share handling cues. @param {string} theme */
 const scoredAircraft = (theme) => (theme === gulf ? 'rafale' : theme);

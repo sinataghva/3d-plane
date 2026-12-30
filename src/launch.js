@@ -5,7 +5,7 @@ import './ui/flightDeck.css';
 import './ui/mobileHud.css';
 import { createSceneryLoading } from './ui/sceneryLoading.js';
 import { finishLaunchSound, stopMenuMusic } from './audio/menuAudio.js';
-import { selectFlight } from './ui/missions.js';
+import { selectFlight } from './ui/missionPicker.js';
 import { useCurrentBuild } from './ui/buildUpdate.js';
 import { setupMobileViewport } from './ui/mobileViewport.js';
 import {

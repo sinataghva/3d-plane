@@ -37,11 +37,11 @@ export function referenceFrame(origin, elevation = 0) {
 /** Choose one complete source for a nested journey. Both directions use
  * the containing area's slope, datum, water, structures and contact grid.
  * Independently flattened maps cannot be joined at a runtime threshold.
- * @param {import('../regions.js').Region} departure
- * @param {import('../regions.js').Region[]} regions */
+ * @param {import('./regions.js').Region} departure
+ * @param {import('./regions.js').Region[]} regions */
 export function sharedCoverage(departure, regions) {
     const [s, w, n, e] = departure.grid.bounds;
-    const area = (/** @type {import('../regions.js').Region} */ spec) => {
+    const area = (/** @type {import('./regions.js').Region} */ spec) => {
         const [a, b, c, d] = spec.grid.bounds;
         return (c - a) * (d - b);
     };

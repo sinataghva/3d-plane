@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readCatalog } from '../../scripts/missions.mjs';
 const ready = async (page) =>
     expect(page.locator('#scenery-loading')).toHaveCount(0, { timeout: 45000 });
 test('selection uses local rendered cards and switches between clean flight sessions', async ({
@@ -125,15 +126,15 @@ test.describe('touchscreen', () => {
 
 test('mission card images and titles align', async ({ page }, info) => {
     await page.goto('/3d-plane/');
-    await expect(page.locator('.mission-card')).toHaveCount(5);
+    await expect(page.locator('.mission-card')).toHaveCount(
+        readCatalog().missions.length
+    );
     for (const selector of ['.mission-photo', '.mission-copy strong']) {
         const tops = await page
             .locator(`.mission-card ${selector}`)
             .evaluateAll((elements) =>
                 elements.map((element) => element.getBoundingClientRect().top)
             );
-        expect(Math.abs(tops[0] - tops[1])).toBeLessThan(1);
-        expect(Math.abs(tops[2] - tops[3])).toBeLessThan(1);
         expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
     }
     await page.screenshot({

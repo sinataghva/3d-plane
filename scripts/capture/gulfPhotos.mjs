@@ -74,7 +74,7 @@ export async function gulfPhoto(page, origin, shot) {
             import './ui/styles.css';
             import {beginCityStartup} from './flight/cityStartup.js';
             import {startApp} from './main.js';
-            import {missionFor} from './ui/missions.js';
+            import {missionFor} from './missions/catalog.js';
             import * as inspection from './automation/draftFlight.js';
             const mission = missionFor('al-dhafra');
             await startApp(mission, null, beginCityStartup(mission.id), inspection);

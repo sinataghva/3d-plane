@@ -1,6 +1,6 @@
 import { BufferGeometry } from 'three';
 
-import { regions } from '../regions.js';
+import { regions } from './regions.js';
 export const landmarkSizes = new Map(
     regions.flatMap((spec) => Object.entries(spec.landmarks))
 );

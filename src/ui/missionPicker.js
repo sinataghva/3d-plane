@@ -7,23 +7,13 @@ import {
     playMenuSound,
     launchCue
 } from '../audio/menuAudio.js';
-import { MISSIONS } from '../regions.js';
-export { MISSIONS };
-const missions = Object.values(MISSIONS).sort(
-    (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)
-);
-/** @param {string|null} id */
-export function missionFor(id) {
-    return id && Object.hasOwn(MISSIONS, id)
-        ? MISSIONS[/** @type {keyof typeof MISSIONS} */ (id)]
-        : missions[0];
-}
+import { missions, findMission } from '../missions/catalog.js';
+
 /** A navigation boundary releases WebGL, listeners, textures and pending flight tasks. */
 export function selectFlight() {
     const query = new URLSearchParams(location.search);
-    const requested = query.get('mission');
-    if (requested && Object.hasOwn(MISSIONS, requested))
-        return Promise.resolve(missionFor(requested));
+    const requested = findMission(query.get('mission'));
+    if (requested) return Promise.resolve(requested);
     // Existing opt-in tooling and regression URLs retain their default experience.
     if (query.has('automation') || query.has('visual'))
         return Promise.resolve(missions[0]);

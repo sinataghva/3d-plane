@@ -1,0 +1,32 @@
+{
+    "id": "paris",
+    "region": "paris",
+    "aircraft": "rafale",
+    "companions": ["alpha-jet", "atlas"],
+    "name": "Rafale · Patrouille de France Alpha Jets",
+    "description": "Take off in the Rafale or lead the Patrouille de France.",
+    "traits": ["Air show", "Formation flying", "Sightseeing"],
+    "order": 4,
+    "badge": "french",
+    "playLabel": "Paris",
+    "image": "paris.png",
+    "preview": "rafale-eiffel",
+    "portraitPreview": "rafale-eiffel-portrait",
+    "loadingSlides": [
+        {
+            "image": "rafale-display",
+            "caption": "Le Bourget",
+            "detail": "Depart in the Rafale C during the Paris Air Show."
+        },
+        {
+            "image": "athos",
+            "caption": "Patrouille de France",
+            "detail": "Take the lead and call the tricolour Éclatement."
+        },
+        {
+            "image": "seine",
+            "caption": "The Seine at sunset",
+            "detail": "Try Broken clouds at sunset for a pink sky over Paris."
+        }
+    ]
+}

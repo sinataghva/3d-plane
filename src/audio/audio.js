@@ -52,8 +52,9 @@ export function flightMix(state, cockpit = false) {
 }
 
 /** One persistent audio graph, with bounded loops and short event voices.
- * @param {string[]} displayEngines */
-export function createFlightAudio(displayEngines = []) {
+ * @param {string[]} displayEngines
+ * @param {string} [theme] */
+export function createFlightAudio(displayEngines = [], theme) {
     /** @type {AudioContext} */
     let context;
     /** @type {GainNode} */
@@ -381,7 +382,7 @@ export function createFlightAudio(displayEngines = []) {
                     ? preferences.musicLevel
                     : 0;
             const music = score.update(
-                musicTheme(state.aircraft ?? '', state.mission),
+                musicTheme(state.aircraft ?? '', theme),
                 musicLevel,
                 active,
                 musicDuck(

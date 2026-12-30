@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
+import { readCatalog } from '../../scripts/missions.mjs';
 import { enableTouch } from './quality.js';
+
+const { missions, regions } = readCatalog();
+const count = missions.length;
+const playLabel = (index) => {
+    const mission = missions[index];
+    const title =
+        mission.title ?? regions.find((r) => r.id === mission.region).title;
+    return 'Play ' + (mission.playLabel ?? title.split(' · ')[0]);
+};
 
 test('flight selection follows keyboard focus across the ends of the list', async ({
     page
@@ -7,13 +17,13 @@ test('flight selection follows keyboard focus across the ends of the list', asyn
     await page.goto('/3d-plane/');
     const cards = page.locator('.mission-card');
     const selected = page.locator('.mission-card[aria-pressed=true]');
-    await expect(cards).toHaveCount(5);
+    await expect(cards).toHaveCount(count);
     await cards.first().focus();
     for (const [key, index] of [
-        ['ArrowLeft', 4],
+        ['ArrowLeft', count - 1],
         ['ArrowRight', 0],
-        ['End', 4],
-        ['ArrowUp', 3],
+        ['End', count - 1],
+        ['ArrowUp', count - 2],
         ['Home', 0],
         ['ArrowDown', 1]
     ]) {
@@ -29,10 +39,10 @@ test('flight selection follows keyboard focus across the ends of the list', asyn
             await card.locator('.mission-copy span').textContent()
         );
     }
-    await expect(page.locator('#fly-button')).toHaveText('Play Luxeuil');
+    await expect(page.locator('#fly-button')).toHaveText(playLabel(1));
 });
 
-test('all five flights stay readable and tappable on compact screens', async ({
+test('all flights stay readable and tappable on compact screens', async ({
     browser
 }, info) => {
     const page = await browser.newPage({
@@ -43,7 +53,7 @@ test('all five flights stay readable and tappable on compact screens', async ({
     await enableTouch(page);
     await page.goto('/3d-plane/');
     const cards = page.locator('.mission-card');
-    await expect(cards).toHaveCount(5);
+    await expect(cards).toHaveCount(count);
     for (const [width, height, side, bottom] of [
         [320, 568, 0, 0],
         [568, 320, 0, 0],
@@ -113,13 +123,45 @@ test('all five flights stay readable and tappable on compact screens', async ({
             });
             expect(problems, width + '×' + height).toEqual([]);
         }
-        await expect(page.locator('#fly-button')).toHaveText('Play Al Dhafra');
+        await expect(page.locator('#fly-button')).toHaveText(
+            playLabel(count - 1)
+        );
         await expect(page.locator('.mission-aircraft')).toContainText(
-            'Rafale C'
+            missions.at(-1).name
         );
         await page.screenshot({
             path: info.outputPath('selector-' + width + '.png')
         });
     }
     await page.close();
+});
+
+test('a longer catalog scrolls within the card list and keeps Play in view', async ({
+    page
+}) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.goto('/3d-plane/');
+    const list = page.locator('.mission-cards');
+    // Exercise overflow on both axes without adding test flights to the app.
+    await list.evaluate((cards) => {
+        for (let i = 0; i < 8; i++)
+            cards.append(cards.lastElementChild.cloneNode(true));
+    });
+    for (const [width, height] of [
+        [568, 320],
+        [320, 568]
+    ]) {
+        await page.setViewportSize({ width, height });
+        const last = list.locator('button').last();
+        await last.focus();
+        await expect(last).toBeInViewport({ ratio: 0.99 });
+        await expect(page.locator('#fly-button')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.mission-footer')).toBeInViewport({
+            ratio: 1
+        });
+        expect(
+            await list.evaluate((cards) => cards.scrollTop + cards.scrollLeft)
+        ).toBeGreaterThan(0);
+        await list.locator('button').first().focus();
+    }
 });

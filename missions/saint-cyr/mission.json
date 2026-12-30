@@ -1,0 +1,28 @@
+{
+    "id": "saint-cyr",
+    "region": "saint-cyr",
+    "aircraft": "cessna",
+    "name": "Robin DR400",
+    "description": "A quiet departure, royal gardens, and room to wander.",
+    "traits": ["Relaxed pace", "Gentle handling", "Sightseeing"],
+    "order": 1,
+    "image": "saint-cyr.png",
+    "preview": "sunset-approach",
+    "loadingSlides": [
+        {
+            "image": "versailles",
+            "caption": "Above Versailles",
+            "detail": "Discover the palace and its gardens from the air."
+        },
+        {
+            "image": "cockpit",
+            "caption": "Rain over Saint-Cyr",
+            "detail": "Choose Rain in the Flight deck for a wet approach."
+        },
+        {
+            "image": "evening",
+            "caption": "An evening at Saint-Cyr",
+            "detail": "A quiet airfield, with room to wander."
+        }
+    ]
+}

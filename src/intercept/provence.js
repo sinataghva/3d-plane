@@ -12,6 +12,7 @@ import { loadGulfPilot, neutralGulfSkin } from '../aircraft/gulfPilot.js';
  * @param {import('three').Object3D} airplane
  * @param {import('../flight/physics.js').PlaneState} state
  * @param {URLSearchParams} options
+ * @param {boolean} draft
  */
 export async function createProvence(
     world,
@@ -20,10 +21,11 @@ export async function createProvence(
     canvas,
     airplane,
     state,
-    options
+    options,
+    draft
 ) {
     state.taxiSteering = true;
-    const review = import.meta.env.DEV && state.mission === 'gulf';
+    const review = import.meta.env.DEV && draft;
     const study = options.get('intercept') ?? '';
     const rehearsal =
         import.meta.env.DEV &&

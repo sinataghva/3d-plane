@@ -14,8 +14,10 @@ This file contains shared project guidance and is intended to be tracked.
 
 ## Project structure
 
-Open Skies is a Three.js/Vite browser flight simulator. Saint-Cyr, Luxeuil,
-Tehran and Paris showcase a shared engine for flying over real-world regions.
+Open Skies is a reusable Three.js/Vite browser flight simulation engine.
+Saint-Cyr, Luxeuil, Tehran, Paris and Al Dhafra showcase its capabilities.
+Keep shared behavior in engine modules and select it through
+[mission definitions](missions/README.md). Keep geography in region files.
 Aim for realistic visuals, gradual detail transitions and smooth flight on
 Mac and mobile. Keep memory bounded as the mapped area grows.
 
@@ -40,7 +42,9 @@ spanning several areas, apply each guide to its part of the change.
 ### Entry points
 
 - `src/main.js`: application setup and simulation/render loop.
-- `data/*/region.json`, `src/regions.js`, `src/ui/missions.js`: flight definitions, catalog and selection.
+- `missions/*/mission.json`, `scripts/missions.mjs`, `src/missions/catalog.js`: flight definitions, validation and lookup.
+- `src/launch.js`, `src/ui/missionPicker.js`: startup and selection.
+- `data/*/region.json`, `src/scenery/regions.js`: regional metadata and pack paths.
 - `src/display/`: formation flights, aircraft handoff and Atlas controls.
 - `src/flight/input.js`, `src/ui/experience.js`, `src/flight/jetControls.js`: flight controls/UI.
 - `src/map/worldMap.js`, `src/map/mapViewport.js`, `src/map/destination.js`: map and navigation.

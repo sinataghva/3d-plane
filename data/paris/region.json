@@ -36,25 +36,5 @@
         "sacre": 85,
         "notre": 128,
         "pyramid": 36
-    },
-    "flights": [
-        {
-            "id": "paris",
-            "aircraft": "rafale",
-            "companions": ["alpha-jet", "atlas"],
-            "image": "paris.png",
-            "preview": "rafale-eiffel",
-            "portraitPreview": "rafale-eiffel-portrait",
-            "name": "Rafale · Patrouille de France Alpha Jets",
-            "description": "Take off in the Rafale or lead the Patrouille de France.",
-            "traits": [
-                "Air show",
-                "Formation flying",
-                "Sightseeing"
-            ],
-            "order": 4,
-            "badge": "french",
-            "playLabel": "Paris"
-        }
-    ]
+    }
 }

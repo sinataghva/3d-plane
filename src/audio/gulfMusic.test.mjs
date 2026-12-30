@@ -2,8 +2,8 @@ import { expect, test, vi } from 'vitest';
 import { createPhraseSelector, createScore, musicTheme } from './music.js';
 
 test('the Gulf Rafale plays complete 48-bar cycles under changing flight cues', () => {
-    expect(musicTheme('rafale', 'paris')).toBe('rafale');
-    expect(musicTheme('alpha-jet', 'paris')).toBe('alpha-jet');
+    expect(musicTheme('rafale')).toBe('rafale');
+    expect(musicTheme('alpha-jet', 'al-dhafra')).toBe('alpha-jet');
     expect(musicTheme('rafale', 'al-dhafra')).toBe('al-dhafra');
     const next = createPhraseSelector('al-dhafra');
     const requests = [

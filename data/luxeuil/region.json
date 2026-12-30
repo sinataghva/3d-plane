@@ -23,23 +23,6 @@
         "life": "life.json",
         "credits": "README.md"
     },
-    "flights": [
-        {
-            "id": "luxeuil",
-            "aircraft": "mirage",
-            "image": "luxeuil.png",
-            "preview": "mirage-evening",
-            "name": "Mirage 2000",
-            "description": "Light the afterburner and explore the foothills of the Vosges.",
-            "traits": [
-                "Jet speed",
-                "Responsive handling",
-                "Navigation"
-            ],
-            "order": 2,
-            "badge": "french"
-        }
-    ],
     "crossings": [
         [
             "w524216533-0",

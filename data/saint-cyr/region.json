@@ -23,21 +23,5 @@
         "life": "life.json",
         "credits": "README.md"
     },
-    "departure": "longest",
-    "flights": [
-        {
-            "id": "saint-cyr",
-            "aircraft": "cessna",
-            "image": "saint-cyr.png",
-            "preview": "sunset-approach",
-            "name": "Robin DR400",
-            "description": "A quiet departure, royal gardens, and room to wander.",
-            "traits": [
-                "Relaxed pace",
-                "Gentle handling",
-                "Sightseeing"
-            ],
-            "order": 1
-        }
-    ]
+    "departure": "longest"
 }

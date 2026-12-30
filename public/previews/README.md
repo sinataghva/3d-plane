@@ -10,6 +10,10 @@ The flight menu shows a card for each destination and a full-screen background f
 | [Paris](paris.png) | Rafale beside the Eiffel Tower ([wide](paris-loading/rafale-eiffel.webp), [portrait](paris-loading/rafale-eiffel-portrait.webp)) | [Rafale alongside the Patrouille](paris-loading/rafale-display.webp), [Alpha Jets opening their smoke fan](paris-loading/athos.webp), [Broken clouds over the Seine at sunset](paris-loading/seine.webp) |
 | [Al Dhafra](al-dhafra.webp) | Provence Six over a container ship ([wide](al-dhafra-loading/gulf-patrol.webp), [portrait](al-dhafra-loading/gulf-patrol-portrait.webp)) | [Six Rafales at 31L](al-dhafra-loading/apron.webp), [tanker fly-by at sunset](al-dhafra-loading/departure.webp), [visual contact over the coast](al-dhafra-loading/contact.webp) |
 
+## Connect images to a mission
+
+Each [mission definition](../../missions/README.md#picker-and-loading-images) names its card, background and optional slideshow. Store the files here under the mission ID, even when two flights share a chart. The engine reads captions and framing from the same definition.
+
 ## Capture the images
 
 Start the [local development server](../../README.md#run-locally) with Node.js 24. The capture scripts use Playwright Chromium with WebGPU Ultra and the WebP encoder `cwebp` (libwebp). From the repository root, run these commands in a second terminal, using the origin printed by Vite.

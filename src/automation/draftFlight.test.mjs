@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { MISSIONS, packPath, regions } from '../regions.js';
+import { findMission } from '../missions/catalog.js';
+import { packPath, regions } from '../scenery/regions.js';
 import { createFlightAutomation } from './automation.js';
 import { createPlaneState, resetPlaneState } from '../flight/physics.js';
 import { draftMission, inspectFlight } from './draftFlight.js';
@@ -22,20 +23,19 @@ it('opens an isolated draft with the display jet and no public assignment', asyn
     expect(flight).toMatchObject({
         aircraft: 'rafale',
         region: {
-            flights: [],
             delivery: { terrain: true, rural: false },
             departure: { icao: 'ZZZZ', runwayRef: '09/27' }
         }
     });
     expect(flight.companions).toBeUndefined();
     expect(flight.range).toBeUndefined();
-    expect(MISSIONS[flight.id]).toBeUndefined();
-    const registered = MISSIONS['al-dhafra'];
+    expect(findMission(flight.id)).toBeUndefined();
+    const registered = findMission('al-dhafra');
     expect(regions).toContain(registered.region);
     expect(registered.region.id).toBe(flight.region.id);
     expect(packPath(registered.region)).not.toBe(packPath(flight.region));
-    expect(MISSIONS.paris.aircraft).toBe('rafale');
-    expect(MISSIONS.paris.companions).toEqual(['alpha-jet', 'atlas']);
+    expect(findMission('paris').aircraft).toBe('rafale');
+    expect(findMission('paris').companions).toEqual(['alpha-jet', 'atlas']);
 });
 
 it('relocates only after local height and contacts are ready and preserves caches between inspection steps', async () => {

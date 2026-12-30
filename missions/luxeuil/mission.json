@@ -1,0 +1,29 @@
+{
+    "id": "luxeuil",
+    "region": "luxeuil",
+    "aircraft": "mirage",
+    "name": "Mirage 2000",
+    "description": "Light the afterburner and explore the foothills of the Vosges.",
+    "traits": ["Jet speed", "Responsive handling", "Navigation"],
+    "order": 2,
+    "badge": "french",
+    "image": "luxeuil.png",
+    "preview": "mirage-evening",
+    "loadingSlides": [
+        {
+            "image": "mirage-countryside",
+            "caption": "Between the clouds",
+            "detail": "Trace the rivers of Haute-Saône through gaps in the clouds."
+        },
+        {
+            "image": "mirage-afterburner",
+            "caption": "Light the afterburner",
+            "detail": "Start your departure from Luxeuil."
+        },
+        {
+            "image": "mirage-evening",
+            "caption": "The evening flight",
+            "detail": "Find your own route through the sunset."
+        }
+    ]
+}

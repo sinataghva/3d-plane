@@ -2,6 +2,8 @@
 
 The active flight and display aircraft use painted Blender airframes. The game keeps its own flight dynamics, instruments, weapons, gear animations, lights and formation identifiers. Procedural aircraft remain available for scenery, the original-model comparison and failed asset loads.
 
+To fly an existing model, choose its [aircraft ID](../../src/aircraft/capabilities.js) in a [mission definition](../../missions/README.md#aircraft-and-activities). The [roster](../../src/aircraft/roster.js) checks which aircraft can launch or take over. A parked model stays part of the scenery.
+
 | Asset | Airframe | Moving parts on the Blender model |
 | --- | --- | --- |
 | `mirage.glb` | Mirage 2000-5F, EC 1/2 Cigognes | Elevons and rudder |

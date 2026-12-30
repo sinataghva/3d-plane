@@ -1,6 +1,5 @@
 import { globSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { flightRoster } from '../../src/aircraft/roster.js';
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -26,7 +25,6 @@ export function regionSources(region) {
 }
 
 export function readRegions(root = 'data') {
-    const flights = new Set();
     return globSync('*/region.json', { cwd: root })
         .sort()
         .map((file) => {
@@ -113,38 +111,6 @@ export function readRegions(root = 'data') {
                         (Number.isFinite(spec[plane]) && spec[plane] > 0),
                     plane
                 );
-            const missions = spec.flights ?? [
-                { id, aircraft: 'cessna', name: 'Robin DR400' }
-            ];
-            check(Array.isArray(missions) && missions.length, 'flights');
-            for (const flight of missions) {
-                check(
-                    typeof flight.id === 'string' &&
-                        slug.test(flight.id) &&
-                        !flights.has(flight.id),
-                    'duplicate or invalid flight id'
-                );
-                flights.add(flight.id);
-                check(typeof flight.name === 'string', 'flight name');
-                try {
-                    flightRoster(flight);
-                } catch (error) {
-                    throw Error(
-                        `${file} flight ${flight.id}: ${error.message}`,
-                        { cause: error }
-                    );
-                }
-                for (const image of [
-                    flight.image,
-                    flight.preview,
-                    flight.portraitPreview
-                ]) {
-                    check(
-                        !image || /^[\w-]+(?:\.(?:png|webp))?$/.test(image),
-                        'image'
-                    );
-                }
-            }
             // Existing authored sites have their own placement functions.
             // A plain footprint needs only its source ID and optional span.
             const landmarks = Object.create(null),
@@ -196,7 +162,7 @@ export function readRegions(root = 'data') {
                 compact,
                 sources,
                 grid,
-                flights: missions,
+                flights: spec.flights,
                 landmarks,
                 mapped: Object.keys(mapped).length ? mapped : undefined,
                 landmarkBytes: Object.fromEntries(

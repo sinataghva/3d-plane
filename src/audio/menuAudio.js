@@ -92,14 +92,14 @@ function tickPreview() {
     );
     if (audible) score.preview(previewId, prefs.musicLevel, loading);
 }
-/** @param {{aircraft:string,id:string}} flight */
+/** @param {{aircraft:string,music?:string}} flight */
 export function previewMusic(flight, launching = false) {
     const prefs = audioSettings();
     if (!context || !prefs.music || !prefs.musicLevel || !prefs.volume) {
         stopMenuMusic();
         return;
     }
-    previewId = musicTheme(flight.aircraft, flight.id);
+    previewId = musicTheme(flight.aircraft, flight.music);
     loading = launching;
     if (!timer) {
         timer = window.setInterval(tickPreview, 100);

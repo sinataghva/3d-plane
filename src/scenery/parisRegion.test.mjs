@@ -10,7 +10,7 @@ import { createGeography } from './geography.js';
 import { parisContains, parisLandmarks } from './parisLandmarks.js';
 import { architecture, createArchitecture } from './parisArchitecture.js';
 import { DoubleSide, MeshLambertMaterial, Raycaster, Vector3 } from 'three';
-import { missionFor } from '../ui/missions.js';
+import { missionFor } from '../missions/catalog.js';
 
 /** @param {string} name */
 function read(name) {

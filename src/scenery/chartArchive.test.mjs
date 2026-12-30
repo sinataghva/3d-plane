@@ -13,7 +13,7 @@ import { text } from 'node:stream/consumers';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { openChart, saveChart } from '../../scripts/scenery/chartArchive.mjs';
 import { readGeography, readRegions } from '../../scripts/scenery/regions.mjs';
-import { packPath } from '../regions.js';
+import { packPath } from './regions.js';
 
 let root;
 afterEach(() => {

@@ -1,7 +1,7 @@
 import { sceneryBudget } from './scenery/sceneryBudget.js';
 import { sharedCoverage } from './scenery/referenceFrame.js';
 import { selectDeparture } from './scenery/geography.js';
-import { packPath, regions } from './regions.js';
+import { packPath, regions } from './scenery/regions.js';
 import { prepareGroundSurface } from './scenery/groundPages.js';
 import { loadRegion } from './scenery/loadRegion.js';
 import { createInterior } from './aircraft/interior.js';
@@ -121,7 +121,7 @@ window.addEventListener('unhandledrejection', (event) => {
     reportRuntimeError(event.reason);
 });
 
-/** @param {ReturnType<import('./ui/missions.js').missionFor>} mission
+/** @param {import('./missions/catalog.js').Mission} mission
  * @param {ReturnType<typeof import('./ui/sceneryLoading.js').createSceneryLoading> | null} sceneryLoading
  * @param {{compact:boolean,finish:()=>void}} startup
  * @param {typeof import('./automation/draftFlight.js')|null} [draft] */
@@ -171,7 +171,8 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         ? aircraftCapabilities(roster.transport)
         : null;
     const flightAudio = createFlightAudio(
-        roster.companions.map((id) => aircraftCapabilities(id).engine)
+        roster.companions.map((id) => aircraftCapabilities(id).engine),
+        mission.music
     );
     document.body.classList.toggle(
         'bomb-aircraft',
@@ -200,7 +201,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         }
     }
     document.title = `${mission.title} · Open Skies`;
-    const interception = mission.id === 'al-dhafra';
+    const interception = mission.scenario === 'provence';
     updateFlightGuide(roster.primary, roster, interception);
     const mapCaption = document.querySelector('#world-map p');
     if (mapCaption)
@@ -302,9 +303,13 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
     const planeState = createPlaneState(roster.primary);
     planeState.mission = mission.id;
     const settings = new URLSearchParams(location.search);
+    const draftProvence =
+        import.meta.env.DEV &&
+        !!draft &&
+        !interception &&
+        settings.get('provence') === '1';
     const provence =
-        interception ||
-        (import.meta.env.DEV && draft && settings.get('provence') === '1')
+        interception || draftProvence
             ? await (
                   await import('./intercept/provence.js')
               ).createProvence(
@@ -314,7 +319,8 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
                   renderer.domElement,
                   airplane,
                   planeState,
-                  settings
+                  settings,
+                  draftProvence
               )
             : null;
     provence?.reset();
@@ -802,6 +808,7 @@ export async function startApp(mission, sceneryLoading, startup, draft) {
         planeState,
         cameraMode,
         airfield: mission.airfield,
+        missionGuide: mission.guide,
         onRestart: resetFlight,
         onTakeControl: () => {
             if (automation?.active) automation.release();

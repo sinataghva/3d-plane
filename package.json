@@ -1,7 +1,7 @@
 {
     "name": "3d-plane",
     "version": "1.0.0",
-    "description": "Web-based 3D model of a plane using Three.js",
+    "description": "Open Skies browser flight simulation engine and showcase missions built with Three.js and Vite",
     "type": "module",
     "main": "src/main.js",
     "scripts": {

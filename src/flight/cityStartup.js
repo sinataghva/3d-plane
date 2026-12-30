@@ -1,4 +1,4 @@
-import { MISSIONS } from '../regions.js';
+import { findMission } from '../missions/catalog.js';
 import { isIosDevice } from './recovery.js';
 
 // An interrupted WebKit process can't call the renderer's device-loss hook.
@@ -6,8 +6,11 @@ import { isIosDevice } from './recovery.js';
 const key = 'open-skies.city-start';
 const expiry = 120000;
 
-/** @param {string} mission @param {import('../regions.js').Region} [region] */
-export function beginCityStartup(mission, region = MISSIONS[mission]?.region) {
+/** @param {string} mission @param {import('../scenery/regions.js').Region} [region] */
+export function beginCityStartup(
+    mission,
+    region = findMission(mission)?.region
+) {
     const compact = !!region?.compact && isIosDevice();
     const version = region?.version;
     const normal = { compact, menu: false, finish() {} };

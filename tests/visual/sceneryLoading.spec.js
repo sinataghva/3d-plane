@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readRegions } from '../../scripts/scenery/regions.mjs';
+import { readCatalog } from '../../scripts/missions.mjs';
 
 /** Hold the scenery download so the loading UI can be inspected reliably. */
 async function holdScenery(page, region = 'tehran') {
@@ -14,13 +14,13 @@ async function holdScenery(page, region = 'tehran') {
     return release;
 }
 
-for (const mission of readRegions().flatMap((r) =>
-    r.flights.filter((f) => f.preview).map((f) => ({ ...f, title: r.title, pack: r.id }))
-)) {
-    const region = mission.id;
-    const destination = mission.title.split(' · ')[0];
+const { missions, regions } = readCatalog();
+for (const mission of missions.filter((m) => m.loadingSlides?.length > 1)) {
+    const { id, region, loadingSlides } = mission;
+    const title = mission.title ?? regions.find((r) => r.id === region).title;
+    const destination = title.split(' · ')[0];
 
-    test(`${destination} rotates photographs, pauses, reports real stages and exits on the first frame`, async ({
+    test(`${id} rotates photographs, pauses, reports real stages and exits on the first frame`, async ({
         page
     }, info) => {
         test.setTimeout(60000);
@@ -43,9 +43,9 @@ for (const mission of readRegions().flatMap((r) =>
                     window.loadingStages.push(text);
             }).observe(document, { childList: true, subtree: true });
         });
-        const release = await holdScenery(page, mission.pack);
+        const release = await holdScenery(page, region);
         try {
-            await page.goto(`/3d-plane/?mission=${region}`);
+            await page.goto(`/3d-plane/?mission=${id}`);
             const loading = page.locator('#scenery-loading');
             await expect(loading.getByRole('status')).toHaveText(
                 `Loading ${destination} scenery…`
@@ -62,7 +62,7 @@ for (const mission of readRegions().flatMap((r) =>
                                 ).length
                         )
                 )
-                .toBe(3);
+                .toBe(loadingSlides.length);
             await expect(
                 loading.getByRole('button', { name: 'Pause slideshow' })
             ).toBeVisible();
@@ -87,7 +87,7 @@ for (const mission of readRegions().flatMap((r) =>
                 )
             ).toBe(true);
             await page.screenshot({
-                path: info.outputPath(`${region}-loading-first-desktop.png`)
+                path: info.outputPath(`${id}-loading-first-desktop.png`)
             });
             // A real three-second interval must advance the photographs.
             await loading
@@ -100,12 +100,12 @@ for (const mission of readRegions().flatMap((r) =>
                 .getByRole('button', { name: 'Pause slideshow' })
                 .click();
             await page.screenshot({
-                path: info.outputPath(`${region}-loading-second-desktop.png`)
+                path: info.outputPath(`${id}-loading-second-desktop.png`)
             });
-            expect(photographs.length).toBe(3);
+            expect(photographs.length).toBe(loadingSlides.length);
             expect(
                 photographs.every((url) =>
-                    url.includes(`/previews/${region}-loading/`)
+                    url.includes(`/previews/${id}-loading/`)
                 )
             ).toBe(true);
             release();
@@ -129,7 +129,7 @@ for (const mission of readRegions().flatMap((r) =>
         }
     });
 
-    test(`${destination} mobile loading respects reduced motion and fits landscape and portrait`, async ({
+    test(`${id} mobile loading respects reduced motion and fits landscape and portrait`, async ({
         browser
     }, info) => {
         const context = await browser.newContext({
@@ -139,21 +139,15 @@ for (const mission of readRegions().flatMap((r) =>
             reducedMotion: 'reduce'
         });
         const page = await context.newPage();
-        const portraitPhoto = {
-            'al-dhafra': 'apron',
-            paris: 'rafale-display',
-            luxeuil: 'mirage-countryside',
-            tehran: 'phantom-mountains'
-        }[region];
-        await page.addInitScript(
-            (start) => {
-                Math.random = () => start;
-            },
-            region === 'tehran' ? 0.85 : 0
-        );
-        const release = await holdScenery(page, mission.pack);
+        const start = id === 'tehran' ? 0.85 : 0;
+        const portraitPhoto =
+            loadingSlides[Math.floor(start * loadingSlides.length)].image;
+        await page.addInitScript((value) => {
+            Math.random = () => value;
+        }, start);
+        const release = await holdScenery(page, region);
         try {
-            await page.goto(`/3d-plane/?mission=${region}`);
+            await page.goto(`/3d-plane/?mission=${id}`);
             await expect(
                 page.locator('.flight-loading-slide.is-first')
             ).toBeVisible();
@@ -204,9 +198,7 @@ for (const mission of readRegions().flatMap((r) =>
                     );
                 }
                 await page.screenshot({
-                    path: info.outputPath(
-                        `${region}-loading-mobile-${name}.png`
-                    )
+                    path: info.outputPath(`${id}-loading-mobile-${name}.png`)
                 });
             }
         } finally {
@@ -215,7 +207,7 @@ for (const mission of readRegions().flatMap((r) =>
         }
     });
 
-    test(`${destination} touch loading can pause and resume the slideshow`, async ({
+    test(`${id} touch loading can pause and resume the slideshow`, async ({
         browser
     }, info) => {
         const context = await browser.newContext({
@@ -224,9 +216,9 @@ for (const mission of readRegions().flatMap((r) =>
             hasTouch: true
         });
         const page = await context.newPage();
-        const release = await holdScenery(page, mission.pack);
+        const release = await holdScenery(page, region);
         try {
-            await page.goto(`/3d-plane/?mission=${region}`);
+            await page.goto(`/3d-plane/?mission=${id}`);
             await page.getByRole('button', { name: 'Pause slideshow' }).tap();
             await expect(
                 page.getByRole('button', { name: 'Play slideshow' })
@@ -236,7 +228,7 @@ for (const mission of readRegions().flatMap((r) =>
                 page.getByRole('button', { name: 'Pause slideshow' })
             ).toBeVisible();
             await page.screenshot({
-                path: info.outputPath(`${region}-loading-touch.png`)
+                path: info.outputPath(`${id}-loading-touch.png`)
             });
         } finally {
             release();

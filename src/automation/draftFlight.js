@@ -1,9 +1,9 @@
-// Dev-only flight harness. The isolated package has no entry in MISSIONS,
+// Dev-only flight harness. The isolated package has no entry in the mission catalog,
 // the selector or the production build.
 import { prepareGroundSurface } from '../scenery/groundPages.js';
 import { FIXED_STEP } from '../flight/simulationClock.js';
 
-/** @returns {Promise<ReturnType<typeof import('../ui/missions.js').missionFor>>} */
+/** @returns {Promise<import('../missions/catalog.js').Mission>} */
 export async function draftMission() {
     const id = 'gulf';
     const delivery = { root: '__draft', version: 'local', terrain: true };
@@ -45,8 +45,7 @@ export async function draftMission() {
             near: 2,
             sources,
             landmarks: {},
-            landmarkBytes: {},
-            flights: []
+            landmarkBytes: {}
         }
     };
 }

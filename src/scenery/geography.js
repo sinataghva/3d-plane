@@ -115,7 +115,7 @@ function departureStrip(data, runways, departure) {
     return { airport, runway, a, b, length };
 }
 
-/** @param {Geography} world @param {import('../regions.js').Region} local */
+/** @param {Geography} world @param {import('./regions.js').Region} local */
 export function selectDeparture(world, local) {
     const { a, b, length, runway } = departureStrip(
         world.data,

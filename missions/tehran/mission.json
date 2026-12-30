@@ -1,0 +1,33 @@
+{
+    "id": "tehran",
+    "region": "tehran",
+    "aircraft": "phantom",
+    "companions": ["golden-crown"],
+    "range": "southern",
+    "name": "F-4 Phantom · Golden Crown F-5s",
+    "description": "Depart Mehrabad in the F-4, or take command of the Golden Crown F-5 formation.",
+    "traits": ["Twin-engine jet", "Imperial Iranian livery", "Free flight"],
+    "order": 3,
+    "badge": "iiaf",
+    "image": "tehran.png",
+    "preview": "phantom-stadium",
+    "portraitPreview": "phantom-stadium-portrait",
+    "loadingSlides": [
+        {
+            "image": "phantom-azadi",
+            "caption": "Above Azadi Square",
+            "detail": "Explore Tehran in the F-4 Phantom."
+        },
+        {
+            "image": "golden-crown",
+            "caption": "Fly with Golden Crown",
+            "detail": "Take command of the six-aircraft formation.",
+            "centered": true
+        },
+        {
+            "image": "phantom-mountains",
+            "caption": "Haze over the Alborz",
+            "detail": "Watch the distant ridges fade into the evening haze."
+        }
+    ]
+}

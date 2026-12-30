@@ -1,0 +1,37 @@
+{
+    "id": "al-dhafra",
+    "region": "gulf",
+    "aircraft": "rafale",
+    "scenario": "provence",
+    "music": "al-dhafra",
+    "guide": {
+        "label": "Interception",
+        "brief": "P6, follow P5 at 13 km/h. Turn left onto 31L. Four drones every two minutes. Hold M or tap the minimap for L16. Q or tap radar to zoom. Within 16 km, use Lock then Launch or press Space twice. Team includes your kills. The eleventh impact ends the mission.",
+        "taxi": "Provence Six, follow P5 at 13 km/h. Turn left onto 31L and take off toward the Gulf when clear."
+    },
+    "name": "Rafale C · 1/7 Provence",
+    "description": "Scramble from the apron and intercept incoming drones in a fictional arcade challenge.",
+    "traits": ["Interception", "Radar", "Gulf coast"],
+    "order": 5,
+    "badge": "french",
+    "image": "al-dhafra.webp",
+    "preview": "gulf-patrol",
+    "portraitPreview": "gulf-patrol-portrait",
+    "loadingSlides": [
+        {
+            "image": "apron",
+            "caption": "Provence Six · Runway 31L",
+            "detail": "Five Rafales ahead. Follow P5 at 13 km/h, then turn left onto 31L toward the Gulf."
+        },
+        {
+            "image": "departure",
+            "caption": "Defend your sector",
+            "detail": "Hold M or tap the minimap for L16. Press Q or tap the radar range to zoom."
+        },
+        {
+            "image": "contact",
+            "caption": "Visual contact",
+            "detail": "Within 16 km, tap Lock then Launch, or press Space to search and again on lock."
+        }
+    ]
+}

@@ -2,15 +2,22 @@ import { fileURLToPath, URL } from 'node:url';
 
 import { execFileSync } from 'node:child_process';
 
+import { readCatalog } from './scripts/missions.mjs';
 import { cityPlugin } from './scripts/scenery/cityPlugin.js';
 import { defineConfig } from 'vite';
 
+const { regions, missions } = readCatalog();
 const buildId =
     process.env.GITHUB_SHA ||
     execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 
 export default defineConfig({
     base: '/3d-plane/',
+    define: {
+        'import.meta.env.VITE_MISSION_CATALOG': JSON.stringify(
+            JSON.stringify(missions)
+        )
+    },
     build: {
         rolldownOptions: {
             input: {
@@ -22,7 +29,7 @@ export default defineConfig({
         }
     },
     plugins: [
-        cityPlugin(),
+        cityPlugin(regions),
         {
             name: 'local-flight-draft',
             apply: 'serve',

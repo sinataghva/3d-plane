@@ -9,7 +9,7 @@ import { landmarkSizes, landmarkFallback } from './landmarkAssets.js';
 /** @param {T.Scene} scene @param {T.PerspectiveCamera} camera
  * @param {HTMLCanvasElement} canvas @param {boolean} range
  * @param {[string,T.Object3D[]][]} streamed
- * @param {import('../regions.js').Region} [spec] @param {import('./sceneryBudget.js').Budget} [budget]
+ * @param {import('./regions.js').Region} [spec] @param {import('./sceneryBudget.js').Budget} [budget]
  * @param {{library:import('../aircraft/fleet.js').AircraftLibrary,
  * parking:import('../aircraft/parkedDetail.js').ParkedBatch[]}} [aircraft] */
 export async function loadScenery(
